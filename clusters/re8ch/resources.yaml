@@ -27176,6 +27176,12 @@ spec:
         class: service-pilot
         probePath: /
         service: phonycenter-service
+      pg-re8ch-mcp.service.re8ch.com.:
+        acceptedStatuses:
+        - 200
+        class: service-pilot
+        probePath: /.well-known/oauth-protected-resource/mcp
+        service: pg-re8ch-mcp-service
       registry.re8ch.com.:
         class: registry
         probePath: /v2/
