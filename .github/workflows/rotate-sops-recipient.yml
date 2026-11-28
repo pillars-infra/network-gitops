@@ -37,6 +37,9 @@ jobs:
           test -n "$NEXT_RECIPIENT"
           mapfile -t files < <(git grep -l '^sops:' -- '*.yaml' '*.yml')
           test "${#files[@]}" -gt 0
+          rotation_config="$RUNNER_TEMP/rotation-sops.yaml"
+          printf 'creation_rules:\n  - path_regex: .*\n    encrypted_regex: ^(data|stringData)$\n    age: %s\n' \
+            "$NEXT_RECIPIENT" > "$rotation_config"
           export SOPS_AGE_KEY="$OLD_SOPS_AGE_KEY"$'\n'"$NEXT_SOPS_AGE_KEY"
           index=0
           for source in "${files[@]}"; do
@@ -45,7 +48,7 @@ jobs:
             csplit -s -f "$parts/document-" -b '%04d.yaml' "$source" '/^---$/' '{*}'
             for document in "$parts"/*.yaml; do
               if grep -q '^sops:' "$document"; then
-                sops --filename-override "$source" updatekeys -y "$document"
+                sops --config "$rotation_config" updatekeys -y "$document"
               fi
             done
             export SOPS_AGE_KEY="$NEXT_SOPS_AGE_KEY"
