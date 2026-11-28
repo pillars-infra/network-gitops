@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: (^|/)(resources|.*\.enc)\.ya?ml$
+    encrypted_regex: ^(data|stringData)$
+    age: age14cahwet8xtnyqlxy0h8z7zch2cwkdea0khq74883629apd9s8cfs3ay09w
