@@ -40,12 +40,30 @@ jobs:
           rotation_config="$RUNNER_TEMP/rotation-sops.yaml"
           printf 'creation_rules:\n  - path_regex: .*\n    encrypted_regex: ^(data|stringData)$\n    age: %s\n' \
             "$NEXT_RECIPIENT" > "$rotation_config"
-          export SOPS_AGE_KEY="$OLD_SOPS_AGE_KEY"$'\n'"$NEXT_SOPS_AGE_KEY"
+          export SOPS_AGE_KEY="$OLD_SOPS_AGE_KEY"
           index=0
           for source in "${files[@]}"; do
             parts="$RUNNER_TEMP/sops-documents/$index"
             install -d -m 0700 "$parts"
             csplit -s -f "$parts/document-" -b '%04d.yaml' "$source" '/^---$/' '{*}'
+            for document in "$parts"/*.yaml; do
+              if grep -q '^sops:' "$document"; then
+                kind=$(awk '$1 == "kind:" {print $2; exit}' "$document")
+                name=$(awk '/^metadata:/{m=1;next} m && /^[^ ]/{exit} m && $1 == "name:" {print $2;exit}' "$document")
+                namespace=$(awk '/^metadata:/{m=1;next} m && /^[^ ]/{exit} m && $1 == "namespace:" {print $2;exit}' "$document")
+                if ! sops --decrypt "$document" >/dev/null 2>"$RUNNER_TEMP/sops-validation.err"; then
+                  echo "::error file=$source::legacy SOPS validation failed for ${kind:-unknown}/${namespace:-default}/${name:-unknown}"
+                  invalid=1
+                fi
+              fi
+            done
+            index=$((index + 1))
+          done
+          test "${invalid:-0}" = 0
+          export SOPS_AGE_KEY="$OLD_SOPS_AGE_KEY"$'\n'"$NEXT_SOPS_AGE_KEY"
+          index=0
+          for source in "${files[@]}"; do
+            parts="$RUNNER_TEMP/sops-documents/$index"
             for document in "$parts"/*.yaml; do
               if grep -q '^sops:' "$document"; then
                 sops --config "$rotation_config" updatekeys -y "$document"
