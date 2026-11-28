@@ -23,3 +23,6 @@
   controller. GitHub Actions and runtime read-back remain delivery evidence.
 - Wiki, Projects and Gists are projections or task evidence. Stable context and
   desired state must be reviewed in Git; never place credentials in them.
+- Public evidence follows the [shared privacy contract](https://github.com/re8ch/service-backend/blob/main/contracts/public-evidence-privacy/README.md).
+  Public surfaces contain sanitized claims and commitments, never raw topology,
+  endpoints, identity mappings, telemetry, exact event timing or nonces.
