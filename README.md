@@ -16,7 +16,6 @@ its owning organization.
 
 - `clusters/re8ch` is the production root.
 - GitHub Actions and the bounded cloud SSA executor are the only delivery path.
-- Local Flux writers are permanently retired and forbidden, including recovery.
 - Public Git contains schemas, abstract intent and encrypted bindings. Exact
   topology, endpoints, identity mappings and raw runtime evidence remain private.
 
