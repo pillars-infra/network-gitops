@@ -108,6 +108,133 @@ spec:
   scope: Cluster
 ---
 apiVersion: peering.re8ch.com/v1alpha1
+kind: ManagedAccessGrant
+metadata:
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+  name: re8ch-atlantic-headlamp-admin
+  namespace: byoc-pilot
+spec:
+  advertisementRef: re8ch-atlantic-default-kubernetes
+  approved: true
+  expiresAt: '2027-11-20T23:59:59Z'
+  peerRef: re8ch-atlantic
+  revoked: false
+  rules:
+  - apiGroups:
+    - '*'
+    resources:
+    - '*'
+    verbs:
+    - '*'
+  scope: Cluster
+---
+apiVersion: peering.re8ch.com/v1alpha1
+kind: ManagedAccessGrant
+metadata:
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+  name: re8ch-atlantic-networking-mail-system
+  namespace: byoc-pilot
+spec:
+  advertisementRef: re8ch-atlantic-default-kubernetes
+  approved: true
+  expiresAt: '2027-11-24T23:59:59Z'
+  namespaces:
+  - mail-system
+  peerRef: re8ch-atlantic
+  revoked: false
+  rules:
+  - apiGroups:
+    - ''
+    resourceNames:
+    - ssa-state-agent-runtime-exact-atlantic-stalwart-token-trust
+    - ssa-state-agent-runtime-stalwart-token-trust-run
+    - ssa-state-networking-native-atlantic-mail-system
+    - stalwart-config
+    - stalwart-idp-config
+    resources:
+    - configmaps
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - batch
+    resourceNames:
+    - stalwart-tls-reloader
+    resources:
+    - cronjobs
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - batch
+    resourceNames:
+    - stalwart-token-trust-apply-v1
+    resources:
+    - jobs
+    verbs:
+    - get
+    - create
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - ''
+    resourceNames:
+    - stalwart
+    - stalwart-direct-mail
+    - stalwart-headless
+    - stalwart-idp
+    - stalwart-webmail
+    resources:
+    - services
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - apps
+    resourceNames:
+    - stalwart-webmail
+    resources:
+    - deployments
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - apps
+    resourceNames:
+    - stalwart-flk
+    - stalwart-idp-flk
+    resources:
+    - statefulsets
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - cert-manager.io
+    resourceNames:
+    - stalwart-mail-re8ch
+    resources:
+    - certificates
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  scope: Namespaced
+---
+apiVersion: peering.re8ch.com/v1alpha1
 kind: Peer
 metadata:
   labels:
@@ -118,6 +245,22 @@ spec:
   invitationRef: re8ch-artc-pilot
   localIdentityRef: re8ch
   remoteIdentityRef: artc
+  suspended: false
+  transports:
+  - quic-mtls
+---
+apiVersion: peering.re8ch.com/v1alpha1
+kind: Peer
+metadata:
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+    networking.re8ch.com/authority: github-cloud-ssa
+  name: re8ch-atlantic
+  namespace: byoc-pilot
+spec:
+  invitationRef: re8ch-atlantic-bootstrap
+  localIdentityRef: re8ch
+  remoteIdentityRef: re8ch-atlantic
   suspended: false
   transports:
   - quic-mtls
@@ -187,6 +330,27 @@ spec:
   peerSelector:
     matchNames:
     - re8ch-qwen
+  ports:
+  - 443
+  protocols:
+  - kubernetes-api
+  serviceClasses:
+  - kubernetes.control-plane
+---
+apiVersion: peering.re8ch.com/v1alpha1
+kind: PeerPolicy
+metadata:
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+  name: re8ch-atlantic-kubernetes-api
+  namespace: byoc-pilot
+spec:
+  directions:
+  - export
+  maxAdvertisements: 1
+  peerSelector:
+    matchNames:
+    - re8ch-atlantic
   ports:
   - 443
   protocols:

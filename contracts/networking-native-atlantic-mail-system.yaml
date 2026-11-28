@@ -1,0 +1,45 @@
+apiVersion: delivery.re8ch.com/v1alpha1
+kind: ReleaseContract
+metadata: {name: networking-native-atlantic-mail-system}
+spec:
+  authorityDomain: networking
+  target:
+    cluster: re8ch-atlantic
+    clusterBindingDigest: d8e075fa56d42b69204bf71b7a68c850fefc430e663ccf1703c190ecbb7795b6
+    namespace: mail-system
+  source: {renderer: kustomize, revision: github-main-reviewed, repository: pillars-infra/network-gitops, path: releases/networking-native-atlantic-mail-system}
+  provenance:
+    repository: pillars-infra/network-gitops
+    workflow: .github/workflows/static-release.yml
+    ref: refs/heads/main
+    environment: release-executor-networking
+    audience: https://kube-api.re8ch.com/release-executor-networking
+    signer: https://github.com/pillars-infra/network-gitops/.github/workflows/static-release.yml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+  authorization:
+    requireExisting: true
+    fieldManager: re8ch-release/networking-native-atlantic-mail-system
+    resources: [apps/Deployment, apps/StatefulSet, cert-manager.io/Certificate, core/ConfigMap, core/Service]
+    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-mail-re8ch, stalwart-webmail]
+    forceConflictObjects:
+      - apps/Deployment/mail-system/stalwart-webmail
+      - apps/StatefulSet/mail-system/stalwart-flk
+      - apps/StatefulSet/mail-system/stalwart-idp-flk
+      - cert-manager.io/Certificate/mail-system/stalwart-mail-re8ch
+      - core/ConfigMap/mail-system/stalwart-config
+      - core/ConfigMap/mail-system/stalwart-idp-config
+      - core/Service/mail-system/stalwart
+      - core/Service/mail-system/stalwart-direct-mail
+      - core/Service/mail-system/stalwart-headless
+      - core/Service/mail-system/stalwart-idp
+      - core/Service/mail-system/stalwart-webmail
+  inventory: {digest: sha256:899e2194809f150e14e701ced45093264ca2e1d5c410836a745d90908d3e1168}
+  lifecycle:
+    prune: false
+    healthTimeoutSeconds: 300
+    protectedKinds: [Namespace, CustomResourceDefinition, PersistentVolume, PersistentVolumeClaim, Secret, StorageClass]
+    deletionAllowlist: []
+    healthChecks:
+      - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-flk, jsonPointer: /status/readyReplicas, equals: 1}
+      - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-idp-flk, jsonPointer: /status/readyReplicas, equals: 1}
+      - {apiVersion: apps/v1, kind: Deployment, namespace: mail-system, name: stalwart-webmail, jsonPointer: /status/readyReplicas, equals: 1}

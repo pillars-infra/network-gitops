@@ -10,7 +10,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 5524331ceedb82d435e25b798cfe187f25fbb0efa26079777b6a5c57f6d74cfc
+        checksum/config: ddfa50aaec111a0c5110d022620aa857f2d7cb1289af5bf78a57c942a92db68a
       labels:
         app.kubernetes.io/name: public-edge-manager
     spec:
@@ -18,11 +18,16 @@ spec:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
-            - matchExpressions:
-              - key: networking.re8ch.com/public-edge-authority-ready
+            - matchFields:
+              - key: metadata.name
                 operator: In
                 values:
-                - 'true'
+                - suxunji
+            - matchFields:
+              - key: metadata.name
+                operator: In
+                values:
+                - domain-ex
       containers:
       - env:
         - name: RECORDS_FILE
@@ -40,7 +45,7 @@ spec:
         - name: HTTP_PORT
           value: '18080'
         - name: DNS_PORT
-          value: '53'
+          value: '1053'
         - name: PROBE_CONNECT_TIMEOUT_SECONDS
           value: '5'
         - name: PROBE_RESPONSE_TIMEOUT_SECONDS
@@ -48,11 +53,19 @@ spec:
         - name: PROBE_INTERVAL_SECONDS
           value: '15'
         - name: PROBE_MAX_WORKERS
-          value: '8'
+          value: '16'
+        - name: BIND_ADDRESS
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: KUBERNETES_SERVICE_HOST
+          value: 10.250.0.147
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
         envFrom:
         - configMapRef:
             name: public-edge-manager
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: manager
         readinessProbe:
@@ -64,10 +77,10 @@ spec:
           periodSeconds: 5
         resources:
           limits:
-            cpu: 250m
+            cpu: 500m
             memory: 128Mi
           requests:
-            cpu: 20m
+            cpu: 100m
             memory: 32Mi
         securityContext:
           allowPrivilegeEscalation: false
@@ -126,7 +139,7 @@ spec:
         name: nameservers
   updateStrategy:
     rollingUpdate:
-      maxUnavailable: 2
+      maxUnavailable: 1
     type: RollingUpdate
 ---
 apiVersion: apps/v1
@@ -166,7 +179,7 @@ spec:
               fieldPath: spec.nodeName
         - name: SNI_ROUTES
           value: '{"kube-api.service.re8ch.com":{"host":"10.250.0.147","port":6443}}'
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: redirector
         ports:
@@ -248,7 +261,11 @@ spec:
           value: kube-system
         - name: RUNTIME_CONFIGMAP
           value: public-edge-runtime
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        - name: KUBERNETES_SERVICE_HOST
+          value: 10.250.0.147
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: cli
         securityContext:
@@ -267,14 +284,19 @@ metadata:
   name: public-edge-manager-controller
   namespace: regional-routing
 spec:
-  replicas: 3
+  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: public-edge-manager-controller
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
   template:
     metadata:
       annotations:
-        checksum/config: 5524331ceedb82d435e25b798cfe187f25fbb0efa26079777b6a5c57f6d74cfc
+        checksum/config: ddfa50aaec111a0c5110d022620aa857f2d7cb1289af5bf78a57c942a92db68a
       labels:
         app.kubernetes.io/name: public-edge-manager-controller
     spec:
@@ -319,6 +341,12 @@ spec:
               fieldPath: metadata.namespace
         - name: DISCOVERY_INTERVAL_SECONDS
           value: '15'
+        - name: LOCAL_CLUSTER_REF
+          value: ''
+        - name: LOCAL_INGRESS_SOURCES_JSON
+          value: '[]'
+        - name: LOCAL_INGRESS_MAX_AGE_SECONDS
+          value: '47'
         - name: DISCOVERY_PROBE_TIMEOUT_SECONDS
           value: '2'
         - name: DEFAULT_CAPACITY_MBPS
@@ -328,7 +356,7 @@ spec:
         - name: EXCLUDED_NODE_NAMES_JSON
           value: '["overseas-kl","overseas-la"]'
         - name: EXCLUDED_AUTHORITY_NODE_NAMES_JSON
-          value: '["r640","domain-ex","muaya-lightweight","suxunji","zan"]'
+          value: '["muaya-ecs","vm-20-12-ubuntu","r640","domain-ex","muaya-lightweight","suxunji","zan"]'
         - name: CLUSTER_INVENTORY_NAMESPACE
           value: flux-network-system
         - name: CLUSTER_INVENTORY_CONFIGMAP
@@ -356,13 +384,17 @@ spec:
         - name: CHILD_ZONES_JSON
           value: '["api.re8ch.com","db-ro.re8ch.com","db-rw.re8ch.com","service.re8ch.com","functions.re8ch.com","test.re8ch.com"]'
         - name: ADDRESS_ZONES_JSON
-          value: '["api.re8ch.com","db-ro.re8ch.com","db-rw.re8ch.com"]'
+          value: '[]'
         - name: REQUIRED_ADDRESS_NAMES_JSON
-          value: '["headlamp.service.re8ch.com"]'
+          value: '[]'
         - name: SECONDARY_NAMESERVERS_BY_ZONE_JSON
-          value: '{"service.re8ch.com":["ns1.he.net.","ns2.he.net.","ns3.he.net."]}'
+          value: '{}'
         - name: EXTERNAL_AUTHORITIES_JSON
           value: '[{"address":"223.159.210.222","enabled":false,"id":"routeros-r640","nameserver":"ns-routeros.re8ch.com.","region":"cn-hunan"},{"address":"124.220.77.50","enabled":true,"id":"tencent-domain-ex","nameserver":"ns-domain-ex.re8ch.com.","region":"cn-shanghai"},{"address":"47.103.114.218","enabled":true,"id":"aliyun-muaya-lightweight","nameserver":"ns-muaya-lightweight.re8ch.com.","region":"cn-shanghai"},{"address":"101.34.217.95","enabled":true,"id":"tencent-suxunji","nameserver":"ns-suxunji.re8ch.com.","region":"cn-shanghai"},{"address":"1.14.174.244","enabled":true,"id":"tencent-zan","nameserver":"ns-zan.re8ch.com.","region":"cn-guangdong"}]'
+        - name: EXTERNAL_AUTHORITY_EVIDENCE_CONFIGMAP
+          value: ''
+        - name: EXTERNAL_AUTHORITY_EVIDENCE_MAX_AGE_SECONDS
+          value: '2700'
         - name: NAMESERVER_CONFIGMAP
           value: public-edge-nameservers
         - name: CF_SECRET_NAMESPACE
@@ -371,10 +403,14 @@ spec:
           value: cloudflare-pg-dns-controller-secret
         - name: CF_SECRET_KEY
           value: CF_API_TOKEN
+        - name: KUBERNETES_SERVICE_HOST
+          value: 10.250.0.147
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
         envFrom:
         - configMapRef:
             name: public-edge-manager
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: controller
         resources:
@@ -427,7 +463,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 5524331ceedb82d435e25b798cfe187f25fbb0efa26079777b6a5c57f6d74cfc
+        checksum/config: ddfa50aaec111a0c5110d022620aa857f2d7cb1289af5bf78a57c942a92db68a
       labels:
         app.kubernetes.io/name: public-edge-manager-globalping
     spec:
@@ -464,10 +500,14 @@ spec:
           value: '[{"acceptedStatuses":[200],"hostname":"db-rw.re8ch.com","method":"GET","path":"/auth/ready"}]'
         - name: GLOBALPING_AUTHORITY_ADDRESSES_JSON
           value: '["124.220.77.50","47.103.114.218","101.34.217.95","1.14.174.244"]'
+        - name: KUBERNETES_SERVICE_HOST
+          value: 10.250.0.147
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
         envFrom:
         - configMapRef:
             name: public-edge-manager
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: observer
         resources:
@@ -486,6 +526,11 @@ spec:
           runAsGroup: 65532
           runAsNonRoot: true
           runAsUser: 65532
+      dnsConfig:
+        nameservers:
+        - 1.1.1.1
+        - 8.8.8.8
+      dnsPolicy: None
       serviceAccountName: public-edge-manager
 ---
 apiVersion: apps/v1
@@ -503,14 +548,14 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/transfer-config: 7aebe660ee8dc8e2620e3234697def7b303aaf33709b915dad17adbe2c81ea85
+        checksum/transfer-config: ff47005bbbd7f00cad23388ec767961f9d9d65531d47cca4183d15c52d063547
       labels:
         app.kubernetes.io/name: public-edge-manager-hidden-primary
     spec:
       containers:
       - env:
         - name: NODE_NAME
-          value: overseas-flk
+          value: domain-ex
         - name: DNS_TRANSFER_ROLE
           value: primary
         - name: DNS_PORT
@@ -527,10 +572,14 @@ spec:
           value: /etc/public-edge-runtime/runtime.json
         - name: NAMESERVERS_FILE
           value: /etc/public-edge-nameservers/nameservers.json
+        - name: KUBERNETES_SERVICE_HOST
+          value: 10.250.0.147
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
         envFrom:
         - configMapRef:
             name: public-edge-manager
-        image: ghcr.io/public-edge/public-edge-manager@sha256:5e7860204e5e81c716838a309ed2a2c1be4de09e4724127f22a82e5f3ce8d527
+        image: ghcr.io/public-edge/public-edge-manager@sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
         imagePullPolicy: IfNotPresent
         name: hidden-primary
         ports:
@@ -583,7 +632,7 @@ spec:
           name: state
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
-      nodeName: overseas-flk
+      nodeName: domain-ex
       serviceAccountName: public-edge-manager
       tolerations:
       - effect: NoSchedule
@@ -630,35 +679,35 @@ data:
   CANDIDATE_LATENCY_PENALTY_CAP: '50'
   CANDIDATE_LOCAL_AREA_BONUS: '100000'
   CANDIDATE_LOCAL_NODE_BONUS: '0'
-  CANDIDATE_MIN_HOLD_SECONDS: '600'
+  CANDIDATE_MIN_HOLD_SECONDS: '120'
   CANDIDATE_MIN_READY_SECONDS: '120'
   CANDIDATE_PRIORITY_WEIGHT: '1'
-  CLIENT_AREA_CIDRS_JSON: '{"CN":["223.5.5.0/24","119.29.29.0/24","114.114.114.0/24"],"EU":["80.80.80.0/24","9.9.9.0/24"],"US":["8.8.8.0/24","8.8.4.0/24"]}'
+  CLIENT_AREA_CIDRS_JSON: '{"CN":["198.18.1.0/24","223.5.5.0/24","119.29.29.0/24","114.114.114.0/24"],"EU-CENTRAL":["198.18.3.0/24","80.80.80.0/24","9.9.9.0/24"],"EU-NORTH":["198.18.5.0/24"],"SEA":["198.18.4.0/24"],"US-WEST":["198.18.2.0/24","8.8.8.0/24","8.8.4.0/24"]}'
   DNS_TRANSFER_ROLE: disabled
   FABRIC_EVIDENCE_ALLOWED_STATES_JSON: '["Ready","Partial"]'
-  FABRIC_EVIDENCE_API_GROUP: networking.re8ch.com
+  FABRIC_EVIDENCE_API_GROUP: networking.advfab.org
   FABRIC_EVIDENCE_API_VERSION: v1alpha2
   FABRIC_EVIDENCE_MODE: Required
   FABRIC_EVIDENCE_RESOURCE: networkpathassessments
   FABRIC_REQUIRE_DNS_DEPENDENCIES: 'false'
   FABRIC_REQUIRE_NODE_READY: 'false'
   GLOBALPING_QUALITY_MAX_AGE_SECONDS: '2700'
-  GLOBALPING_QUALITY_MODE: Shadow
+  GLOBALPING_QUALITY_MODE: Required
   NAMESERVERS: ns-bootstrap.re8ch.com.
-  PROBE_USER_AGENT: public-edge-manager/0.8.7
+  PROBE_USER_AGENT: public-edge-manager/0.8.15
   PUBLICATION_ADAPTERS_JSON: '{}'
   PUBLICATION_ENABLED: 'false'
   PUBLICATION_REFS_JSON: '{}'
   READINESS_GATES_JSON: '{}'
-  ROUTE_SNAPSHOT_ENDPOINT: https://2.28.106.230:8443/v1/route-snapshot
+  ROUTE_SNAPSHOT_ENDPOINT: https://10.250.0.186:8443/v1/route-snapshot
   ROUTE_SNAPSHOT_LISTEN_ADDRESS: 0.0.0.0:8443
   ROUTE_SNAPSHOT_MAX_STALE_SECONDS: '900'
   ROUTE_SNAPSHOT_REFRESH_SECONDS: '15'
   ROUTE_SNAPSHOT_STATE_PATH: /var/lib/public-edge/route-snapshot.json
-  ROUTING_POLICY_JSON: '{"defaultRegion":"default","regions":{"CN":[{"id":"r640","ip":"223.159.210.222","region":"CN"},{"id":"overseas-flk","ip":"2.28.106.230","region":"EU"},{"id":"overseas-la","ip":"179.255.126.104","region":"US"}],"EU":[{"id":"overseas-flk","ip":"2.28.106.230","region":"EU"},{"id":"overseas-la","ip":"179.255.126.104","region":"US"},{"id":"r640","ip":"223.159.210.222","region":"CN"}],"US":[{"id":"overseas-la","ip":"179.255.126.104","region":"US"},{"id":"overseas-flk","ip":"2.28.106.230","region":"EU"},{"id":"r640","ip":"223.159.210.222","region":"CN"}],"default":[{"id":"r640","ip":"223.159.210.222","region":"CN"},{"id":"overseas-flk","ip":"2.28.106.230","region":"EU"},{"id":"overseas-la","ip":"179.255.126.104","region":"US"}]},"trustedEcsPrefixes":["223.5.5.0/24","119.29.29.0/24","114.114.114.0/24","8.8.8.0/24","8.8.4.0/24","80.80.80.0/24","9.9.9.0/24"]}'
-  SECONDARY_NAMESERVERS_BY_ZONE_JSON: '{"service.re8ch.com":["ns1.he.net.","ns2.he.net.","ns3.he.net."]}'
+  ROUTING_POLICY_JSON: '{"defaultRegion":"US-WEST","regions":{"CN":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-flk","ip":"2.28.106.230","region":"de-fsn"},{"id":"atlantic-la-1","ip":"179.255.126.104","region":"us-la-1"},{"id":"atlantic-kl","ip":"198.20.153.89","region":"my-kul"}],"EU-CENTRAL":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-flk","ip":"2.28.106.230","region":"de-fsn"},{"id":"atlantic-hel1","ip":"2.29.219.31","region":"fi-hel1"},{"id":"atlantic-la-1","ip":"179.255.126.104","region":"us-la-1"}],"EU-NORTH":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-hel1","ip":"2.29.219.31","region":"fi-hel1"},{"id":"atlantic-flk","ip":"2.28.106.230","region":"de-fsn"}],"SEA":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-kl","ip":"198.20.153.89","region":"my-kul"},{"id":"atlantic-la-1","ip":"179.255.126.104","region":"us-la-1"}],"US-WEST":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-la-1","ip":"179.255.126.104","region":"us-la-1"},{"id":"atlantic-la-2","ip":"179.253.231.159","region":"us-la-2"},{"id":"atlantic-flk","ip":"2.28.106.230","region":"de-fsn"}],"default":[{"id":"r640","ip":"223.159.210.222","region":"cn-hunan"},{"id":"atlantic-flk","ip":"2.28.106.230","region":"de-fsn"},{"id":"atlantic-la-1","ip":"179.255.126.104","region":"us-la-1"},{"id":"atlantic-kl","ip":"198.20.153.89","region":"my-kul"}]},"trustedEcsPrefixes":["198.18.1.0/24","198.18.2.0/24","198.18.3.0/24","198.18.4.0/24","198.18.5.0/24","223.5.5.0/24","119.29.29.0/24","114.114.114.0/24","8.8.8.0/24","8.8.4.0/24","80.80.80.0/24","9.9.9.0/24","10.181.0.0/16","10.250.0.0/16","172.31.92.77/32","172.31.93.77/32","172.31.94.77/32","172.31.92.79/32","172.31.93.79/32","172.31.94.79/32","172.31.92.16/32","172.31.93.16/32","172.31.94.16/32"]}'
+  SECONDARY_NAMESERVERS_BY_ZONE_JSON: '{}'
   SOA_RNAME: hostmaster.re8ch.com.
-  TRUSTED_ECS_PREFIXES_JSON: '["223.5.5.0/24","119.29.29.0/24","114.114.114.0/24","8.8.8.0/24","8.8.4.0/24","80.80.80.0/24","9.9.9.0/24"]'
+  TRUSTED_ECS_PREFIXES_JSON: '["198.18.1.0/24","198.18.2.0/24","198.18.3.0/24","198.18.4.0/24","198.18.5.0/24","223.5.5.0/24","119.29.29.0/24","114.114.114.0/24","8.8.8.0/24","8.8.4.0/24","80.80.80.0/24","9.9.9.0/24","10.181.0.0/16","10.250.0.0/16","172.31.92.77/32","172.31.93.77/32","172.31.94.77/32","172.31.92.79/32","172.31.93.79/32","172.31.94.79/32","172.31.92.16/32","172.31.93.16/32","172.31.94.16/32"]'
   XOT_LISTEN_ADDRESS: 0.0.0.0:853
   XOT_SECONDARIES_JSON: '[{"dnsName":"overseas-la","id":"overseas-la"},{"dnsName":"domain-ex","id":"domain-ex"},{"dnsName":"muaya-lightweight","id":"muaya-lightweight"},{"dnsName":"suxunji","id":"suxunji"},{"dnsName":"zan","id":"zan"}]'
   XOT_SERVER_NAME: hidden-primary.service.re8ch.com
@@ -669,7 +718,7 @@ metadata:
 ---
 apiVersion: v1
 data:
-  records.json: '{"externalRecords":{"_acme-challenge.service.re8ch.com.":[{"externalCDN":true,"provider":"cloudflare-dns01","type":"CNAME","value":"_acme-challenge.re8ch.com."}],"_dnsauth.auth.re8ch.com.":[{"externalCDN":true,"provider":"tencent-edgeone","type":"CNAME","value":"auth.re8ch.com.eoacme0.com."}],"aliyun-ap-northeast-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-northeast-1.fc.aliyuncs.com."}],"aliyun-ap-northeast-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-northeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-3.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-3.fc.aliyuncs.com."}],"aliyun-ap-southeast-3.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-3.fc.aliyuncs.com."}],"aliyun-ap-southeast-5.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-5.fc.aliyuncs.com."}],"aliyun-ap-southeast-5.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-5.fc.aliyuncs.com."}],"aliyun-cn-beijing.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-beijing.fc.aliyuncs.com."}],"aliyun-cn-beijing.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-beijing.fc.aliyuncs.com."}],"aliyun-cn-chengdu.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-chengdu.fc.aliyuncs.com."}],"aliyun-cn-chengdu.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-chengdu.fc.aliyuncs.com."}],"aliyun-cn-hangzhou.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun-cn-hangzhou.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun-cn-hongkong.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hongkong.fc.aliyuncs.com."}],"aliyun-cn-hongkong.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hongkong.fc.aliyuncs.com."}],"aliyun-cn-huhehaote.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-huhehaote.fc.aliyuncs.com."}],"aliyun-cn-huhehaote.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-huhehaote.fc.aliyuncs.com."}],"aliyun-cn-qingdao.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-qingdao.fc.aliyuncs.com."}],"aliyun-cn-qingdao.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-qingdao.fc.aliyuncs.com."}],"aliyun-cn-shanghai.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shanghai.fc.aliyuncs.com."}],"aliyun-cn-shanghai.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shanghai.fc.aliyuncs.com."}],"aliyun-cn-shenzhen.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shenzhen.fc.aliyuncs.com."}],"aliyun-cn-shenzhen.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shenzhen.fc.aliyuncs.com."}],"aliyun-cn-zhangjiakou.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-zhangjiakou.fc.aliyuncs.com."}],"aliyun-cn-zhangjiakou.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-zhangjiakou.fc.aliyuncs.com."}],"aliyun-eu-central-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-central-1.fc.aliyuncs.com."}],"aliyun-eu-central-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-central-1.fc.aliyuncs.com."}],"aliyun-eu-west-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-west-1.fc.aliyuncs.com."}],"aliyun-eu-west-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-west-1.fc.aliyuncs.com."}],"aliyun-us-east-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-east-1.fc.aliyuncs.com."}],"aliyun-us-east-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-east-1.fc.aliyuncs.com."}],"aliyun-us-west-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-west-1.fc.aliyuncs.com."}],"aliyun-us-west-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-west-1.fc.aliyuncs.com."}],"aliyun.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"dnshenet-key.service.re8ch.com.":[{"externalCDN":true,"provider":"he-ownership","type":"TXT","value":"hEoXQWWZ7vJQ0rqzfWB8E/Ifpsi+OzthgIJJJX9v9/E"}],"hidden-primary.service.re8ch.com.":[{"externalCDN":true,"provider":"public-edge-xot","type":"A","value":"2.28.106.230"}],"tencent.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"tencent-scf","type":"CNAME","value":"1301339749.ap-guangzhou.tencentscf.com."}],"tencent.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"tencent-scf","type":"CNAME","value":"1301339749.ap-guangzhou.tencentscf.com."}]},"services":{"admin.service.re8ch.com.":{"acceptedStatuses":[200,400,401,405,406],"class":"service-pilot","probePath":"/mcp","service":"admin-service"},"aesthete.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/api/auth/challenge","service":"aesthete-native-api"},"agent.service.re8ch.com.":{"acceptedStatuses":[200,400,401,403,405],"class":"service-pilot","probePath":"/v1/mobile/control","service":"agent-service"},"among-clusters.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/healthz","service":"among-clusters-service"},"api.re8ch.com.":{"acceptedStatuses":[200],"class":"api","probePath":"/auth/me","service":"api"},"auth.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/","service":"auth"},"cloud-disk.service.re8ch.com.":{"acceptedStatuses":[302],"class":"service-pilot","probePath":"/","service":"cloud-disk-service"},"codex.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401],"class":"service-pilot","probePath":"/ui","service":"codex-service"},"collab.tools.re8ch.com.":{"acceptedStatuses":[200,307],"class":"web","probePath":"/.well-known/jmap","service":"collab"},"cube.service.re8ch.com.":{"acceptedStatuses":[200,302,401,403],"class":"service-pilot","probePath":"/","service":"cube-service"},"db-ro.re8ch.com.":{"acceptedStatuses":[200],"class":"db-ro","probePath":"/auth/ready","service":"db-ro"},"db-rw.re8ch.com.":{"acceptedStatuses":[200],"class":"db-rw","probePath":"/auth/ready","service":"db-rw"},"dbgui.re8ch.com.":{"class":"web","probePath":"/","service":"dbgui"},"dbgui.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"dbgui-service"},"grafana.service.re8ch.com.":{"class":"service-pilot","probePath":"/grafana/api/health","service":"grafana-service"},"headlamp.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"headlamp-service"},"hooks.re8ch.com.":{"acceptedStatuses":[400,404],"class":"web","probePath":"/hook/","service":"hooks"},"hooks.service.re8ch.com.":{"acceptedStatuses":[400,404],"class":"service-pilot","probePath":"/hook/","service":"hooks-service"},"id.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/.well-known/openid-configuration","service":"stalwart"},"kube-api.service.re8ch.com.":{"acceptedStatuses":[200],"class":"api","probeHost":"kube-api.service.re8ch.com","probePath":"/readyz","probeTrust":"kubernetes-ca","service":"kube-api"},"ledger-decisions.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401,403],"class":"service-pilot","probePath":"/","service":"ledger-decisions-service"},"litellm.service.re8ch.com.":{"class":"service-pilot","probePath":"/health/readiness","service":"litellm-service"},"mail.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/api/health","service":"mail"},"mail.service.re8ch.com.":{"acceptedStatuses":[200,302,307],"class":"service-pilot","probePath":"/","service":"mail-service"},"opensandbox.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"opensandbox-service"},"pay-api.service.re8ch.com.":{"acceptedStatuses":[200,401,404],"class":"service-overseas","probePath":"/health","service":"pay-api"},"pay.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401],"class":"service-overseas","probePath":"/","service":"pay-service"},"phonycenter.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"phonycenter-service"},"registry.re8ch.com.":{"class":"registry","probePath":"/v2/","service":"registry"},"stalwart-admin.service.re8ch.com.":{"acceptedStatuses":[200,302],"class":"service-pilot","probePath":"/admin","service":"stalwart-admin"},"supabase.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"supabase-service"},"tools.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/.well-known/oauth-protected-resource/tenant-native/mcp","service":"tools-service"}},"zones":["auth.re8ch.com.","api.re8ch.com.","db-ro.re8ch.com.","db-rw.re8ch.com.","service.re8ch.com.","functions.re8ch.com.","test.re8ch.com."]}'
+  records.json: '{"externalRecords":{"_acme-challenge.service.re8ch.com.":[{"externalCDN":true,"provider":"cloudflare-dns01","type":"CNAME","value":"_acme-challenge.re8ch.com."}],"_dnsauth.auth.re8ch.com.":[{"externalCDN":true,"provider":"tencent-edgeone","type":"CNAME","value":"auth.re8ch.com.eoacme0.com."}],"aliyun-ap-northeast-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-northeast-1.fc.aliyuncs.com."}],"aliyun-ap-northeast-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-northeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-1.fc.aliyuncs.com."}],"aliyun-ap-southeast-3.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-3.fc.aliyuncs.com."}],"aliyun-ap-southeast-3.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-3.fc.aliyuncs.com."}],"aliyun-ap-southeast-5.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-5.fc.aliyuncs.com."}],"aliyun-ap-southeast-5.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.ap-southeast-5.fc.aliyuncs.com."}],"aliyun-cn-beijing.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-beijing.fc.aliyuncs.com."}],"aliyun-cn-beijing.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-beijing.fc.aliyuncs.com."}],"aliyun-cn-chengdu.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-chengdu.fc.aliyuncs.com."}],"aliyun-cn-chengdu.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-chengdu.fc.aliyuncs.com."}],"aliyun-cn-hangzhou.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun-cn-hangzhou.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun-cn-hongkong.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hongkong.fc.aliyuncs.com."}],"aliyun-cn-hongkong.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hongkong.fc.aliyuncs.com."}],"aliyun-cn-huhehaote.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-huhehaote.fc.aliyuncs.com."}],"aliyun-cn-huhehaote.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-huhehaote.fc.aliyuncs.com."}],"aliyun-cn-qingdao.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-qingdao.fc.aliyuncs.com."}],"aliyun-cn-qingdao.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-qingdao.fc.aliyuncs.com."}],"aliyun-cn-shanghai.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shanghai.fc.aliyuncs.com."}],"aliyun-cn-shanghai.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shanghai.fc.aliyuncs.com."}],"aliyun-cn-shenzhen.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shenzhen.fc.aliyuncs.com."}],"aliyun-cn-shenzhen.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-shenzhen.fc.aliyuncs.com."}],"aliyun-cn-zhangjiakou.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-zhangjiakou.fc.aliyuncs.com."}],"aliyun-cn-zhangjiakou.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-zhangjiakou.fc.aliyuncs.com."}],"aliyun-eu-central-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-central-1.fc.aliyuncs.com."}],"aliyun-eu-central-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-central-1.fc.aliyuncs.com."}],"aliyun-eu-west-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-west-1.fc.aliyuncs.com."}],"aliyun-eu-west-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.eu-west-1.fc.aliyuncs.com."}],"aliyun-us-east-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-east-1.fc.aliyuncs.com."}],"aliyun-us-east-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-east-1.fc.aliyuncs.com."}],"aliyun-us-west-1.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-west-1.fc.aliyuncs.com."}],"aliyun-us-west-1.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.us-west-1.fc.aliyuncs.com."}],"aliyun.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"aliyun.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"aliyun-fc","type":"CNAME","value":"1184182212873855.cn-hangzhou.fc.aliyuncs.com."}],"dnshenet-key.service.re8ch.com.":[{"externalCDN":true,"provider":"he-ownership","type":"TXT","value":"hEoXQWWZ7vJQ0rqzfWB8E/Ifpsi+OzthgIJJJX9v9/E"}],"tencent.anycam.functions.re8ch.com.":[{"externalCDN":true,"provider":"tencent-scf","type":"CNAME","value":"1301339749.ap-guangzhou.tencentscf.com."}],"tencent.ledger.functions.re8ch.com.":[{"externalCDN":true,"provider":"tencent-scf","type":"CNAME","value":"1301339749.ap-guangzhou.tencentscf.com."}]},"services":{"admin.service.re8ch.com.":{"acceptedStatuses":[200,400,401,405,406],"class":"service-pilot","probePath":"/mcp","service":"admin-service"},"aesthete.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/api/auth/challenge","service":"aesthete-native-api"},"agent.service.re8ch.com.":{"acceptedStatuses":[200,400,401,403,405],"class":"service-pilot","probePath":"/v1/mobile/control","service":"agent-service"},"among-clusters.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/healthz","service":"among-clusters-service"},"api.re8ch.com.":{"acceptedStatuses":[200],"class":"api","probePath":"/auth/me","service":"api"},"auth-origin.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probeHost":"auth-origin.re8ch.com","probePath":"/.well-known/openid-configuration","service":"auth-origin-service"},"auth.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/","service":"auth"},"cloud-disk.service.re8ch.com.":{"acceptedStatuses":[302],"class":"service-pilot","probePath":"/","service":"cloud-disk-service"},"codex.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401],"class":"service-pilot","probePath":"/ui","service":"codex-service"},"collab.tools.re8ch.com.":{"acceptedStatuses":[200,307],"class":"web","probePath":"/.well-known/jmap","service":"collab"},"cube.service.re8ch.com.":{"acceptedStatuses":[200,302,401,403],"class":"service-pilot","probePath":"/","service":"cube-service"},"db-ro.re8ch.com.":{"acceptedStatuses":[200],"class":"db-ro","probePath":"/auth/ready","service":"db-ro"},"db-rw.re8ch.com.":{"acceptedStatuses":[200],"class":"db-rw","probePath":"/auth/ready","service":"db-rw"},"dbgui.re8ch.com.":{"class":"web","probePath":"/","service":"dbgui"},"dbgui.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"dbgui-service"},"grafana.service.re8ch.com.":{"class":"service-pilot","probePath":"/grafana/api/health","service":"grafana-service"},"headlamp.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"headlamp-service"},"hooks.re8ch.com.":{"acceptedStatuses":[400,404],"class":"web","probePath":"/hook/","service":"hooks"},"hooks.service.re8ch.com.":{"acceptedStatuses":[400,404],"class":"service-pilot","probePath":"/hook/","service":"hooks-service"},"id.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/.well-known/openid-configuration","service":"stalwart"},"kube-api.service.re8ch.com.":{"acceptedStatuses":[200],"class":"api","probeHost":"kube-api.service.re8ch.com","probePath":"/readyz","probeTrust":"kubernetes-ca","service":"kube-api"},"ledger-decisions.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401,403],"class":"service-pilot","probePath":"/","service":"ledger-decisions-service"},"litellm.service.re8ch.com.":{"class":"service-pilot","probePath":"/health/readiness","service":"litellm-service"},"mail.re8ch.com.":{"acceptedStatuses":[200],"class":"web","probePath":"/api/health","service":"mail"},"mail.service.re8ch.com.":{"acceptedStatuses":[200,302,307],"class":"service-pilot","probePath":"/","service":"mail-service"},"open.service.re8ch.com.":{"acceptedStatuses":[401],"class":"service-pilot","probePath":"/oauth-applications/v1/list","service":"open-oauth-service"},"opensandbox.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"opensandbox-service"},"pay-api.service.re8ch.com.":{"acceptedStatuses":[200,401,404],"class":"service-overseas","probePath":"/health","service":"pay-api"},"pay.service.re8ch.com.":{"acceptedStatuses":[200,302,307,401],"class":"service-overseas","probePath":"/","service":"pay-service"},"phonycenter.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"phonycenter-service"},"registry.re8ch.com.":{"class":"registry","probePath":"/v2/","service":"registry"},"stalwart-admin.service.re8ch.com.":{"acceptedStatuses":[200,302],"class":"service-pilot","probePath":"/admin","service":"stalwart-admin"},"sub-access.service.re8ch.com.":{"acceptedStatuses":[302],"class":"service-pilot","probeHost":"sub.access.re8ch.com","probePath":"/","service":"sub-access-service"},"supabase.service.re8ch.com.":{"class":"service-pilot","probePath":"/","service":"supabase-service"},"tools.service.re8ch.com.":{"acceptedStatuses":[200],"class":"service-pilot","probePath":"/.well-known/oauth-protected-resource/tenant-native/mcp","service":"tools-service"}},"zones":["auth.re8ch.com.","api.re8ch.com.","db-ro.re8ch.com.","db-rw.re8ch.com.","service.re8ch.com.","functions.re8ch.com.","test.re8ch.com."]}'
 kind: ConfigMap
 metadata:
   name: public-edge-manager-records
@@ -700,11 +749,11 @@ spec:
   - name: dns-udp
     port: 53
     protocol: UDP
-    targetPort: 53
+    targetPort: 1053
   - name: dns-tcp
     port: 53
     protocol: TCP
-    targetPort: 53
+    targetPort: 1053
   selector:
     app.kubernetes.io/name: public-edge-manager
   type: ClusterIP

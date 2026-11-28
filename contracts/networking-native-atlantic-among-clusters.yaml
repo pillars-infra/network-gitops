@@ -24,6 +24,7 @@ spec:
     requireExisting: true
     fieldManager: re8ch-release/networking-native-atlantic-among-clusters
     resources:
+    - apps/DaemonSet
     - apps/Deployment
     - core/ConfigMap
     - core/Service
@@ -31,18 +32,25 @@ spec:
     - networking.k8s.io/NetworkPolicy
     objectNames:
     - among-clusters-agent
+    - among-clusters-edge
     - among-clusters-gateway
-    - among-clusters-service-routes
+    - among-clusters-edge-sni
+    - among-clusters-approval-re8ch-atlantic-headlamp-admin
+    - among-clusters-approval-re8ch-atlantic-networking-mail-system
     forceConflictObjects:
+    - apps/DaemonSet/among-clusters/among-clusters-edge
     - apps/Deployment/among-clusters/among-clusters-agent
     - apps/Deployment/among-clusters/among-clusters-gateway
-    - core/ConfigMap/among-clusters/among-clusters-service-routes
+    - core/ConfigMap/among-clusters/among-clusters-edge-sni
+    - core/ConfigMap/among-clusters/among-clusters-approval-re8ch-atlantic-headlamp-admin
+    - core/ConfigMap/among-clusters/among-clusters-approval-re8ch-atlantic-networking-mail-system
     - core/Service/among-clusters/among-clusters-gateway
     - core/ServiceAccount/among-clusters/among-clusters-agent
     - networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-agent
+    - networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-edge
     - networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-gateway
   inventory:
-    digest: sha256:01f33647fa2aa79b7339419f1757180d83c37932884623d4cd4f4b24b2b4752b
+    digest: sha256:162addc67761d19a471fbeb04bee8416f0ed4ea3665ab8cefd76c742cc5f9819
   lifecycle:
     prune: false
     healthTimeoutSeconds: 180
@@ -66,3 +74,9 @@ spec:
       name: among-clusters-gateway
       jsonPointer: /status/availableReplicas
       equals: 1
+    - apiVersion: apps/v1
+      kind: DaemonSet
+      namespace: among-clusters
+      name: among-clusters-edge
+      jsonPointer: /status/numberUnavailable
+      equals: 0

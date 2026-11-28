@@ -29,6 +29,7 @@
           "required": ["cluster", "namespace"],
           "properties": {
             "cluster": {"type": "string", "minLength": 1},
+            "clusterBindingDigest": {"type":"string","pattern":"^[0-9a-f]{64}$"},
             "namespace": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63}
           }
         },
@@ -118,7 +119,7 @@
                 "type": "object", "additionalProperties": false,
                 "required": ["name", "kinds"],
                 "properties": {
-                  "name": {"enum": ["crd-schema", "cluster-rbac", "runtime", "custom-resources", "storage-class", "health-acceptance"]},
+                  "name": {"enum": ["crd-schema", "cluster-rbac", "configuration", "certificates", "runtime", "custom-resources", "storage-class", "health-acceptance"]},
                   "kinds": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
                   "automaticRollback": {"type": "boolean"}
                 }

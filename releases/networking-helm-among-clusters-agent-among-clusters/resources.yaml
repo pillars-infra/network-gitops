@@ -25,7 +25,9 @@ spec:
         - name: TRUST_DOMAIN
           value: re8ch.internal
         - name: HUB_ENDPOINT
-          value: https://among-clusters.service.re8ch.com
+          value: http://127.0.0.1:8080
+        - name: SYNC_INTERVAL
+          value: 60s
         - name: IDENTITY_SECRET
           value: among-clusters-agent-identity
         - name: POD_NAMESPACE
@@ -47,14 +49,20 @@ spec:
         - name: GATEWAY_ENDPOINT
           value: quic://223.159.210.222:8443
         - name: PEER_CONFIRMATIONS
-          value: '[{"bundleDigest":"sha256:1ca3850085419fd4cb099a0922452e1c1d2ba044396fe64f920f63fd78123357","peerRef":"re8ch-qwen"},{"bundleDigest":"sha256:72dbab1a10af9585ff65e652c0a26240275f3a7cda3206d1aead6ebf5bf71a8e","peerRef":"re8ch-artc"},{"bundleDigest":"sha256:5b7c9a2eeb10e11420d73b2000e2e7b859003570a43131c3f2f63b2876e1990f","peerRef":"re8ch-sijie"}]'
+          value: '[{"bundleDigest":"sha256:78cd3c8048e21eb80468fbb003f7e03ef7120e7b55eddd6f508d6f2bb22f82f9","peerRef":"re8ch-atlantic"},{"bundleDigest":"sha256:1ca3850085419fd4cb099a0922452e1c1d2ba044396fe64f920f63fd78123357","peerRef":"re8ch-qwen"},{"bundleDigest":"sha256:72dbab1a10af9585ff65e652c0a26240275f3a7cda3206d1aead6ebf5bf71a8e","peerRef":"re8ch-artc"},{"bundleDigest":"sha256:5b7c9a2eeb10e11420d73b2000e2e7b859003570a43131c3f2f63b2876e1990f","peerRef":"re8ch-sijie"}]'
         - name: LINK_OBSERVATIONS
           value: '[]'
         - name: PEER_BUNDLE_FILE
           value: /peer-bundles/ca.crt
         - name: KUBERNETES_TLS_SERVER_NAME
           value: kubernetes.default.svc
-        image: ghcr.io/re8ch/among-clusters@sha256:36065d8d2335e0a447d24a0b07562c859b54cee1cfb1e824e536addfe2d6557a
+        - name: KUBERNETES_SERVICE_HOST
+          value: 127.0.0.1
+        - name: KUBERNETES_SERVICE_PORT
+          value: '6443'
+        - name: KUBERNETES_SERVICE_PORT_HTTPS
+          value: '6443'
+        image: ghcr.io/among-clusters/among-clusters@sha256:010c7b80eab77f9bd0f3f78a85d7d2247b80ccd45738803674c6c6dfdc23a915
         name: agent
         resources:
           limits:
@@ -76,10 +84,8 @@ spec:
         - mountPath: /peer-bundles
           name: peer-bundles
           readOnly: true
-      hostAliases:
-      - hostnames:
-        - among-clusters.re8ch.com
-        ip: 10.43.158.127
+      dnsPolicy: ClusterFirstWithHostNet
+      hostNetwork: true
       nodeSelector:
         kubernetes.io/os: linux
         scheduling.re8ch.com/service-plane: core
@@ -136,30 +142,20 @@ spec:
         - name: LISTENER_ENABLED
           value: 'true'
         - name: EXPORTS_JSON
-          value: '[]'
+          value: '[{"serviceIdentity":"spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api","target":"10.43.0.1:443","targetPeers":["re8ch-atlantic"]},{"serviceIdentity":"spiffe://re8ch.internal/ns/kube-system/service/public-edge-tls","target":"10.251.0.4:443","targetPeers":["re8ch-atlantic"]}]'
         - name: EXPORTS_FILE
           value: /routes/exports.json
         - name: IMPORTS_JSON
-          value: '[{"expectedSPIFFEID":"spiffe://qwen.byoc/cluster/qwen","listen":":22240","name":"qwen-k8s","port":22240,"serviceIdentity":"spiffe://qwen.byoc/ns/default/service/kubernetes","sessionOnly":true},{"expectedSPIFFEID":"spiffe://artc.byoc/cluster/artc","listen":":23768","name":"artc-k8s","port":23768,"serviceIdentity":"spiffe://artc.byoc/ns/default/service/kubernetes","sessionOnly":true}]'
+          value: '[{"expectedSPIFFEID":"spiffe://qwen.byoc/cluster/qwen","listen":":22240","name":"qwen-k8s","port":22240,"serviceIdentity":"spiffe://qwen.byoc/ns/default/service/kubernetes","sessionOnly":true},{"expectedSPIFFEID":"spiffe://artc.byoc/cluster/artc","listen":":23768","name":"artc-k8s","port":23768,"serviceIdentity":"spiffe://artc.byoc/ns/default/service/kubernetes","sessionOnly":true},{"expectedSPIFFEID":"spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic","listen":":33768","name":"atlantic-k8s","port":33768,"serviceIdentity":"spiffe://atlantic.re8ch.com/ns/default/service/kubernetes","sessionOnly":true},{"expectedSPIFFEID":"spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic","listen":":31080","name":"atl-exit","port":1080,"serviceIdentity":"spiffe://atlantic.re8ch.com/ns/egress-fabric/service/mihomos-global-exit-atlantic","sessionOnly":true},{"expectedSPIFFEID":"spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic","listen":":18080","name":"atl-mail-web","port":18080,"serviceIdentity":"spiffe://atlantic.re8ch.com/ns/mail-system/service/stalwart-webmail","sessionOnly":true},{"expectedSPIFFEID":"spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic","listen":":18081","name":"atl-mail-idp","port":18081,"serviceIdentity":"spiffe://atlantic.re8ch.com/ns/mail-system/service/stalwart-idp","sessionOnly":true},{"expectedSPIFFEID":"spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic","listen":":18083","name":"atl-mail-admin","port":18083,"serviceIdentity":"spiffe://atlantic.re8ch.com/ns/mail-system/service/stalwart-management","sessionOnly":true}]'
         - name: PEER_SESSIONS_JSON
           value: '[]'
         - name: PEER_IDENTITIES_JSON
-          value: '{"re8ch-artc":["spiffe://artc.byoc/cluster/artc"],"re8ch-qwen":["spiffe://qwen.byoc/cluster/qwen"],"re8ch-sijie":["spiffe://sijie.byoc/cluster/sijie"]}'
-        image: ghcr.io/re8ch/among-clusters@sha256:36065d8d2335e0a447d24a0b07562c859b54cee1cfb1e824e536addfe2d6557a
+          value: '{"re8ch-artc":["spiffe://artc.byoc/cluster/artc"],"re8ch-atlantic":["spiffe://atlantic.re8ch.com/cluster/re8ch-atlantic"],"re8ch-qwen":["spiffe://qwen.byoc/cluster/qwen"],"re8ch-sijie":["spiffe://sijie.byoc/cluster/sijie"]}'
+        image: ghcr.io/among-clusters/among-clusters@sha256:010c7b80eab77f9bd0f3f78a85d7d2247b80ccd45738803674c6c6dfdc23a915
         name: gateway
         ports:
-        - containerPort: 8443
-          hostPort: 8443
-          name: gateway
-          protocol: UDP
-        - containerPort: 8080
-          name: readiness
-          protocol: TCP
-        - containerPort: 22240
-          name: qwen-k8s
-          protocol: TCP
-        - containerPort: 23768
-          name: artc-k8s
+        - containerPort: 31080
+          name: atl-exit
           protocol: TCP
         resources:
           limits:
@@ -184,17 +180,14 @@ spec:
         - mountPath: /peer-bundles
           name: peer-bundles
           readOnly: true
+      dnsPolicy: ClusterFirstWithHostNet
+      hostNetwork: true
       nodeSelector:
         kubernetes.io/hostname: r640
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
-      tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Equal
-        value: 'true'
       volumes:
       - name: identity
         secret:
@@ -216,24 +209,41 @@ metadata:
 spec:
   ports:
   - name: gateway
+    nodePort: 30443
     port: 8443
     protocol: UDP
-    targetPort: gateway
-  - name: readiness
-    port: 8080
-    protocol: TCP
-    targetPort: readiness
+    targetPort: 8443
   - name: qwen-k8s
     port: 22240
     protocol: TCP
-    targetPort: qwen-k8s
+    targetPort: 22240
   - name: artc-k8s
     port: 23768
     protocol: TCP
-    targetPort: artc-k8s
+    targetPort: 23768
+  - name: atlantic-k8s
+    port: 33768
+    protocol: TCP
+    targetPort: 33768
+  - name: atl-exit
+    port: 1080
+    protocol: TCP
+    targetPort: 31080
+  - name: atl-mail-web
+    port: 18080
+    protocol: TCP
+    targetPort: 18080
+  - name: atl-mail-idp
+    port: 18081
+    protocol: TCP
+    targetPort: 18081
+  - name: atl-mail-admin
+    port: 18083
+    protocol: TCP
+    targetPort: 18083
   selector:
     app.kubernetes.io/name: among-clusters-gateway
-  type: ClusterIP
+  type: NodePort
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -247,6 +257,44 @@ metadata:
   name: among-clusters-agent
   namespace: among-clusters
 spec:
+  egress:
+  - ports:
+    - port: 6443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 10.43.0.1/32
+    - ipBlock:
+        cidr: 10.181.22.125/32
+    - ipBlock:
+        cidr: 10.181.22.128/32
+    - ipBlock:
+        cidr: 10.181.22.147/32
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+  - ports:
+    - port: 443
+      protocol: UDP
+    - port: 8443
+      protocol: UDP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+  - ports:
+    - port: 443
+      protocol: TCP
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
   ingress:
   - ports:
     - port: 8443
@@ -256,6 +304,7 @@ spec:
       app.kubernetes.io/name: among-clusters-agent
   policyTypes:
   - Ingress
+  - Egress
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -286,13 +335,6 @@ spec:
         matchLabels:
           kubernetes.io/metadata.name: kube-system
   ingress:
-  - from:
-    - podSelector:
-        matchLabels:
-          app.kubernetes.io/name: among-clusters-agent
-    ports:
-    - port: 8080
-      protocol: TCP
   - ports:
     - port: 8443
       protocol: UDP
@@ -304,6 +346,37 @@ spec:
     - port: 22240
       protocol: TCP
     - port: 23768
+      protocol: TCP
+    - port: 33768
+      protocol: TCP
+    - port: 1080
+      protocol: TCP
+    - port: 18080
+      protocol: TCP
+    - port: 18081
+      protocol: TCP
+    - port: 18083
+      protocol: TCP
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: egress-fabric
+    ports:
+    - port: 31080
+      protocol: TCP
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: mail-system
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - port: 18080
+      protocol: TCP
+    - port: 18081
+      protocol: TCP
+    - port: 18083
       protocol: TCP
   podSelector:
     matchLabels:

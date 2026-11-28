@@ -363,7 +363,7 @@ def test_rollback_pull_keeps_oci_scheme(tmp_path):
     assert pull[3].startswith("oci://registry.example/releases/demo@sha256:")
     assert observed == operation["bundle"]["digest"]
     applied = [json.loads(call[1]) for call in runner.calls if call[0][:2] == ["kubectl", "apply"]]
-    assert all(item["metadata"]["annotations"]["delivery.re8ch.com/operation-id"] == operation["operationId"]
+    assert all(item["metadata"]["annotations"]["delivery.re8ch.com/artifact-digest"] == previous["appliedDigest"]
                for item in applied)
 
 
@@ -477,6 +477,12 @@ def test_replay_resolves_only_target_bound_healthy_acceptance(tmp_path, fault):
     if fault:
         with pytest.raises(ValueError):
             materialize.accepted_bundle(cm_path, contract_path)
+        if fault == "blocked":
+            assert materialize.accepted_bundle(cm_path, contract_path, allow_blocked=True) == {
+                "reference": state["bundleReference"], "digest": state["appliedDigest"]}
+        elif fault == "suspended":
+            with pytest.raises(ValueError):
+                materialize.accepted_bundle(cm_path, contract_path, allow_blocked=True)
     else:
         assert materialize.accepted_bundle(cm_path, contract_path) == {
             "reference": state["bundleReference"], "digest": state["appliedDigest"]}
@@ -545,6 +551,7 @@ def test_failed_rollback_remains_blocked_on_next_cloud_worker(tmp_path, monkeypa
     assert patch["metadata"] == {"resourceVersion": "71"}
     assert set(patch["data"]) == {"accepted-state.json"}
     assert json.loads(patch["data"]["accepted-state.json"])["blocked"] is True
+    assert "not ready; rollback failed" in json.loads(patch["data"]["accepted-state.json"])["blockedReason"]
     cm["data"].update(patch["data"])
     cm_path.write_text(json.dumps(cm))
     next_root = tmp_path / "fresh-cloud-worker"
@@ -553,3 +560,48 @@ def test_failed_rollback_remains_blocked_on_next_cloud_worker(tmp_path, monkeypa
     with pytest.raises(executor.Rejected, match="release is blocked"):
         executor.Executor(runner=runner, now=lambda: NOW).reconcile(value, replay, bundle_path, next_root)
     assert runner.calls == []
+    reset = dict(replay)
+    reset.update({"operationId": str(uuid.uuid4()), "action": "reset"})
+    result = executor.Executor(runner=runner, now=lambda: NOW).reconcile(
+        value, reset, bundle_path, next_root, verify_signature=False)
+    assert result["outcome"] == "healthy"
+    recovered = executor.Store(next_root, "demo").state()
+    assert recovered["blocked"] is False
+    assert "blockedReason" not in recovered
+    assert runner.calls == []
+
+
+def test_reset_accepts_previous_bundle_after_reviewed_contract_change(tmp_path):
+    value, operation, bundle_path = prepare(tmp_path)
+    root = tmp_path / "state"
+    instance = executor.Executor(runner=Runner(), now=lambda: NOW, sleeper=lambda _: None)
+    instance.reconcile(value, operation, bundle_path, root, verify_signature=False)
+    state = executor.Store(root, "demo").state()
+    state.update({"blocked": True, "blockedReason": "transient API failure"})
+    executor.Store(root, "demo").accept(state)
+
+    changed = json.loads(json.dumps(value))
+    changed["spec"]["lifecycle"]["healthTimeoutSeconds"] += 1
+    _, reset, _ = prepare(tmp_path, sequence=2, previous=state["appliedDigest"])
+    reset.update({
+        "operationId": str(uuid.uuid4()),
+        "action": "reset",
+        "contractDigest": executor.digest(executor.canonical(changed)),
+    })
+
+    result = instance.reconcile(changed, reset, bundle_path, root, verify_signature=False)
+    assert result["outcome"] == "healthy"
+    assert executor.Store(root, "demo").state()["blocked"] is False
+
+
+@pytest.mark.parametrize('updated, expected', [(0, False), (1, False), (2, True)])
+def test_daemonset_old_available_pods_do_not_prove_rollout(updated, expected):
+    runner = Runner(live={'metadata': {'generation': 207}, 'spec': {}, 'status': {
+        'observedGeneration': 207, 'desiredNumberScheduled': 2,
+        'numberAvailable': 2, 'numberReady': 2, 'numberMisscheduled': 2,
+        'updatedNumberScheduled': updated}})
+    item = {'apiVersion': 'apps/v1', 'kind': 'DaemonSet',
+            'metadata': {'name': 'public-edge-manager', 'namespace': 'regional-routing'}}
+    healthy, reason = executor.Executor(runner=runner).healthy(item)
+    assert healthy is expected
+    assert reason == 'daemon rollout incomplete'

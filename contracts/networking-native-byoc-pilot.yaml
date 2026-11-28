@@ -37,6 +37,10 @@ spec:
     - qwen-headlamp-admin
     - qwen-kubernetes-api
     - re8ch-artc
+    - re8ch-atlantic
+    - re8ch-atlantic-headlamp-admin
+    - re8ch-atlantic-kubernetes-api
+    - re8ch-atlantic-networking-mail-system
     - re8ch-mihomos-egress
     - re8ch-qwen
     - re8ch-sijie
@@ -48,14 +52,18 @@ spec:
     - peering.re8ch.com/AuthenticatedLink/byoc-pilot/re8ch-sijie
     - peering.re8ch.com/ManagedAccessGrant/byoc-pilot/artc-headlamp-admin
     - peering.re8ch.com/ManagedAccessGrant/byoc-pilot/qwen-headlamp-admin
+    - peering.re8ch.com/ManagedAccessGrant/byoc-pilot/re8ch-atlantic-headlamp-admin
+    - peering.re8ch.com/ManagedAccessGrant/byoc-pilot/re8ch-atlantic-networking-mail-system
     - peering.re8ch.com/Peer/byoc-pilot/re8ch-artc
+    - peering.re8ch.com/Peer/byoc-pilot/re8ch-atlantic
     - peering.re8ch.com/Peer/byoc-pilot/re8ch-qwen
     - peering.re8ch.com/Peer/byoc-pilot/re8ch-sijie
     - peering.re8ch.com/PeerPolicy/byoc-pilot/artc-kubernetes-api
     - peering.re8ch.com/PeerPolicy/byoc-pilot/qwen-kubernetes-api
+    - peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-atlantic-kubernetes-api
     - peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-mihomos-egress
   inventory:
-    digest: sha256:c24837f76d568df3d4b336036c7bf4aa2246069444e9fc9b86a8030ab36938e4
+    digest: sha256:2014b7539fb3b9dcf25981f426c7bb28063d64f4f6aeacd3dc39e6261fce7c1d
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300

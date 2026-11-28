@@ -47,7 +47,6 @@ spec:
     - mihomos-global-exit-overseas-la
     - mihomos-global-exit-overseas-la-2
     - mihomos-node-cn
-    - mihomos-node-configs
     - mihomos-node-global
     - mihomos-status-agent
     - path-controller
@@ -61,11 +60,11 @@ spec:
     - apps/DaemonSet/egress-fabric/mihomos-node-cn
     - apps/DaemonSet/egress-fabric/mihomos-node-global
     - apps/DaemonSet/egress-fabric/mihomos-status-agent
+    - apps/Deployment/egress-fabric/identity-egress
     - apps/Deployment/egress-fabric/mihomo-node-labeler
     - core/ConfigMap/egress-fabric/identity-egress-config
     - core/ConfigMap/egress-fabric/mihomo-node-labeler-code-k4fm8c7g7t
     - core/ConfigMap/egress-fabric/mihomos-cn-ip-rules
-    - core/ConfigMap/egress-fabric/mihomos-node-configs
     - core/ConfigMap/egress-fabric/mihomos-status-agent
     - core/ConfigMap/egress-fabric/re8ch-geodb-snapshot
     - core/ConfigMap/egress-fabric/route-path-controller-code
@@ -86,7 +85,7 @@ spec:
     - networking.k8s.io/NetworkPolicy/egress-fabric/identity-egress
     - policy/PodDisruptionBudget/egress-fabric/identity-egress
   inventory:
-    digest: sha256:0fcfa8d496bf65fe478e104e740702c4736923425fc780b7db3dae3afbf280e4
+    digest: sha256:914f13de51cbf7acb0e1e1aa72304020380d16ef719d03c88e5b5af0b4033818
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300

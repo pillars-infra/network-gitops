@@ -104,12 +104,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:e546d8e9056a85b813488524282727a6135a0cc544f39d2dc5a8afe23bb042a3",
+        "revision": "helm-oci@sha256:d96aae1a3147c5c9f09f9f6294198bc23c2db37b01cc36e2191b72b30da1c118",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-among-clusters-agent-among-clusters",
-        "chartOCI": "oci://ghcr.io/re8ch/charts/among-clusters-agent@sha256:e546d8e9056a85b813488524282727a6135a0cc544f39d2dc5a8afe23bb042a3"
+        "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-agent@sha256:d96aae1a3147c5c9f09f9f6294198bc23c2db37b01cc36e2191b72b30da1c118"
       },
-      "renderedSHA256": "82f69b5917648e9b6808e5eb9f3fd1524a54bde777426a2f243d6d326c12bc3c"
+      "renderedSHA256": "a83e64f0214f95b1d148a404d7ead790ce6351cfc48e88f4bc3d422e6dc2e72c"
     },
     {
       "releaseId": "networking-helm-among-clusters-hub-among-clusters",
@@ -257,12 +257,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b",
+        "revision": "helm-oci@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-among-clusters-hub-among-clusters",
-        "chartOCI": "oci://ghcr.io/re8ch/charts/among-clusters-hub@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b"
+        "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c"
       },
-      "renderedSHA256": "dcb2986ae7c6d941010229f21cb9672fa20b2ff990d298bb0e2c3571cf618a9a"
+      "renderedSHA256": "912f857961e04aaee78e4af358f3e9355352d75b6fd014dd3e5a6572fdd32d81"
     },
     {
       "releaseId": "networking-helm-among-clusters-hub-credential-broker",
@@ -378,12 +378,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b",
+        "revision": "helm-oci@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-among-clusters-hub-credential-broker",
-        "chartOCI": "oci://ghcr.io/re8ch/charts/among-clusters-hub@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b"
+        "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c"
       },
-      "renderedSHA256": "b9f6fa5461c5466076ab2268215db1e3c4d3e91560fc56314abc503cfaf33553"
+      "renderedSHA256": "8e1c80526ec32ad58ab6838cd25a6d236b0f76abcf4655fb473b9bd4558ce9e8"
     },
     {
       "releaseId": "networking-helm-among-clusters-hub-kube-system",
@@ -435,12 +435,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b",
+        "revision": "helm-oci@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-among-clusters-hub-kube-system",
-        "chartOCI": "oci://ghcr.io/re8ch/charts/among-clusters-hub@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b"
+        "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c"
       },
-      "renderedSHA256": "2b8e534c410bf91cb9a46ba697fe6ca72b1851428f650b1492824d9c1b9bc684"
+      "renderedSHA256": "f3bff92d365843a4749e1dc8f79c8a294bcc1e21096e63ad5653f55131967e90"
     },
     {
       "releaseId": "networking-helm-cilium-kube-system",
@@ -710,12 +710,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:47dcf11d958db846ca219bd26c78867c18f13ce39360ef997154d747a1e2726e",
+        "revision": "helm-oci@sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-public-edge-manager-regional-routing",
-        "chartOCI": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:47dcf11d958db846ca219bd26c78867c18f13ce39360ef997154d747a1e2726e"
+        "chartOCI": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6"
       },
-      "renderedSHA256": "13c6402706ef881a1e8c516a2c2679818c479ad103f3779eea54da2593a9643e"
+      "renderedSHA256": "ad1c9f2d6008627a73bb6150641aa1375fdb15e305b22fc75bd2c2eb775e0e27"
     }
   ],
   "platformBootstrap": [
@@ -795,60 +795,82 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "authenticatedlinks",
-          "singular": "authenticatedlink",
           "kind": "AuthenticatedLink",
+          "plural": "authenticatedlinks",
           "shortNames": [
             "aclink"
-          ]
+          ],
+          "singular": "authenticatedlink"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
-                    "required": [
-                      "peerRef",
-                      "transport"
-                    ],
                     "properties": {
-                      "peerRef": {
+                      "localGateway": {
                         "type": "string"
                       },
-                      "transport": {
-                        "type": "string",
-                        "enum": [
-                          "quic-mtls"
-                        ]
-                      },
-                      "localGateway": {
+                      "peerRef": {
                         "type": "string"
                       },
                       "remoteGateway": {
                         "type": "string"
                       },
                       "sessionIdentity": {
-                        "type": "string",
-                        "pattern": "^spiffe://"
+                        "pattern": "^spiffe://",
+                        "type": "string"
+                      },
+                      "transport": {
+                        "enum": [
+                          "quic-mtls"
+                        ],
+                        "type": "string"
                       }
-                    }
+                    },
+                    "required": [
+                      "peerRef",
+                      "transport"
+                    ],
+                    "type": "object"
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "lastHandshakeAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "lastObservedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "latencyMillis": {
+                        "format": "int64",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "observedGeneration": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "reason": {
+                        "enum": [
+                          "",
+                          "NATUnreachable",
+                          "IdentityMismatch",
+                          "BundleMismatch",
+                          "PolicyDenied",
+                          "TransportError",
+                          "ObservationStale",
+                          "Revoked"
+                        ],
+                        "type": "string"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "Pending",
                           "Connecting",
@@ -857,43 +879,20 @@
                           "Blocked",
                           "Closed",
                           "Failed"
-                        ]
-                      },
-                      "reason": {
-                        "type": "string",
-                        "enum": [
-                          "",
-                          "NATUnreachable",
-                          "IdentityMismatch",
-                          "BundleMismatch",
-                          "PolicyDenied",
-                          "TransportError",
-                          "PersistentSessionUnavailable",
-                          "ObservationStale",
-                          "Revoked"
-                        ]
-                      },
-                      "latencyMillis": {
-                        "type": "integer",
-                        "format": "int64",
-                        "minimum": 0
-                      },
-                      "lastHandshakeAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "lastObservedAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "observedGeneration": {
-                        "type": "integer",
-                        "format": "int64"
+                        ],
+                        "type": "string"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -907,41 +906,75 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "clusteridentities",
-          "singular": "clusteridentity",
           "kind": "ClusterIdentity",
+          "plural": "clusteridentities",
           "shortNames": [
             "acid"
-          ]
+          ],
+          "singular": "clusteridentity"
         },
+        "scope": "Namespaced",
         "versions": [
           {
-            "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "additionalPrinterColumns": [
               {
+                "jsonPath": ".spec.trustDomain",
                 "name": "Trust Domain",
-                "type": "string",
-                "jsonPath": ".spec.trustDomain"
+                "type": "string"
               },
               {
+                "jsonPath": ".status.state",
                 "name": "State",
-                "type": "string",
-                "jsonPath": ".status.state"
+                "type": "string"
               }
             ],
+            "name": "v1alpha1",
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
+                    "properties": {
+                      "bundleDigest": {
+                        "pattern": "^sha256:[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "capabilities": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "clusterID": {
+                        "maxLength": 63,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "gatewayEndpoints": {
+                        "items": {
+                          "pattern": "^quic://",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "publicKey": {
+                        "maxLength": 128,
+                        "minLength": 43,
+                        "type": "string"
+                      },
+                      "spiffeID": {
+                        "pattern": "^spiffe://",
+                        "type": "string"
+                      },
+                      "suspended": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "trustDomain": {
+                        "pattern": "^[a-z0-9.-]+$",
+                        "type": "string"
+                      }
+                    },
                     "required": [
                       "clusterID",
                       "trustDomain",
@@ -949,85 +982,177 @@
                       "bundleDigest",
                       "publicKey"
                     ],
-                    "properties": {
-                      "clusterID": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 63
-                      },
-                      "region": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 63
-                      },
-                      "trustDomain": {
-                        "type": "string",
-                        "pattern": "^[a-z0-9.-]+$"
-                      },
-                      "spiffeID": {
-                        "type": "string",
-                        "pattern": "^spiffe://"
-                      },
-                      "bundleDigest": {
-                        "type": "string",
-                        "pattern": "^sha256:[a-f0-9]{64}$"
-                      },
-                      "publicKey": {
-                        "type": "string",
-                        "minLength": 43,
-                        "maxLength": 128
-                      },
-                      "capabilities": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "gatewayEndpoints": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "pattern": "^quic://"
-                        }
-                      },
-                      "suspended": {
-                        "type": "boolean",
-                        "default": false
-                      }
-                    }
+                    "type": "object"
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "lastGeneration": {
+                        "format": "int64",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "lastNonce": {
+                        "type": "string"
+                      },
+                      "lastSeenAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "observedGeneration": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "Pending",
                           "Ready",
                           "Suspended",
                           "Revoked"
-                        ]
-                      },
-                      "lastSeenAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "observedGeneration": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "lastGeneration": {
-                        "type": "integer",
-                        "format": "int64",
-                        "minimum": 0
-                      },
-                      "lastNonce": {
+                        ],
                         "type": "string"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apiextensions.k8s.io/v1",
+      "kind": "CustomResourceDefinition",
+      "metadata": {
+        "name": "externalassets.peering.re8ch.com"
+      },
+      "spec": {
+        "group": "peering.re8ch.com",
+        "names": {
+          "kind": "ExternalAsset",
+          "plural": "externalassets",
+          "shortNames": [
+            "acasset"
+          ],
+          "singular": "externalasset"
+        },
+        "scope": "Namespaced",
+        "versions": [
+          {
+            "additionalPrinterColumns": [
+              {
+                "jsonPath": ".spec.ownerTenantRef",
+                "name": "Owner",
+                "type": "string"
+              },
+              {
+                "jsonPath": ".spec.kind",
+                "name": "Kind",
+                "type": "string"
+              },
+              {
+                "jsonPath": ".status.state",
+                "name": "State",
+                "type": "string"
+              }
+            ],
+            "name": "v1alpha1",
+            "schema": {
+              "openAPIV3Schema": {
+                "properties": {
+                  "spec": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "capabilities": {
+                        "items": {
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "array",
+                        "x-kubernetes-list-type": "set"
+                      },
+                      "catalogServiceRefs": {
+                        "items": {
+                          "pattern": "^[a-z0-9][a-z0-9._/-]{2,127}$",
+                          "type": "string"
+                        },
+                        "type": "array",
+                        "x-kubernetes-list-type": "set"
+                      },
+                      "kind": {
+                        "enum": [
+                          "ssh-device"
+                        ],
+                        "type": "string"
+                      },
+                      "labels": {
+                        "additionalProperties": {
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "locationRef": {
+                        "maxLength": 253,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "ownerTenantRef": {
+                        "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$",
+                        "type": "string"
+                      },
+                      "publicKeyFingerprint": {
+                        "pattern": "^SHA256:[A-Za-z0-9+/]{20,100}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ownerTenantRef",
+                      "kind",
+                      "publicKeyFingerprint",
+                      "locationRef",
+                      "capabilities"
+                    ],
+                    "type": "object"
+                  },
+                  "status": {
+                    "properties": {
+                      "lastVerifiedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "state": {
+                        "enum": [
+                          "Declared",
+                          "Verified",
+                          "Offline",
+                          "Suspended"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -1041,78 +1166,100 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "importedservices",
-          "singular": "importedservice",
           "kind": "ImportedService",
+          "plural": "importedservices",
           "shortNames": [
             "acimport"
-          ]
+          ],
+          "singular": "importedservice"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
-                    "required": [
-                      "advertisementRef",
-                      "peerRef",
-                      "localServiceName"
-                    ],
                     "properties": {
                       "advertisementRef": {
+                        "type": "string"
+                      },
+                      "localPort": {
+                        "maximum": 65535,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "localServiceName": {
                         "type": "string"
                       },
                       "peerRef": {
                         "type": "string"
                       },
-                      "localServiceName": {
-                        "type": "string"
-                      },
-                      "localPort": {
-                        "type": "integer",
-                        "minimum": 1024,
-                        "maximum": 65535
-                      },
                       "suspended": {
-                        "type": "boolean",
-                        "default": false
+                        "default": false,
+                        "type": "boolean"
                       }
-                    }
+                    },
+                    "required": [
+                      "advertisementRef",
+                      "peerRef",
+                      "localServiceName"
+                    ],
+                    "type": "object"
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "advertisementGeneration": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "advertisementResourceVersion": {
+                        "type": "string"
+                      },
+                      "advertisementUID": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "observedGeneration": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "publicIngress": {
+                        "type": "object",
+                        "x-kubernetes-preserve-unknown-fields": true
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "serviceRef": {
+                        "type": "string"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "Pending",
                           "Ready",
                           "Suspended",
                           "Expired",
                           "Failed"
-                        ]
-                      },
-                      "serviceRef": {
-                        "type": "string"
-                      },
-                      "reason": {
+                        ],
                         "type": "string"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -1126,94 +1273,72 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "managedaccessgrants",
-          "singular": "managedaccessgrant",
           "kind": "ManagedAccessGrant",
+          "plural": "managedaccessgrants",
           "shortNames": [
             "acgrant"
-          ]
+          ],
+          "singular": "managedaccessgrant"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
-                    "required": [
-                      "peerRef",
-                      "advertisementRef",
-                      "expiresAt",
-                      "rules"
-                    ],
-                    "x-kubernetes-validations": [
-                      {
-                        "rule": "self.scope == 'Cluster' || (has(self.namespaces) && size(self.namespaces) > 0)",
-                        "message": "Namespaced grants require at least one namespace"
-                      }
-                    ],
                     "properties": {
-                      "peerRef": {
-                        "type": "string"
-                      },
                       "advertisementRef": {
                         "type": "string"
                       },
-                      "expiresAt": {
-                        "type": "string",
-                        "format": "date-time"
+                      "approved": {
+                        "default": false,
+                        "type": "boolean"
                       },
-                      "scope": {
-                        "type": "string",
-                        "enum": [
-                          "Namespaced",
-                          "Cluster"
-                        ],
-                        "default": "Namespaced"
+                      "expiresAt": {
+                        "format": "date-time",
+                        "type": "string"
                       },
                       "namespaces": {
-                        "type": "array",
-                        "minItems": 1,
                         "items": {
                           "type": "string"
-                        }
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "peerRef": {
+                        "type": "string"
+                      },
+                      "revoked": {
+                        "default": false,
+                        "type": "boolean"
                       },
                       "rules": {
-                        "type": "array",
-                        "minItems": 1,
                         "items": {
-                          "type": "object",
-                          "required": [
-                            "apiGroups",
-                            "resources",
-                            "verbs"
-                          ],
                           "properties": {
                             "apiGroups": {
-                              "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "type": "array"
+                            },
+                            "resourceNames": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             },
                             "resources": {
-                              "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "type": "array"
                             },
                             "verbs": {
-                              "type": "array",
                               "items": {
-                                "type": "string",
                                 "enum": [
                                   "get",
                                   "list",
@@ -1226,27 +1351,58 @@
                                   "escalate",
                                   "impersonate",
                                   "*"
-                                ]
-                              }
+                                ],
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
-                          }
-                        }
+                          },
+                          "required": [
+                            "apiGroups",
+                            "resources",
+                            "verbs"
+                          ],
+                          "type": "object"
+                        },
+                        "minItems": 1,
+                        "type": "array"
                       },
-                      "approved": {
-                        "type": "boolean",
-                        "default": false
-                      },
-                      "revoked": {
-                        "type": "boolean",
-                        "default": false
+                      "scope": {
+                        "default": "Namespaced",
+                        "enum": [
+                          "Namespaced",
+                          "Cluster"
+                        ],
+                        "type": "string"
                       }
-                    }
+                    },
+                    "required": [
+                      "peerRef",
+                      "advertisementRef",
+                      "expiresAt",
+                      "rules"
+                    ],
+                    "type": "object",
+                    "x-kubernetes-validations": [
+                      {
+                        "message": "Namespaced grants require at least one namespace",
+                        "rule": "self.scope == 'Cluster' || (has(self.namespaces) && size(self.namespaces) > 0)"
+                      }
+                    ]
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "credentialRef": {
+                        "type": "string"
+                      },
+                      "lastRenewedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "Pending",
                           "AwaitingLocalApproval",
@@ -1255,22 +1411,20 @@
                           "Expired",
                           "Revoked",
                           "Failed"
-                        ]
-                      },
-                      "credentialRef": {
-                        "type": "string"
-                      },
-                      "lastRenewedAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "reason": {
+                        ],
                         "type": "string"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -1284,94 +1438,94 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "peerpolicies",
-          "singular": "peerpolicy",
           "kind": "PeerPolicy",
+          "plural": "peerpolicies",
           "shortNames": [
             "acpolicy"
-          ]
+          ],
+          "singular": "peerpolicy"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
-                    "required": [
-                      "peerSelector",
-                      "serviceClasses",
-                      "protocols"
-                    ],
                     "properties": {
+                      "directions": {
+                        "items": {
+                          "enum": [
+                            "import",
+                            "export"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "maxAdvertisements": {
+                        "default": 100,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
                       "peerSelector": {
-                        "type": "object",
                         "properties": {
+                          "matchAllReady": {
+                            "default": false,
+                            "type": "boolean"
+                          },
                           "matchNames": {
-                            "type": "array",
                             "items": {
                               "type": "string"
-                            }
-                          },
-                          "matchAllReady": {
-                            "type": "boolean",
-                            "default": false
+                            },
+                            "type": "array"
                           }
-                        }
+                        },
+                        "type": "object"
                       },
-                      "serviceClasses": {
-                        "type": "array",
+                      "ports": {
                         "items": {
-                          "type": "string"
-                        }
+                          "maximum": 65535,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "type": "array"
                       },
                       "protocols": {
-                        "type": "array",
                         "items": {
-                          "type": "string",
                           "enum": [
                             "http",
                             "https",
                             "tcp",
                             "tls",
                             "kubernetes-api"
-                          ]
-                        }
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
                       },
-                      "ports": {
-                        "type": "array",
+                      "serviceClasses": {
                         "items": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 65535
-                        }
-                      },
-                      "directions": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "enum": [
-                            "import",
-                            "export"
-                          ]
-                        }
-                      },
-                      "maxAdvertisements": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "default": 100
+                          "type": "string"
+                        },
+                        "type": "array"
                       }
-                    }
+                    },
+                    "required": [
+                      "peerSelector",
+                      "serviceClasses",
+                      "protocols"
+                    ],
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
-            }
+            },
+            "served": true,
+            "storage": true
           }
         ]
       }
@@ -1384,94 +1538,94 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "peers",
-          "singular": "peer",
           "kind": "Peer",
+          "plural": "peers",
           "shortNames": [
             "acpeer"
-          ]
+          ],
+          "singular": "peer"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
-                    "required": [
-                      "localIdentityRef",
-                      "remoteIdentityRef",
-                      "invitationRef",
-                      "transports"
-                    ],
                     "properties": {
+                      "invitationRef": {
+                        "type": "string"
+                      },
                       "localIdentityRef": {
                         "type": "string"
                       },
                       "remoteIdentityRef": {
                         "type": "string"
                       },
-                      "invitationRef": {
-                        "type": "string"
+                      "suspended": {
+                        "default": false,
+                        "type": "boolean"
                       },
                       "transports": {
-                        "type": "array",
-                        "minItems": 1,
                         "items": {
-                          "type": "string",
                           "enum": [
                             "quic-mtls",
                             "wireguard",
                             "cilium",
                             "istio"
-                          ]
-                        }
-                      },
-                      "suspended": {
-                        "type": "boolean",
-                        "default": false
+                          ],
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
                       }
-                    }
+                    },
+                    "required": [
+                      "localIdentityRef",
+                      "remoteIdentityRef",
+                      "invitationRef",
+                      "transports"
+                    ],
+                    "type": "object"
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "localBundleConfirmed": {
+                        "type": "boolean"
+                      },
+                      "observedGeneration": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "remoteBundleConfirmed": {
+                        "type": "boolean"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "PendingConfirmation",
                           "Ready",
                           "Suspended",
                           "Revoked",
                           "Failed"
-                        ]
-                      },
-                      "reason": {
+                        ],
                         "type": "string"
-                      },
-                      "observedGeneration": {
-                        "type": "integer",
-                        "format": "int64"
-                      },
-                      "localBundleConfirmed": {
-                        "type": "boolean"
-                      },
-                      "remoteBundleConfirmed": {
-                        "type": "boolean"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -1691,29 +1845,188 @@
       },
       "spec": {
         "group": "peering.re8ch.com",
-        "scope": "Namespaced",
         "names": {
-          "plural": "serviceadvertisements",
-          "singular": "serviceadvertisement",
           "kind": "ServiceAdvertisement",
+          "plural": "serviceadvertisements",
           "shortNames": [
             "acadv"
-          ]
+          ],
+          "singular": "serviceadvertisement"
         },
+        "scope": "Namespaced",
         "versions": [
           {
             "name": "v1alpha1",
-            "served": true,
-            "storage": true,
-            "subresources": {
-              "status": {}
-            },
             "schema": {
               "openAPIV3Schema": {
-                "type": "object",
                 "properties": {
                   "spec": {
-                    "type": "object",
+                    "properties": {
+                      "assetRefs": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "array",
+                        "x-kubernetes-list-type": "set"
+                      },
+                      "catalogServiceRef": {
+                        "pattern": "^[a-z0-9][a-z0-9._/-]{2,127}$",
+                        "type": "string"
+                      },
+                      "gatewayEndpoints": {
+                        "items": {
+                          "pattern": "^quic://",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "generation": {
+                        "format": "int64",
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "localServiceRef": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "namespace": {
+                            "type": "string"
+                          },
+                          "portName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "type": "object"
+                      },
+                      "policyRef": {
+                        "type": "string"
+                      },
+                      "port": {
+                        "maximum": 65535,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "protocol": {
+                        "enum": [
+                          "http",
+                          "https",
+                          "tcp",
+                          "tls",
+                          "kubernetes-api"
+                        ],
+                        "type": "string"
+                      },
+                      "publicIngress": {
+                        "properties": {
+                          "endpoints": {
+                            "items": {
+                              "properties": {
+                                "address": {
+                                  "maxLength": 45,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "hostname": {
+                                  "maxLength": 253,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "maxLength": 63,
+                                  "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$",
+                                  "type": "string"
+                                },
+                                "path": {
+                                  "maxLength": 2048,
+                                  "pattern": "^/[^/].*|^/$",
+                                  "type": "string"
+                                },
+                                "port": {
+                                  "maximum": 65535,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "protocol": {
+                                  "enum": [
+                                    "https"
+                                  ],
+                                  "type": "string"
+                                },
+                                "region": {
+                                  "maxLength": 63,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "revision": {
+                                  "maxLength": 128,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "site": {
+                                  "maxLength": 63,
+                                  "minLength": 1,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "site",
+                                "region",
+                                "protocol",
+                                "address",
+                                "port",
+                                "hostname",
+                                "path",
+                                "revision"
+                              ],
+                              "type": "object"
+                            },
+                            "maxItems": 32,
+                            "minItems": 1,
+                            "type": "array",
+                            "x-kubernetes-list-map-keys": [
+                              "id"
+                            ],
+                            "x-kubernetes-list-type": "map"
+                          }
+                        },
+                        "required": [
+                          "endpoints"
+                        ],
+                        "type": "object"
+                      },
+                      "publisherRef": {
+                        "type": "string"
+                      },
+                      "revoked": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "serviceClass": {
+                        "type": "string"
+                      },
+                      "serviceIdentity": {
+                        "pattern": "^spiffe://",
+                        "type": "string"
+                      },
+                      "targetPeers": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "ttlSeconds": {
+                        "maximum": 86400,
+                        "minimum": 30,
+                        "type": "integer"
+                      }
+                    },
                     "required": [
                       "publisherRef",
                       "serviceIdentity",
@@ -1725,112 +2038,44 @@
                       "generation",
                       "policyRef"
                     ],
-                    "properties": {
-                      "publisherRef": {
-                        "type": "string"
-                      },
-                      "serviceIdentity": {
-                        "type": "string",
-                        "pattern": "^spiffe://"
-                      },
-                      "serviceClass": {
-                        "type": "string"
-                      },
-                      "protocol": {
-                        "type": "string",
-                        "enum": [
-                          "http",
-                          "https",
-                          "tcp",
-                          "tls",
-                          "kubernetes-api"
-                        ]
-                      },
-                      "port": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 65535
-                      },
-                      "localServiceRef": {
-                        "type": "object",
-                        "required": [
-                          "name"
-                        ],
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "namespace": {
-                            "type": "string"
-                          },
-                          "portName": {
-                            "type": "string"
-                          }
-                        }
-                      },
-                      "gatewayEndpoints": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "pattern": "^quic://"
-                        }
-                      },
-                      "targetPeers": {
-                        "type": "array",
-                        "minItems": 1,
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "ttlSeconds": {
-                        "type": "integer",
-                        "minimum": 30,
-                        "maximum": 86400
-                      },
-                      "generation": {
-                        "type": "integer",
-                        "format": "int64",
-                        "minimum": 1
-                      },
-                      "policyRef": {
-                        "type": "string"
-                      },
-                      "revoked": {
-                        "type": "boolean",
-                        "default": false
-                      }
-                    },
+                    "type": "object",
                     "x-kubernetes-validations": [
                       {
-                        "rule": "!has(self.localServiceRef) || !has(self.localServiceRef.namespace)",
-                        "message": "Cross-namespace service references are forbidden; omit namespace for the local namespace"
+                        "message": "Cross-namespace service references are forbidden; omit namespace for the local namespace",
+                        "rule": "!has(self.localServiceRef) || !has(self.localServiceRef.namespace)"
                       }
                     ]
                   },
                   "status": {
-                    "type": "object",
                     "properties": {
+                      "expiresAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
                       "state": {
-                        "type": "string",
                         "enum": [
                           "Pending",
                           "Active",
                           "Expired",
                           "Denied",
                           "Revoked"
-                        ]
-                      },
-                      "expiresAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "reason": {
+                        ],
                         "type": "string"
                       }
-                    }
+                    },
+                    "type": "object"
                   }
-                }
+                },
+                "type": "object"
               }
+            },
+            "served": true,
+            "storage": true,
+            "subresources": {
+              "status": {}
             }
           }
         ]
@@ -1856,6 +2101,241 @@
       "spec": {
         "controllerName": "io.cilium/gateway-controller",
         "description": "The default Cilium GatewayClass"
+      }
+    },
+    {
+      "apiVersion": "networking.re8ch.com/v1alpha1",
+      "kind": "PublicEdge",
+      "metadata": {
+        "labels": {
+          "networking.re8ch.com/federated": "true",
+          "networking.re8ch.com/remote-cluster": "re8ch-atlantic"
+        },
+        "name": "atlantic-flk"
+      },
+      "spec": {
+        "area": "EU-CENTRAL",
+        "capacityMbps": 400,
+        "discovery": {
+          "clusterRef": "re8ch-atlantic",
+          "serviceRef": "spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api",
+          "source": "AmongCluster"
+        },
+        "draining": false,
+        "enabled": true,
+        "endpoint": {
+          "type": "PublicIP",
+          "value": "2.28.106.230"
+        },
+        "forwarding": {
+          "mode": "RegionalRelay",
+          "originArea": "CN"
+        },
+        "gatewayVIP": "2.28.106.230",
+        "nodeName": "overseas-flk",
+        "ports": [
+          443
+        ],
+        "priority": 0,
+        "protocols": [
+          "https",
+          "tls-passthrough"
+        ],
+        "region": "de-fsn",
+        "serviceClasses": [
+          "api",
+          "db-rw",
+          "web",
+          "service-pilot"
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.re8ch.com/v1alpha1",
+      "kind": "PublicEdge",
+      "metadata": {
+        "labels": {
+          "networking.re8ch.com/federated": "true",
+          "networking.re8ch.com/remote-cluster": "re8ch-atlantic"
+        },
+        "name": "atlantic-hel1"
+      },
+      "spec": {
+        "area": "EU-NORTH",
+        "capacityMbps": 1000,
+        "discovery": {
+          "clusterRef": "re8ch-atlantic",
+          "serviceRef": "spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api",
+          "source": "AmongCluster"
+        },
+        "draining": false,
+        "enabled": true,
+        "endpoint": {
+          "type": "PublicIP",
+          "value": "2.29.219.31"
+        },
+        "forwarding": {
+          "mode": "RegionalRelay",
+          "originArea": "CN"
+        },
+        "gatewayVIP": "2.29.219.31",
+        "nodeName": "re8ch-atlantic-server-hel1",
+        "ports": [
+          443
+        ],
+        "priority": 0,
+        "protocols": [
+          "https",
+          "tls-passthrough"
+        ],
+        "region": "fi-hel1",
+        "serviceClasses": [
+          "api",
+          "db-rw",
+          "web",
+          "service-pilot"
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.re8ch.com/v1alpha1",
+      "kind": "PublicEdge",
+      "metadata": {
+        "labels": {
+          "networking.re8ch.com/federated": "true",
+          "networking.re8ch.com/remote-cluster": "re8ch-atlantic"
+        },
+        "name": "atlantic-kl"
+      },
+      "spec": {
+        "area": "SEA",
+        "capacityMbps": 1000,
+        "discovery": {
+          "clusterRef": "re8ch-atlantic",
+          "serviceRef": "spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api",
+          "source": "AmongCluster"
+        },
+        "draining": false,
+        "enabled": true,
+        "endpoint": {
+          "type": "PublicIP",
+          "value": "198.20.153.89"
+        },
+        "forwarding": {
+          "mode": "RegionalRelay",
+          "originArea": "CN"
+        },
+        "gatewayVIP": "198.20.153.89",
+        "nodeName": "overseas-kl",
+        "ports": [
+          443
+        ],
+        "priority": 0,
+        "protocols": [
+          "https",
+          "tls-passthrough"
+        ],
+        "region": "my-kul",
+        "serviceClasses": [
+          "api",
+          "db-rw",
+          "web",
+          "service-pilot"
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.re8ch.com/v1alpha1",
+      "kind": "PublicEdge",
+      "metadata": {
+        "labels": {
+          "networking.re8ch.com/federated": "true",
+          "networking.re8ch.com/remote-cluster": "re8ch-atlantic"
+        },
+        "name": "atlantic-la-1"
+      },
+      "spec": {
+        "area": "US-WEST",
+        "capacityMbps": 1000,
+        "discovery": {
+          "clusterRef": "re8ch-atlantic",
+          "serviceRef": "spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api",
+          "source": "AmongCluster"
+        },
+        "draining": false,
+        "enabled": true,
+        "endpoint": {
+          "type": "PublicIP",
+          "value": "179.255.126.104"
+        },
+        "forwarding": {
+          "mode": "RegionalRelay",
+          "originArea": "CN"
+        },
+        "gatewayVIP": "179.255.126.104",
+        "nodeName": "overseas-la",
+        "ports": [
+          443
+        ],
+        "priority": 0,
+        "protocols": [
+          "https",
+          "tls-passthrough"
+        ],
+        "region": "us-la-1",
+        "serviceClasses": [
+          "api",
+          "db-rw",
+          "web",
+          "service-pilot"
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.re8ch.com/v1alpha1",
+      "kind": "PublicEdge",
+      "metadata": {
+        "labels": {
+          "networking.re8ch.com/federated": "true",
+          "networking.re8ch.com/remote-cluster": "re8ch-atlantic"
+        },
+        "name": "atlantic-la-2"
+      },
+      "spec": {
+        "area": "US-WEST",
+        "capacityMbps": 1000,
+        "discovery": {
+          "clusterRef": "re8ch-atlantic",
+          "serviceRef": "spiffe://re8ch.internal/ns/kube-system/service/kubernetes-api",
+          "source": "AmongCluster"
+        },
+        "draining": false,
+        "enabled": true,
+        "endpoint": {
+          "type": "PublicIP",
+          "value": "179.253.231.159"
+        },
+        "forwarding": {
+          "mode": "RegionalRelay",
+          "originArea": "CN"
+        },
+        "gatewayVIP": "179.253.231.159",
+        "nodeName": "overseas-la-2",
+        "ports": [
+          443
+        ],
+        "priority": 0,
+        "protocols": [
+          "https",
+          "tls-passthrough"
+        ],
+        "region": "us-la-2",
+        "serviceClasses": [
+          "api",
+          "db-rw",
+          "web",
+          "service-pilot"
+        ]
       }
     },
     {
@@ -1934,7 +2414,9 @@
             "importedservices",
             "importedservices/status",
             "managedaccessgrants",
-            "managedaccessgrants/status"
+            "managedaccessgrants/status",
+            "externalassets",
+            "externalassets/status"
           ],
           "verbs": [
             "get",
@@ -1968,10 +2450,10 @@
       "apiVersion": "rbac.authorization.k8s.io/v1",
       "kind": "ClusterRole",
       "metadata": {
-        "name": "among-clusters-view",
         "labels": {
           "rbac.authorization.k8s.io/aggregate-to-view": "true"
-        }
+        },
+        "name": "among-clusters-view"
       },
       "rules": [
         {
@@ -1985,7 +2467,8 @@
             "peerpolicies",
             "serviceadvertisements",
             "importedservices",
-            "managedaccessgrants"
+            "managedaccessgrants",
+            "externalassets"
           ],
           "verbs": [
             "get",
@@ -2711,7 +3194,7 @@
         },
         {
           "apiGroups": [
-            "networking.re8ch.com"
+            "networking.advfab.org"
           ],
           "resources": [
             "networkpathassessments"
@@ -3620,8 +4103,8 @@
       "identity": "helm.toolkit.fluxcd.io/HelmRelease/flux-network-system/advanced-fabric",
       "reason": "protected-render-required",
       "chart": {
-        "oci": "oci://ghcr.io/advanced-fabrics/charts/advanced-fabric@sha256:50f1b59b98081f74e4cf51ad91ea2f7253b26cbd653674c1126907f3cd403819",
-        "sha256": "4cc2378800d05d144a99d1d28255ed1ca8b8050ae1ae7dea6a133fd3cb8bd757"
+        "oci": "oci://ghcr.io/advanced-fabrics/charts/advanced-fabric@sha256:3080048a63c54377176e93d946a564d51f0a373129106b98f106e2c0041b990a",
+        "sha256": "d5c0931ebc7782ba22365f587a685b64c042371a945774a4541a4fcdc19b8038"
       }
     },
     {
@@ -3737,18 +4220,18 @@
     {
       "name": "among-clusters-agent",
       "chart": {
-        "oci": "oci://ghcr.io/re8ch/charts/among-clusters-agent@sha256:e546d8e9056a85b813488524282727a6135a0cc544f39d2dc5a8afe23bb042a3",
-        "sha256": "4a8f58197f0ab4f9e6d727463a2535fa185d3320cc0c4139ebb0af1d50fbb76f"
+        "oci": "oci://ghcr.io/among-clusters/charts/among-clusters-agent@sha256:d96aae1a3147c5c9f09f9f6294198bc23c2db37b01cc36e2191b72b30da1c118",
+        "sha256": "f72f26fa8da5f303e4bd5b3ba2dd596c5a3e06d1394afc6cd5627ede4672c784"
       },
       "objects": 10
     },
     {
       "name": "among-clusters-hub",
       "chart": {
-        "oci": "oci://ghcr.io/re8ch/charts/among-clusters-hub@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b",
-        "sha256": "3b9416cf5203527f77f06cd90873dde38252c0be3c097da6f1b8e145813dec2c"
+        "oci": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c",
+        "sha256": "97853e30cf5639295198789640b382cb4ed3b7026fad7a3b42a7eaa38bebc801"
       },
-      "objects": 27
+      "objects": 28
     },
     {
       "name": "cilium",
@@ -3761,10 +4244,10 @@
     {
       "name": "public-edge-manager",
       "chart": {
-        "oci": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:47dcf11d958db846ca219bd26c78867c18f13ce39360ef997154d747a1e2726e",
-        "sha256": "fc617b8a9ebab2e352977462af7264ad85a35a120367e6a2e34c215981a886cf"
+        "oci": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6",
+        "sha256": "c13347cf90509db44478b3bf3aa9278e6a976c7a269ea6342f5b48bc7073c42c"
       },
-      "objects": 23
+      "objects": 28
     }
   ]
 }

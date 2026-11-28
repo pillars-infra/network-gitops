@@ -2,7 +2,7 @@
   "version": 1,
   "source": "clusters/re8ch",
   "executionGroup": "re8ch:release-executor:networking",
-  "verbsNote": "Existing-object adoption uses get/patch only; create/delete, Secret reads, impersonation and token minting are not granted. Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap; no bind/escalate authority is requested.",
+  "verbsNote": "Existing-object adoption uses get/patch only. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap; no bind/escalate authority is requested.",
   "releases": [
     {
       "releaseId": "networking-native-advfab-system",
@@ -123,8 +123,10 @@
       "contract": "contracts/networking-native-among-clusters.yaml",
       "namespace": "among-clusters",
       "inventory": [
+        "cilium.io/CiliumNetworkPolicy/among-clusters/among-clusters-gateway-kube-apiserver",
         "cilium.io/CiliumNetworkPolicy/among-clusters/among-clusters-gateway-mihomos-host-egress",
         "core/Service/among-clusters/artc-kubernetes-import",
+        "core/Service/among-clusters/atlantic-kubernetes-import",
         "core/Service/among-clusters/qwen-kubernetes-import",
         "gateway.networking.k8s.io/HTTPRoute/among-clusters/service-zone-among-clusters-among-clusters-ingest",
         "networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-gateway-mihomos-egress"
@@ -138,6 +140,7 @@
             "ciliumnetworkpolicies"
           ],
           "resourceNames": [
+            "among-clusters-gateway-kube-apiserver",
             "among-clusters-gateway-mihomos-host-egress"
           ],
           "verbs": [
@@ -154,6 +157,7 @@
           ],
           "resourceNames": [
             "artc-kubernetes-import",
+            "atlantic-kubernetes-import",
             "qwen-kubernetes-import"
           ],
           "verbs": [
@@ -330,11 +334,15 @@
         "peering.re8ch.com/AuthenticatedLink/byoc-pilot/re8ch-sijie",
         "peering.re8ch.com/ManagedAccessGrant/byoc-pilot/artc-headlamp-admin",
         "peering.re8ch.com/ManagedAccessGrant/byoc-pilot/qwen-headlamp-admin",
+        "peering.re8ch.com/ManagedAccessGrant/byoc-pilot/re8ch-atlantic-headlamp-admin",
+        "peering.re8ch.com/ManagedAccessGrant/byoc-pilot/re8ch-atlantic-networking-mail-system",
         "peering.re8ch.com/Peer/byoc-pilot/re8ch-artc",
+        "peering.re8ch.com/Peer/byoc-pilot/re8ch-atlantic",
         "peering.re8ch.com/Peer/byoc-pilot/re8ch-qwen",
         "peering.re8ch.com/Peer/byoc-pilot/re8ch-sijie",
         "peering.re8ch.com/PeerPolicy/byoc-pilot/artc-kubernetes-api",
         "peering.re8ch.com/PeerPolicy/byoc-pilot/qwen-kubernetes-api",
+        "peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-atlantic-kubernetes-api",
         "peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-mihomos-egress"
       ],
       "rules": [
@@ -380,7 +388,9 @@
           ],
           "resourceNames": [
             "artc-headlamp-admin",
-            "qwen-headlamp-admin"
+            "qwen-headlamp-admin",
+            "re8ch-atlantic-headlamp-admin",
+            "re8ch-atlantic-networking-mail-system"
           ],
           "verbs": [
             "get",
@@ -397,6 +407,7 @@
           "resourceNames": [
             "artc-kubernetes-api",
             "qwen-kubernetes-api",
+            "re8ch-atlantic-kubernetes-api",
             "re8ch-mihomos-egress"
           ],
           "verbs": [
@@ -413,6 +424,7 @@
           ],
           "resourceNames": [
             "re8ch-artc",
+            "re8ch-atlantic",
             "re8ch-qwen",
             "re8ch-sijie"
           ],
@@ -556,7 +568,9 @@
       "inventory": [
         "cilium.io/CiliumNetworkPolicy/credential-broker/among-clusters-broker-hub",
         "cilium.io/CiliumNetworkPolicy/credential-broker/among-clusters-broker-imports",
-        "cilium.io/CiliumNetworkPolicy/credential-broker/among-clusters-broker-kube-apiserver"
+        "cilium.io/CiliumNetworkPolicy/credential-broker/among-clusters-broker-kube-apiserver",
+        "cilium.io/CiliumNetworkPolicy/credential-broker/among-clusters-broker-tool-access",
+        "networking.k8s.io/NetworkPolicy/credential-broker/among-clusters-broker-tool-access"
       ],
       "rules": [
         {
@@ -569,7 +583,23 @@
           "resourceNames": [
             "among-clusters-broker-hub",
             "among-clusters-broker-imports",
-            "among-clusters-broker-kube-apiserver"
+            "among-clusters-broker-kube-apiserver",
+            "among-clusters-broker-tool-access"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "networking.k8s.io"
+          ],
+          "resources": [
+            "networkpolicies"
+          ],
+          "resourceNames": [
+            "among-clusters-broker-tool-access"
           ],
           "verbs": [
             "get",
@@ -661,11 +691,11 @@
         "apps/DaemonSet/egress-fabric/mihomos-node-cn",
         "apps/DaemonSet/egress-fabric/mihomos-node-global",
         "apps/DaemonSet/egress-fabric/mihomos-status-agent",
+        "apps/Deployment/egress-fabric/identity-egress",
         "apps/Deployment/egress-fabric/mihomo-node-labeler",
         "core/ConfigMap/egress-fabric/identity-egress-config",
         "core/ConfigMap/egress-fabric/mihomo-node-labeler-code-k4fm8c7g7t",
         "core/ConfigMap/egress-fabric/mihomos-cn-ip-rules",
-        "core/ConfigMap/egress-fabric/mihomos-node-configs",
         "core/ConfigMap/egress-fabric/mihomos-status-agent",
         "core/ConfigMap/egress-fabric/re8ch-geodb-snapshot",
         "core/ConfigMap/egress-fabric/route-path-controller-code",
@@ -714,6 +744,7 @@
             "deployments"
           ],
           "resourceNames": [
+            "identity-egress",
             "mihomo-node-labeler"
           ],
           "verbs": [
@@ -732,7 +763,6 @@
             "identity-egress-config",
             "mihomo-node-labeler-code-k4fm8c7g7t",
             "mihomos-cn-ip-rules",
-            "mihomos-node-configs",
             "mihomos-status-agent",
             "re8ch-geodb-snapshot",
             "route-path-controller-code"
@@ -875,6 +905,17 @@
           "verbs": [
             "get",
             "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "create"
           ]
         },
         {
@@ -1447,10 +1488,30 @@
       "contract": "contracts/networking-native-mail-system.yaml",
       "namespace": "mail-system",
       "inventory": [
+        "discovery.k8s.io/EndpointSlice/mail-system/stalwart-atlantic-management",
+        "discovery.k8s.io/EndpointSlice/mail-system/stalwart-idp-atlantic",
+        "discovery.k8s.io/EndpointSlice/mail-system/stalwart-webmail-atlantic",
         "gateway.networking.k8s.io/HTTPRoute/mail-system/service-zone-mail-stalwart-webmail-public",
         "gateway.networking.k8s.io/HTTPRoute/mail-system/service-zone-mail-stalwart-webmail-redirect"
       ],
       "rules": [
+        {
+          "apiGroups": [
+            "discovery.k8s.io"
+          ],
+          "resources": [
+            "endpointslices"
+          ],
+          "resourceNames": [
+            "stalwart-atlantic-management",
+            "stalwart-idp-atlantic",
+            "stalwart-webmail-atlantic"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
         {
           "apiGroups": [
             "gateway.networking.k8s.io"
@@ -1489,6 +1550,71 @@
         "metadata": {
           "name": "ssa-state-networking-native-mail-system",
           "namespace": "mail-system"
+        },
+        "data": {}
+      }
+    },
+    {
+      "releaseId": "networking-native-mihomo-routing",
+      "contract": "contracts/networking-native-mihomo-routing.yaml",
+      "namespace": "egress-fabric",
+      "inventory": [
+        "core/ConfigMap/egress-fabric/mihomos-node-configs",
+        "core/Service/egress-fabric/mihomos-global-exit-atlantic"
+      ],
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "resourceNames": [
+            "mihomos-node-configs"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "services"
+          ],
+          "resourceNames": [
+            "mihomos-global-exit-atlantic"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "resourceNames": [
+            "ssa-state-networking-native-mihomo-routing"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        }
+      ],
+      "stateConfigMap": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "ssa-state-networking-native-mihomo-routing",
+          "namespace": "egress-fabric"
         },
         "data": {}
       }
@@ -2311,6 +2437,225 @@
   ],
   "platformBootstrap": [
     {
+      "apiVersion": "v1",
+      "data": {},
+      "kind": "ConfigMap",
+      "metadata": {
+        "annotations": {
+          "delivery.re8ch.com/state-cluster": "re8ch"
+        },
+        "labels": {
+          "app.kubernetes.io/part-of": "networking-delivery"
+        },
+        "name": "ssa-state-networking-native-atlantic-cloud-target-canary",
+        "namespace": "default"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "data": {},
+      "kind": "ConfigMap",
+      "metadata": {
+        "annotations": {
+          "delivery.re8ch.com/state-cluster": "re8ch"
+        },
+        "labels": {
+          "app.kubernetes.io/part-of": "networking-delivery"
+        },
+        "name": "ssa-state-networking-native-self-cloud-target-canary",
+        "namespace": "default"
+      }
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "networking-cloud-platform-exact-proxy",
+        "namespace": "ai-operations"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "re8ch-cloud-platform:19443"
+          ],
+          "resources": [
+            "services/proxy"
+          ],
+          "verbs": [
+            "get",
+            "create",
+            "update",
+            "patch",
+            "delete"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "agent-runtime-atlantic-mail-grant-use",
+        "namespace": "byoc-pilot"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-networking-mail-system"
+          ],
+          "resources": [
+            "managedaccessgrants"
+          ],
+          "verbs": [
+            "get",
+            "use"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "networking-atlantic-mail-grant-use",
+        "namespace": "byoc-pilot"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-networking-mail-system"
+          ],
+          "resources": [
+            "managedaccessgrants"
+          ],
+          "verbs": [
+            "get",
+            "use"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "annotations": {
+          "peering.re8ch.com/reviewed-grant-uid": "d9fae24e-cea9-4014-8c93-0837bd8e7e60"
+        },
+        "labels": {
+          "app.kubernetes.io/part-of": "among-clusters"
+        },
+        "name": "re8ch-cloud-platform-atlantic-broker",
+        "namespace": "byoc-pilot"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-headlamp-admin"
+          ],
+          "resources": [
+            "managedaccessgrants"
+          ],
+          "verbs": [
+            "get",
+            "use"
+          ]
+        },
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-default-kubernetes"
+          ],
+          "resources": [
+            "serviceadvertisements"
+          ],
+          "verbs": [
+            "get"
+          ]
+        },
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-default-kubernetes-re8ch-atlantic"
+          ],
+          "resources": [
+            "importedservices"
+          ],
+          "verbs": [
+            "get"
+          ]
+        },
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic"
+          ],
+          "resources": [
+            "peers"
+          ],
+          "verbs": [
+            "get"
+          ]
+        },
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch"
+          ],
+          "resources": [
+            "clusteridentities"
+          ],
+          "verbs": [
+            "get"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "re8ch-cloud-platform-atlantic-mail-grant-metadata",
+        "namespace": "byoc-pilot"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "peering.re8ch.com"
+          ],
+          "resourceNames": [
+            "re8ch-atlantic-networking-mail-system"
+          ],
+          "resources": [
+            "managedaccessgrants"
+          ],
+          "verbs": [
+            "get"
+          ]
+        }
+      ]
+    },
+    {
       "apiVersion": "rbac.authorization.k8s.io/v1",
       "kind": "Role",
       "metadata": {
@@ -2330,6 +2675,242 @@
             "create",
             "patch",
             "update"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "networking-cloud-target-state-and-self-canary",
+        "namespace": "default"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "ssa-state-networking-native-self-cloud-target-canary",
+            "ssa-state-networking-native-atlantic-cloud-target-canary"
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "re8ch-cloud-target-canary"
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "get",
+            "patch",
+            "update",
+            "delete"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "among-clusters"
+        },
+        "name": "re8ch-cloud-platform-self-api-metadata",
+        "namespace": "default"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "kubernetes"
+          ],
+          "resources": [
+            "services"
+          ],
+          "verbs": [
+            "get"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "networking-native-egress-fabric-release-executor",
+        "namespace": "egress-fabric"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "apps"
+          ],
+          "resourceNames": [
+            "mihomos-cn-exit",
+            "mihomos-global-exit",
+            "mihomos-node-cn",
+            "mihomos-node-global",
+            "mihomos-status-agent"
+          ],
+          "resources": [
+            "daemonsets"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "apps"
+          ],
+          "resourceNames": [
+            "identity-egress",
+            "mihomo-node-labeler"
+          ],
+          "resources": [
+            "deployments"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "identity-egress-config",
+            "mihomo-node-labeler-code-k4fm8c7g7t",
+            "mihomos-cn-ip-rules",
+            "mihomos-status-agent",
+            "re8ch-geodb-snapshot",
+            "route-path-controller-code"
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "mihomo-node-labeler",
+            "path-controller"
+          ],
+          "resources": [
+            "serviceaccounts"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "identity-egress",
+            "identity-egress-control-plane",
+            "identity-egress-gitops",
+            "mihomos-byoc-egress",
+            "mihomos-cn-exit",
+            "mihomos-global-exit",
+            "mihomos-global-exit-overseas-flk",
+            "mihomos-global-exit-overseas-la",
+            "mihomos-global-exit-overseas-la-2",
+            "path-controller"
+          ],
+          "resources": [
+            "services"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "gateway.networking.k8s.io"
+          ],
+          "resourceNames": [
+            "service-zone-agent-mobile-egress-mobile-egress-control",
+            "service-zone-agent-network-policy-public"
+          ],
+          "resources": [
+            "httproutes"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "networking.k8s.io"
+          ],
+          "resourceNames": [
+            "identity-egress"
+          ],
+          "resources": [
+            "networkpolicies"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "policy"
+          ],
+          "resourceNames": [
+            "identity-egress"
+          ],
+          "resources": [
+            "poddisruptionbudgets"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resourceNames": [
+            "ssa-state-networking-native-egress-fabric"
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "get",
+            "patch"
           ]
         }
       ]
@@ -2490,6 +3071,109 @@
       "apiVersion": "rbac.authorization.k8s.io/v1",
       "kind": "RoleBinding",
       "metadata": {
+        "name": "networking-cloud-platform-exact-proxy",
+        "namespace": "ai-operations"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "networking-cloud-platform-exact-proxy"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "re8ch:release-executor:networking"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "agent-runtime-atlantic-mail-grant-use",
+        "namespace": "byoc-pilot"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "agent-runtime-atlantic-mail-grant-use"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "re8ch:release-executor:agent-runtime"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "networking-atlantic-mail-grant-use",
+        "namespace": "byoc-pilot"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "networking-atlantic-mail-grant-use"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "re8ch:release-executor:networking"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "among-clusters"
+        },
+        "name": "re8ch-cloud-platform-atlantic-broker",
+        "namespace": "byoc-pilot"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "re8ch-cloud-platform-atlantic-broker"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "re8ch-cloud-platform",
+          "namespace": "ai-operations"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "re8ch-cloud-platform-atlantic-mail-grant-metadata",
+        "namespace": "byoc-pilot"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "re8ch-cloud-platform-atlantic-mail-grant-metadata"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "re8ch-cloud-platform",
+          "namespace": "ai-operations"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
         "name": "cert-manager-write-cloudflare-dns-token",
         "namespace": "cert-manager"
       },
@@ -2503,6 +3187,69 @@
           "kind": "ServiceAccount",
           "name": "cert-manager-cloudflare-bootstrap",
           "namespace": "cert-manager"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "networking-cloud-target-state-and-self-canary",
+        "namespace": "default"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "networking-cloud-target-state-and-self-canary"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "re8ch:release-executor:networking"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/part-of": "among-clusters"
+        },
+        "name": "re8ch-cloud-platform-self-api-metadata",
+        "namespace": "default"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "re8ch-cloud-platform-self-api-metadata"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "re8ch-cloud-platform",
+          "namespace": "ai-operations"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "networking-native-egress-fabric-release-executor",
+        "namespace": "egress-fabric"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "networking-native-egress-fabric-release-executor"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "re8ch:release-executor:networking"
         }
       ]
     },
@@ -2629,10 +3376,6 @@
   ],
   "omitted": [
     {
-      "identity": "apps/Deployment/egress-fabric/identity-egress",
-      "reason": "image-digest-required"
-    },
-    {
       "identity": "apps/Deployment/egress-fabric/path-controller",
       "reason": "image-digest-required"
     },
@@ -2661,6 +3404,14 @@
       "reason": "cluster-network-authority"
     },
     {
+      "identity": "core/ConfigMap/default/ssa-state-networking-native-atlantic-cloud-target-canary",
+      "reason": "platform-bootstrap-state"
+    },
+    {
+      "identity": "core/ConfigMap/default/ssa-state-networking-native-self-cloud-target-canary",
+      "reason": "platform-bootstrap-state"
+    },
+    {
       "identity": "core/Secret/advfab-system/cloudflare-advfab-dns-token",
       "reason": "restricted-sops"
     },
@@ -2683,6 +3434,10 @@
     {
       "identity": "core/Secret/regional-routing/routeros-authority-bundle-key",
       "reason": "restricted-sops"
+    },
+    {
+      "identity": "core/Service/byoc-pilot/re8ch-atlantic-default-kubernetes-re8ch-atlantic",
+      "reason": "controller-owned-runtime-result"
     },
     {
       "identity": "helm.cattle.io/HelmChart/kube-system/cert-manager",
@@ -2709,7 +3464,39 @@
       "reason": "cloud-helm-render"
     },
     {
+      "identity": "rbac.authorization.k8s.io/Role/ai-operations/networking-cloud-platform-exact-proxy",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/byoc-pilot/agent-runtime-atlantic-mail-grant-use",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/byoc-pilot/networking-atlantic-mail-grant-use",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/byoc-pilot/re8ch-cloud-platform-atlantic-broker",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/byoc-pilot/re8ch-cloud-platform-atlantic-mail-grant-metadata",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
       "identity": "rbac.authorization.k8s.io/Role/cert-manager/write-cloudflare-dns-token",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/default/networking-cloud-target-state-and-self-canary",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/default/re8ch-cloud-platform-self-api-metadata",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/Role/egress-fabric/networking-native-egress-fabric-release-executor",
       "reason": "platform-bootstrap-rbac"
     },
     {
@@ -2737,7 +3524,39 @@
       "reason": "platform-bootstrap-rbac"
     },
     {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/ai-operations/networking-cloud-platform-exact-proxy",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/byoc-pilot/agent-runtime-atlantic-mail-grant-use",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/byoc-pilot/networking-atlantic-mail-grant-use",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-broker",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-mail-grant-metadata",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
       "identity": "rbac.authorization.k8s.io/RoleBinding/cert-manager/cert-manager-write-cloudflare-dns-token",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/default/networking-cloud-target-state-and-self-canary",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/default/re8ch-cloud-platform-self-api-metadata",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/RoleBinding/egress-fabric/networking-native-egress-fabric-release-executor",
       "reason": "platform-bootstrap-rbac"
     },
     {

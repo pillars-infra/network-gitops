@@ -5,8 +5,8 @@
   "releases": {
     "advanced-fabric": {
       "chart": {
-        "oci": "oci://ghcr.io/advanced-fabrics/charts/advanced-fabric@sha256:50f1b59b98081f74e4cf51ad91ea2f7253b26cbd653674c1126907f3cd403819",
-        "sha256": "4cc2378800d05d144a99d1d28255ed1ca8b8050ae1ae7dea6a133fd3cb8bd757"
+        "oci": "oci://ghcr.io/advanced-fabrics/charts/advanced-fabric@sha256:3080048a63c54377176e93d946a564d51f0a373129106b98f106e2c0041b990a",
+        "sha256": "d5c0931ebc7782ba22365f587a685b64c042371a945774a4541a4fcdc19b8038"
       },
       "namespace": "kube-system",
       "releaseName": "service-vip-fabric",
@@ -14,8 +14,8 @@
     },
     "among-clusters-agent": {
       "chart": {
-        "oci": "oci://ghcr.io/re8ch/charts/among-clusters-agent@sha256:e546d8e9056a85b813488524282727a6135a0cc544f39d2dc5a8afe23bb042a3",
-        "sha256": "4a8f58197f0ab4f9e6d727463a2535fa185d3320cc0c4139ebb0af1d50fbb76f"
+        "oci": "oci://ghcr.io/among-clusters/charts/among-clusters-agent@sha256:d96aae1a3147c5c9f09f9f6294198bc23c2db37b01cc36e2191b72b30da1c118",
+        "sha256": "f72f26fa8da5f303e4bd5b3ba2dd596c5a3e06d1394afc6cd5627ede4672c784"
       },
       "namespace": "among-clusters",
       "releaseName": "among-clusters-agent",
@@ -23,8 +23,8 @@
     },
     "among-clusters-hub": {
       "chart": {
-        "oci": "oci://ghcr.io/re8ch/charts/among-clusters-hub@sha256:43c9c89801afe04bbb97b89933606a086da34d5e9bb6507d1b89ef4653fc541b",
-        "sha256": "3b9416cf5203527f77f06cd90873dde38252c0be3c097da6f1b8e145813dec2c"
+        "oci": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c",
+        "sha256": "97853e30cf5639295198789640b382cb4ed3b7026fad7a3b42a7eaa38bebc801"
       },
       "namespace": "among-clusters",
       "releaseName": "among-clusters-hub",
@@ -41,8 +41,8 @@
     },
     "public-edge-manager": {
       "chart": {
-        "oci": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:47dcf11d958db846ca219bd26c78867c18f13ce39360ef997154d747a1e2726e",
-        "sha256": "fc617b8a9ebab2e352977462af7264ad85a35a120367e6a2e34c215981a886cf"
+        "oci": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6",
+        "sha256": "c13347cf90509db44478b3bf3aa9278e6a976c7a269ea6342f5b48bc7073c42c"
       },
       "namespace": "regional-routing",
       "releaseName": "public-edge-manager",

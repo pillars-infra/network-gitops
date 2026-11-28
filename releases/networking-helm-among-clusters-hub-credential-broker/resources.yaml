@@ -13,44 +13,61 @@ spec:
       labels:
         app.kubernetes.io/name: among-clusters-credential-broker
     spec:
-      serviceAccountName: among-clusters-credential-broker
       automountServiceAccountToken: true
-      securityContext:
-        runAsNonRoot: true
-        seccompProfile:
-          type: RuntimeDefault
       containers:
-      - name: broker
-        image: ghcr.io/re8ch/among-clusters@sha256:36065d8d2335e0a447d24a0b07562c859b54cee1cfb1e824e536addfe2d6557a
-        command:
+      - command:
         - /broker
         env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
         - name: HUB_ENDPOINT
           value: http://among-clusters-hub.among-clusters.svc
         - name: CREDENTIAL_NAMESPACE
           value: credential-broker
+        - name: SENTRY_DSN
+          value: https://2b6b17d602c68bbb6789de55c05afa1a@o4509349085577216.ingest.us.sentry.io/4509349088985088
+        - name: SENTRY_RELEASE
+          value: among-clusters@9f57051793c9f5218d1cd0827fa705d54d0bccfd
+        - name: SENTRY_ENVIRONMENT
+          value: production
+        image: ghcr.io/among-clusters/among-clusters@sha256:e4318df4f9f6cc47c391c20f178c4b8000627c69c09cc48364630c4a68853d45
+        name: broker
         ports:
-        - name: http
-          containerPort: 8080
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
         securityContext:
           allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
           capabilities:
             drop:
             - ALL
+          readOnlyRootFilesystem: true
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: among-clusters-credential-broker
 ---
 apiVersion: v1
 kind: Service
 metadata:
+  labels:
+    app.kubernetes.io/name: among-clusters-credential-broker
   name: among-clusters-credential-broker
   namespace: credential-broker
 spec:
-  selector:
-    app.kubernetes.io/name: among-clusters-credential-broker
   ports:
   - name: http
     port: 80
     targetPort: http
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+  selector:
+    app.kubernetes.io/name: among-clusters-credential-broker
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -79,12 +96,28 @@ metadata:
   name: among-clusters-credential-broker
   namespace: credential-broker
 spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: among-clusters-credential-broker
-  policyTypes:
-  - Ingress
-  - Egress
+  egress:
+  - ports:
+    - port: 80
+      protocol: TCP
+    - port: 443
+      protocol: TCP
+    - port: 6443
+      protocol: TCP
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector: {}
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+    - ipBlock:
+        cidr: ::/0
   ingress:
   - from:
     - namespaceSelector:
@@ -94,19 +127,22 @@ spec:
         matchLabels:
           kubernetes.io/metadata.name: headlamp
     ports:
-    - protocol: TCP
-      port: 8080
-  egress:
-  - to:
-    - namespaceSelector: {}
+    - port: 8080
+      protocol: TCP
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: observability-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: re8ch
+          app.kubernetes.io/name: vmagent
     ports:
-    - protocol: TCP
-      port: 80
-    - protocol: TCP
-      port: 443
-    - protocol: TCP
-      port: 6443
-    - protocol: UDP
-      port: 53
-    - protocol: TCP
-      port: 53
+    - port: 9090
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-credential-broker
+  policyTypes:
+  - Ingress
+  - Egress

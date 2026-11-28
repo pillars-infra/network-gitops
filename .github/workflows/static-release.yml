@@ -32,6 +32,10 @@ on:
         description: Force only the reviewed Helm ownership conflicts during one-time takeover
         type: boolean
         default: false
+      reset_blocked:
+        description: Record an audited reset of blocked durable state without applying objects
+        type: boolean
+        default: false
 concurrency:
   group: networking-static-release-${{ inputs.contract }}
   cancel-in-progress: false
@@ -49,12 +53,13 @@ jobs:
       release-id: ${{ steps.profile.outputs.release-id }}
       namespace: ${{ steps.profile.outputs.namespace }}
       cluster: ${{ steps.profile.outputs.cluster }}
+      control-cluster: ${{ steps.profile.outputs.control-cluster }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
       - run: python -m pip install --disable-pip-version-check 'PyYAML>=6.0.2' 'jsonschema>=4.23'
       - id: profile
         env: {CONTRACT: '${{ inputs.contract }}'}
-        run: python operations/releases/profile.py --contract "$CONTRACT" --github-output "$GITHUB_OUTPUT"
+        run: python operations/releases/profile.py --for-execution --contract "$CONTRACT" --github-output "$GITHUB_OUTPUT"
       - name: Preserve workflow failure evidence
         if: failure()
         run: |
@@ -218,7 +223,7 @@ jobs:
       - name: Acquire exact OIDC identity
         env:
           EXECUTOR_AUDIENCE: '${{ needs.validate.outputs.audience }}'
-          TARGET_CLUSTER: '${{ needs.validate.outputs.cluster }}'
+          TARGET_CLUSTER: '${{ needs.validate.outputs.control-cluster }}'
           KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
         run: |
           set -euo pipefail
@@ -227,21 +232,19 @@ jobs:
           token="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["value"])' "$RUNNER_TEMP/oidc.json")"
           echo "::add-mask::$token"
           kubeconfig="$RUNNER_TEMP/executor.kubeconfig"
-          ca_file="$RUNNER_TEMP/kube-api-ca.pem"
-          printf '%s\n' "$KUBE_API_CA_PEM" > "$ca_file"
-          chmod 600 "$ca_file"
-          case "$TARGET_CLUSTER" in
-            re8ch) api_server=https://kube-api.service.re8ch.com ;;
-            re8ch-atlantic) api_server=https://2.29.219.31:6443 ;;
-            *) echo "unsupported target cluster: $TARGET_CLUSTER" >&2; exit 1 ;;
-          esac
-          kubectl config --kubeconfig "$kubeconfig" set-cluster "$TARGET_CLUSTER" --server="$api_server" \
-            --certificate-authority="$ca_file" --embed-certs=true
-          kubectl config --kubeconfig "$kubeconfig" set-credentials release-executor --token="$token"
-          kubectl config --kubeconfig "$kubeconfig" set-context release-executor --cluster="$TARGET_CLUSTER" --user=release-executor
-          kubectl config --kubeconfig "$kubeconfig" use-context release-executor
+          export KUBECONFIG="$kubeconfig"
+          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
           echo "KUBECONFIG=$kubeconfig" >> "$GITHUB_ENV"
           echo "EXECUTOR_AUDIENCE=$EXECUTOR_AUDIENCE" >> "$GITHUB_ENV"
+      - name: Observe exact independent Agent bootstrap configuration
+        if: inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
+        run: |
+          set -euo pipefail
+          kubectl --request-timeout=10s get deployment among-clusters-agent -n among-clusters -o json | \
+            python operations/releases/agent_bootstrap_observation.py > agent-bootstrap-observation.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
+        with: {name: 'agent-bootstrap-observation-${{ github.run_id }}', path: agent-bootstrap-observation.json, retention-days: 30, if-no-files-found: warn}
       - name: Verify signed artifact and perform bounded server-side preflight
         env:
           CONTRACT: '${{ inputs.contract }}'
@@ -260,7 +263,9 @@ jobs:
           kubectl get configmap "$state_name" -n "$TARGET_NAMESPACE" -o json > "$RUNNER_TEMP/state-cm.json"
           verify_args=()
           if [[ '${{ inputs.mode }}' == reconcile ]]; then
-            python operations/releases/operation_materialize.py accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT" > "$RUNNER_TEMP/accepted.json"
+            accepted_args=(accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT")
+            [[ '${{ inputs.reset_blocked }}' == true ]] && accepted_args+=(--allow-blocked)
+            python operations/releases/operation_materialize.py "${accepted_args[@]}" > "$RUNNER_TEMP/accepted.json"
             OCI_REFERENCE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["reference"])' "$RUNNER_TEMP/accepted.json")"
             OCI_DIGEST="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"])' "$RUNNER_TEMP/accepted.json")"
           elif [[ '${{ inputs.mode }}' == reuse ]]; then
@@ -274,10 +279,26 @@ jobs:
           cosign verify --certificate-identity '${{ needs.validate.outputs.signer }}' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "${verify_args[@]}" "$immutable" >/dev/null
           flux pull artifact "${OCI_REFERENCE}@${OCI_DIGEST}" --output "$RUNNER_TEMP/pulled"
-          python operations/releases/operation_materialize.py hydrate --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
+          if [[ "$CONTRACT" == contracts/networking-native-atlantic-among-clusters.yaml ]] && \
+              python operations/releases/legacy_agent_state.py needed --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json"; then
+            previous="$(python operations/releases/legacy_agent_state.py reference --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json")"
+            cosign verify --certificate-identity '${{ needs.validate.outputs.signer }}' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "${previous#oci://}" > "$RUNNER_TEMP/legacy-signatures.json"
+            install -d "$RUNNER_TEMP/legacy-accepted"
+            flux pull artifact "$previous" --output "$RUNNER_TEMP/legacy-accepted"
+            python operations/releases/legacy_agent_state.py adopt --contract "$CONTRACT" \
+              --configmap "$RUNNER_TEMP/state-cm.json" --signatures "$RUNNER_TEMP/legacy-signatures.json" \
+              --bundle "$RUNNER_TEMP/legacy-accepted/release.bundle" > "$RUNNER_TEMP/legacy-agent-state-adoption.json"
+          fi
+          python operations/releases/operation_materialize.py hydrate --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
           request_args=(request --contract "$CONTRACT" --metadata "$RUNNER_TEMP/pulled/bundle-metadata.json" \
             --state-dir "$root" --reference "$OCI_REFERENCE" --digest "$OCI_DIGEST" --output "$RUNNER_TEMP/operation.json")
-          if [[ '${{ inputs.force_takeover }}' == true ]]; then
+          if [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
+            echo 'reset_blocked and force_takeover are mutually exclusive' >&2
+            exit 2
+          elif [[ '${{ inputs.reset_blocked }}' == true ]]; then
+            request_args+=(--action reset)
+          elif [[ '${{ inputs.force_takeover }}' == true ]]; then
             request_args+=(--action force-reconcile)
             while IFS= read -r object; do request_args+=(--force-object "$object"); done < <(
               python - "$CONTRACT" <<'PY'
@@ -292,6 +313,14 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with: {name: 'static-release-preflight-${{ github.run_id }}', path: static-release-preflight.json, retention-days: 30, if-no-files-found: warn}
+      - name: Preserve verified legacy Agent target adoption
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
+        with:
+          name: legacy-agent-state-${{ github.job }}-${{ github.run_id }}
+          path: '${{ runner.temp }}/legacy-agent-state-adoption.json'
+          retention-days: 30
+          if-no-files-found: warn
       - name: Preserve workflow failure evidence
         if: failure()
         run: |
@@ -342,7 +371,7 @@ jobs:
       - name: Acquire exact OIDC identity
         env:
           EXECUTOR_AUDIENCE: '${{ needs.validate.outputs.audience }}'
-          TARGET_CLUSTER: '${{ needs.validate.outputs.cluster }}'
+          TARGET_CLUSTER: '${{ needs.validate.outputs.control-cluster }}'
           KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
         run: |
           set -euo pipefail
@@ -351,19 +380,8 @@ jobs:
           token="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["value"])' "$RUNNER_TEMP/oidc.json")"
           echo "::add-mask::$token"
           kubeconfig="$RUNNER_TEMP/executor.kubeconfig"
-          ca_file="$RUNNER_TEMP/kube-api-ca.pem"
-          printf '%s\n' "$KUBE_API_CA_PEM" > "$ca_file"
-          chmod 600 "$ca_file"
-          case "$TARGET_CLUSTER" in
-            re8ch) api_server=https://kube-api.service.re8ch.com ;;
-            re8ch-atlantic) api_server=https://2.29.219.31:6443 ;;
-            *) echo "unsupported target cluster: $TARGET_CLUSTER" >&2; exit 1 ;;
-          esac
-          kubectl config --kubeconfig "$kubeconfig" set-cluster "$TARGET_CLUSTER" --server="$api_server" \
-            --certificate-authority="$ca_file" --embed-certs=true
-          kubectl config --kubeconfig "$kubeconfig" set-credentials release-executor --token="$token"
-          kubectl config --kubeconfig "$kubeconfig" set-context release-executor --cluster="$TARGET_CLUSTER" --user=release-executor
-          kubectl config --kubeconfig "$kubeconfig" use-context release-executor
+          export KUBECONFIG="$kubeconfig"
+          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
           echo "KUBECONFIG=$kubeconfig" >> "$GITHUB_ENV"
           echo "EXECUTOR_AUDIENCE=$EXECUTOR_AUDIENCE" >> "$GITHUB_ENV"
       - name: Pull signed digest, resume durable state and reconcile
@@ -384,7 +402,9 @@ jobs:
           kubectl get configmap "$state_name" -n "$TARGET_NAMESPACE" -o json > "$RUNNER_TEMP/state-cm.json"
           verify_args=()
           if [[ '${{ inputs.mode }}' == reconcile ]]; then
-            python operations/releases/operation_materialize.py accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT" > "$RUNNER_TEMP/accepted.json"
+            accepted_args=(accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT")
+            [[ '${{ inputs.reset_blocked }}' == true ]] && accepted_args+=(--allow-blocked)
+            python operations/releases/operation_materialize.py "${accepted_args[@]}" > "$RUNNER_TEMP/accepted.json"
             OCI_REFERENCE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["reference"])' "$RUNNER_TEMP/accepted.json")"
             OCI_DIGEST="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"])' "$RUNNER_TEMP/accepted.json")"
           elif [[ '${{ inputs.mode }}' == reuse ]]; then
@@ -398,10 +418,26 @@ jobs:
           cosign verify --certificate-identity '${{ needs.validate.outputs.signer }}' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "${verify_args[@]}" "$immutable" >/dev/null
           flux pull artifact "${OCI_REFERENCE}@${OCI_DIGEST}" --output "$RUNNER_TEMP/pulled"
-          python operations/releases/operation_materialize.py hydrate --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
+          if [[ "$CONTRACT" == contracts/networking-native-atlantic-among-clusters.yaml ]] && \
+              python operations/releases/legacy_agent_state.py needed --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json"; then
+            previous="$(python operations/releases/legacy_agent_state.py reference --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json")"
+            cosign verify --certificate-identity '${{ needs.validate.outputs.signer }}' \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "${previous#oci://}" > "$RUNNER_TEMP/legacy-signatures.json"
+            install -d "$RUNNER_TEMP/legacy-accepted"
+            flux pull artifact "$previous" --output "$RUNNER_TEMP/legacy-accepted"
+            python operations/releases/legacy_agent_state.py adopt --contract "$CONTRACT" \
+              --configmap "$RUNNER_TEMP/state-cm.json" --signatures "$RUNNER_TEMP/legacy-signatures.json" \
+              --bundle "$RUNNER_TEMP/legacy-accepted/release.bundle" > "$RUNNER_TEMP/legacy-agent-state-adoption.json"
+          fi
+          python operations/releases/operation_materialize.py hydrate --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
           request_args=(request --contract "$CONTRACT" --metadata "$RUNNER_TEMP/pulled/bundle-metadata.json" \
             --state-dir "$root" --reference "$OCI_REFERENCE" --digest "$OCI_DIGEST" --output "$RUNNER_TEMP/operation.json")
-          if [[ '${{ inputs.force_takeover }}' == true ]]; then
+          if [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
+            echo 'reset_blocked and force_takeover are mutually exclusive' >&2
+            exit 2
+          elif [[ '${{ inputs.reset_blocked }}' == true ]]; then
+            request_args+=(--action reset)
+          elif [[ '${{ inputs.force_takeover }}' == true ]]; then
             request_args+=(--action force-reconcile)
             while IFS= read -r object; do request_args+=(--force-object "$object"); done < <(
               python - "$CONTRACT" <<'PY'
@@ -414,7 +450,7 @@ jobs:
           executor_status=0
           python operations/releases/ssa_executor.py --apply-only --contract "$CONTRACT" --operation "$RUNNER_TEMP/operation.json" \
             --bundle "$RUNNER_TEMP/pulled/release.bundle" --state-dir "$root" > "$RUNNER_TEMP/result.json" || executor_status=$?
-          python operations/releases/operation_materialize.py state-patch --configmap "$RUNNER_TEMP/state-cm.json" \
+          python operations/releases/operation_materialize.py state-patch --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" \
             --state-dir "$root" --release-id "$RELEASE_ID" --result "$RUNNER_TEMP/result.json" --output "$RUNNER_TEMP/state-patch.json"
           if [[ -s "$RUNNER_TEMP/state-patch.json" ]]; then
             # Refresh the outer kubectl identity after potentially long health checks.
@@ -437,6 +473,14 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with: {name: 'static-release-result-${{ github.run_id }}', path: static-release-result.json, retention-days: 30, if-no-files-found: warn}
+      - name: Preserve verified legacy Agent target adoption
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
+        with:
+          name: legacy-agent-state-${{ github.job }}-${{ github.run_id }}
+          path: '${{ runner.temp }}/legacy-agent-state-adoption.json'
+          retention-days: 30
+          if-no-files-found: warn
       - name: Preserve workflow failure evidence
         if: failure()
         run: |

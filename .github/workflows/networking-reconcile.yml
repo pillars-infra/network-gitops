@@ -120,19 +120,15 @@ jobs:
           KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
           RELEASE_ID: '${{ matrix.release-id }}'
           TARGET_NAMESPACE: '${{ matrix.namespace }}'
+          TARGET_CLUSTER: re8ch-main
         run: |
           set -euo pipefail
           curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
           token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"
           kubeconfig="$RUNNER_TEMP/executor.kubeconfig"
-          printf '%s' "$KUBE_API_CA_PEM" > "$RUNNER_TEMP/re8ch-ca.crt"
-          kubectl config --kubeconfig "$kubeconfig" set-cluster re8ch-main --server=https://kube-api.service.re8ch.com \
-            --certificate-authority="$RUNNER_TEMP/re8ch-ca.crt" --embed-certs=true
-          kubectl config --kubeconfig "$kubeconfig" set-credentials release-executor --token="$token"
-          kubectl config --kubeconfig "$kubeconfig" set-context release-executor --cluster=re8ch-main --user=release-executor
-          kubectl config --kubeconfig "$kubeconfig" use-context release-executor
           export KUBECONFIG="$kubeconfig"
+          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
           state_name="$(python operations/releases/operation_materialize.py state-name --release-id "$RELEASE_ID")"
           test "$(kubectl auth can-i patch "configmap/$state_name" -n "$TARGET_NAMESPACE")" = yes
           for denied in "create configmaps -n $TARGET_NAMESPACE" "get secrets -n $TARGET_NAMESPACE" \
@@ -158,7 +154,7 @@ jobs:
             echo "No accepted artifact for $RELEASE_ID; initial publication requires the protected publish workflow." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          python operations/releases/operation_materialize.py hydrate --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
+          python operations/releases/operation_materialize.py hydrate --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
           python operations/releases/operation_materialize.py accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" \
               --contract "$CONTRACT" > "$RUNNER_TEMP/accepted-bundle.json"
           OCI_REFERENCE="$(jq -r .reference "$RUNNER_TEMP/accepted-bundle.json")"
@@ -173,7 +169,7 @@ jobs:
             receipt_status=0
             python operations/releases/receipt_reconcile.py > "$RUNNER_TEMP/result.json" || receipt_status=$?
             if [[ -s "$RUNNER_TEMP/executor-result.json" ]]; then
-              python operations/releases/operation_materialize.py state-patch --configmap "$RUNNER_TEMP/state-cm.json" \
+              python operations/releases/operation_materialize.py state-patch --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" \
                 --state-dir "$root" --release-id "$RELEASE_ID" --result "$RUNNER_TEMP/executor-result.json" --output "$RUNNER_TEMP/state-patch.json"
               if [[ -s "$RUNNER_TEMP/state-patch.json" ]]; then
                 python operations/releases/refresh_kubeconfig.py
@@ -185,7 +181,7 @@ jobs:
           executor_status=0
           python operations/releases/ssa_executor.py --contract "$CONTRACT" --operation "$RUNNER_TEMP/operation.json" \
             --bundle "$RUNNER_TEMP/pulled/release.bundle" --state-dir "$root" --observe-only > "$RUNNER_TEMP/result.json" || executor_status=$?
-          python operations/releases/operation_materialize.py state-patch --configmap "$RUNNER_TEMP/state-cm.json" \
+          python operations/releases/operation_materialize.py state-patch --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" \
             --state-dir "$root" --release-id "$RELEASE_ID" --result "$RUNNER_TEMP/result.json" --output "$RUNNER_TEMP/state-patch.json"
           if [[ -s "$RUNNER_TEMP/state-patch.json" ]]; then
             # Refresh the outer kubectl identity after potentially long health checks.

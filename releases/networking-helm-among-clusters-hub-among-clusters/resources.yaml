@@ -13,61 +13,46 @@ spec:
       labels:
         app.kubernetes.io/name: among-clusters-hub
     spec:
-      serviceAccountName: among-clusters-hub
-      nodeSelector:
-        kubernetes.io/os: linux
-        scheduling.re8ch.com/service-plane: core
-      securityContext:
-        runAsNonRoot: true
-        seccompProfile:
-          type: RuntimeDefault
       containers:
-      - name: hub
-        image: ghcr.io/re8ch/among-clusters@sha256:36065d8d2335e0a447d24a0b07562c859b54cee1cfb1e824e536addfe2d6557a
-        imagePullPolicy: IfNotPresent
-        command:
+      - command:
         - /hub
         env:
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
         - name: ADMIN_TOKEN
           valueFrom:
             secretKeyRef:
-              name: among-clusters-hub-admin
               key: token
+              name: among-clusters-hub-admin
         - name: MANAGED_ACCESS_ENABLED
           value: 'true'
-        - name: ONBOARDING_PUBLIC_ENDPOINT
-          value: https://among-clusters.service.re8ch.com
-        - name: ONBOARDING_TENANT
-          value: byoc-pilot
-        - name: ONBOARDING_PROVIDER_SPIFFE_ID
-          value: spiffe://re8ch.internal/cluster/re8ch
-        - name: ONBOARDING_PROVIDER_BUNDLE_DIGEST
-          value: sha256:1c033ad2260b1064dd46705361dce35d1c47e8332864a88d239a90b5ffa557e8
-        - name: ONBOARDING_PROVIDER_QUIC_ENDPOINT
-          value: quic://223.159.210.222:8443
-        - name: ONBOARDING_IMAGE_DIGEST
-          value: sha256:3a6b90956f55914d595a9e24d8382b1697a8ef0ad51a65e60b77faa76ed7b692
-        - name: ONBOARDING_CHART_VERSION
-          value: 0.3.25
-        - name: ONBOARDING_PROVIDER_BUNDLE_FILE
-          value: /provider-bundle/bundle.pem
-        ports:
-        - name: http
-          containerPort: 8080
-        readinessProbe:
-          httpGet:
-            path: /healthz
-            port: http
+        - name: RECONCILE_INTERVAL
+          value: 60s
+        - name: SENTRY_DSN
+          value: https://2b6b17d602c68bbb6789de55c05afa1a@o4509349085577216.ingest.us.sentry.io/4509349088985088
+        - name: SENTRY_RELEASE
+          value: among-clusters@9f57051793c9f5218d1cd0827fa705d54d0bccfd
+        - name: SENTRY_ENVIRONMENT
+          value: production
+        image: ghcr.io/among-clusters/among-clusters@sha256:e4318df4f9f6cc47c391c20f178c4b8000627c69c09cc48364630c4a68853d45
+        imagePullPolicy: IfNotPresent
         livenessProbe:
           httpGet:
             path: /healthz
             port: http
-        securityContext:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop:
-            - ALL
+        name: hub
+        ports:
+        - containerPort: 8080
+          hostPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
         resources:
           limits:
             cpu: 500m
@@ -75,14 +60,22 @@ spec:
           requests:
             cpu: 50m
             memory: 64Mi
-        volumeMounts:
-        - name: provider-bundle
-          mountPath: /provider-bundle
-          readOnly: true
-      volumes:
-      - name: provider-bundle
-        secret:
-          secretName: among-clusters-agent-identity
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      dnsPolicy: ClusterFirstWithHostNet
+      hostNetwork: true
+      nodeSelector:
+        kubernetes.io/os: linux
+        scheduling.re8ch.com/service-plane: core
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: among-clusters-hub
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -90,6 +83,15 @@ metadata:
   name: among-clusters-hub-gateway
   namespace: among-clusters
 spec:
+  egress:
+  - toEntities:
+    - kube-apiserver
+    toPorts:
+    - ports:
+      - port: '443'
+        protocol: TCP
+      - port: '6443'
+        protocol: TCP
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: among-clusters-hub
@@ -100,28 +102,33 @@ spec:
     - ports:
       - port: '8080'
         protocol: TCP
-  egress:
-  - toEntities:
-    - kube-apiserver
+  - fromEndpoints:
+    - matchLabels:
+        k8s:app.kubernetes.io/instance: re8ch
+        k8s:app.kubernetes.io/name: vmagent
+        k8s:io.kubernetes.pod.namespace: observability-system
     toPorts:
     - ports:
-      - port: '443'
-        protocol: TCP
-      - port: '6443'
+      - port: '9090'
         protocol: TCP
 ---
 apiVersion: v1
 kind: Service
 metadata:
+  labels:
+    app.kubernetes.io/name: among-clusters-hub
   name: among-clusters-hub
   namespace: among-clusters
 spec:
-  selector:
-    app.kubernetes.io/name: among-clusters-hub
   ports:
   - name: http
     port: 80
     targetPort: http
+  - name: metrics
+    port: 9090
+    targetPort: metrics
+  selector:
+    app.kubernetes.io/name: among-clusters-hub
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -132,73 +139,65 @@ metadata:
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: among-clusters-ingest
-  labels:
-    public.re8ch.com/external-dns: enabled
   annotations:
     external-dns.alpha.kubernetes.io/hostname: among-clusters.re8ch.com
     external-dns.alpha.kubernetes.io/ttl: '60'
+  labels:
+    public.re8ch.com/external-dns: enabled
+  name: among-clusters-ingest
   namespace: among-clusters
 spec:
+  hostnames:
+  - among-clusters.re8ch.com
   parentRefs:
   - name: re8ch-gateway-canary
     namespace: kube-system
     sectionName: among-clusters-https
-  hostnames:
-  - among-clusters.re8ch.com
   rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /broker
+  - backendRefs:
+    - name: among-clusters-credential-broker
+      namespace: credential-broker
+      port: 80
     filters:
     - type: URLRewrite
       urlRewrite:
         path:
-          type: ReplacePrefixMatch
           replacePrefixMatch: /
-    backendRefs:
-    - name: among-clusters-credential-broker
-      namespace: credential-broker
-      port: 80
-  - matches:
+          type: ReplacePrefixMatch
+    matches:
     - path:
         type: PathPrefix
-        value: /
-    backendRefs:
-    - name: among-clusters-credential-broker
-      namespace: credential-broker
+        value: /broker
+  - backendRefs:
+    - name: among-clusters-hub
       port: 80
-  - matches:
+    matches:
     - path:
         type: PathPrefix
         value: /v1
-    backendRefs:
+  - backendRefs:
     - name: among-clusters-hub
       port: 80
-  - matches:
+    matches:
     - path:
         type: Exact
         value: /healthz
-    backendRefs:
-    - name: among-clusters-hub
-      port: 80
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: among-clusters-ingest
-  labels:
-    public.re8ch.com/external-dns: enabled
-    networking.re8ch.com/dns-authority: public-edge
   annotations:
-    external-dns.alpha.kubernetes.io/hostname: among-clusters.re8ch.com
-    external-dns.alpha.kubernetes.io/ttl: '60'
     external-dns.alpha.kubernetes.io/cloudflare-proxied: 'false'
+    external-dns.alpha.kubernetes.io/hostname: among-clusters.re8ch.com
+    external-dns.alpha.kubernetes.io/target: 223.159.210.222
+    external-dns.alpha.kubernetes.io/ttl: '60'
     networking.re8ch.com/dns-authority: public-edge
     networking.re8ch.com/provider: public-edge-manager
-    external-dns.alpha.kubernetes.io/target: 223.159.210.222
     networking.re8ch.com/selected-public-edge: loudi-r640
+  labels:
+    networking.re8ch.com/dns-authority: public-edge
+    public.re8ch.com/external-dns: enabled
+  name: among-clusters-ingest
   namespace: among-clusters
 spec:
   ingressClassName: external-dns-only
@@ -211,12 +210,30 @@ metadata:
   name: among-clusters-hub
   namespace: among-clusters
 spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: among-clusters-hub
-  policyTypes:
-  - Ingress
-  - Egress
+  egress:
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+    - ipBlock:
+        cidr: ::/0
   ingress:
   - from:
     - namespaceSelector:
@@ -226,21 +243,22 @@ spec:
         matchLabels:
           kubernetes.io/metadata.name: credential-broker
     ports:
-    - protocol: TCP
-      port: 8080
-  egress:
-  - to:
-    - ipBlock:
-        cidr: 0.0.0.0/0
-    ports:
-    - protocol: TCP
-      port: 443
-  - to:
+    - port: 8080
+      protocol: TCP
+  - from:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: kube-system
+          kubernetes.io/metadata.name: observability-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: re8ch
+          app.kubernetes.io/name: vmagent
     ports:
-    - protocol: UDP
-      port: 53
-    - protocol: TCP
-      port: 53
+    - port: 9090
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-hub
+  policyTypes:
+  - Ingress
+  - Egress

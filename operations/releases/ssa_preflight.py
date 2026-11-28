@@ -9,6 +9,7 @@ from unified_bundle import object_identity
 from topology_parity import check, TopologyParityError
 
 def preflight(executor,contract,operation,bundle,state_dir):
+    executor.bind_cluster_target(contract)
     _,objects,_=executor.validate(contract,operation,bundle,Store(state_dir,operation['releaseId']))
     executor.verify_signature(operation)
     requested=set(operation.get('forceConflictObjects',[]))
@@ -21,6 +22,7 @@ def preflight(executor,contract,operation,bundle,state_dir):
     if contract["spec"]["authorization"].get("requireExisting",False):audited=executor.with_existing_versions(audited)
     try:parity=check(audited,Store(state_dir,operation['releaseId']).state(),executor.command)
     except TopologyParityError as error:raise Rejected(str(error)) from None
+    executor._initial_topology_adoption=bool(parity and parity.get('initialAdoption'))
     executor.apply(audited,contract['spec']['authorization']['fieldManager'],dry_run=True,
                    force_objects=requested,
                    rebind_existing=contract['spec']['authorization'].get('requireExisting',False))
