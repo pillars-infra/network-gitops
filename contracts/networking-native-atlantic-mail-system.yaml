@@ -5,7 +5,7 @@ spec:
   authorityDomain: networking
   target:
     cluster: re8ch-atlantic
-    clusterBindingDigest: d8e075fa56d42b69204bf71b7a68c850fefc430e663ccf1703c190ecbb7795b6
+    clusterBindingDigest: 6a2cfe0779c51332a5b7da74a89fadde6252a48305f57d481208697fb2886fd2
     namespace: mail-system
   source: {renderer: kustomize, revision: github-main-reviewed, repository: pillars-infra/network-gitops, path: releases/networking-native-atlantic-mail-system}
   provenance:
