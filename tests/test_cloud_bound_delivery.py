@@ -114,7 +114,7 @@ def test_atlantic_mail_contract_uses_the_reviewed_cloud_binding():
     path = ROOT / 'contracts/networking-native-atlantic-mail-system.yaml'
     result = profile.validate_contract(path.relative_to(ROOT), for_execution=True)
     contract = yaml.safe_load(path.read_text())
-    assert contract['spec']['target']['clusterBindingDigest'] == 'd8e075fa56d42b69204bf71b7a68c850fefc430e663ccf1703c190ecbb7795b6'
+    assert contract['spec']['target']['clusterBindingDigest'] == '6a2cfe0779c51332a5b7da74a89fadde6252a48305f57d481208697fb2886fd2'
     assert result['cluster'] == 're8ch-atlantic'
     assert result['control-cluster'] == 're8ch'
 
