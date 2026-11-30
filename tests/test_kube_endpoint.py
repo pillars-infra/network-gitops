@@ -84,7 +84,7 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-exact-cri-and-kubelet-refresh",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-post-api-retirement-rerun",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
