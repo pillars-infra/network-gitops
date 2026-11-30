@@ -674,11 +674,83 @@ spec:
     type: RollingUpdate
   template:
     metadata:
+      annotations:
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-exact-current-shim
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
     spec:
       automountServiceAccountToken: false
+      hostPID: true
+      initContainers:
+        - args:
+            - |
+              retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f
+              expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
+
+              for proc in /proc/[0-9]*; do
+                [ -r "$proc/cgroup" ] || continue
+                grep -q "$retired_cgroup" "$proc/cgroup" || continue
+                [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || continue
+
+                pid="${proc#/proc/}"
+                parent="$(awk '{print $4}' "$proc/stat")"
+                [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                parent_actual="$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')"
+                case "$parent_actual" in
+                  /var/lib/rancher/k3s/data/*/bin/containerd-shim-runc-v2\ -namespace\ k8s.io\ -id\ *\ -address\ /run/k3s/containerd/containerd.sock) ;;
+                  *) exit 1 ;;
+                esac
+                sandbox="${parent_actual#* -id }"
+                sandbox="${sandbox%% *}"
+                [ "${#sandbox}" -eq 64 ] || exit 1
+                case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
+
+                kill -TERM "$pid"
+                for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+                if [ -d "$proc" ]; then
+                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
+                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
+                  kill -KILL "$pid"
+                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+                fi
+                [ ! -d "$proc" ] || exit 1
+
+                if [ -d "/proc/$parent" ]; then
+                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
+                  kill -TERM "$parent"
+                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
+                fi
+                if [ -d "/proc/$parent" ]; then
+                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
+                  kill -KILL "$parent"
+                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
+                fi
+                [ ! -d "/proc/$parent" ] || exit 1
+              done
+
+              ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
+          command:
+            - /bin/sh
+            - -ceu
+          image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+          imagePullPolicy: IfNotPresent
+          name: terminate-exact-orphaned-stalwart
+          resources: {}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              add:
+                - KILL
+              drop:
+                - ALL
+            runAsGroup: 0
+            runAsNonRoot: false
+            runAsUser: 0
+            seccompProfile:
+              type: RuntimeDefault
       containers:
         - env:
             - name: OAUTH_ONLY
