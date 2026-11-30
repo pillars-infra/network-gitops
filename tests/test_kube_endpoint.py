@@ -125,10 +125,10 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
     pod = statefulset["spec"]["template"]["spec"]
-    assert statefulset["spec"]["ordinals"] == {"start": 3}
+    assert statefulset["spec"]["ordinals"] == {"start": 2}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
     assert pod["hostNetwork"] is True
-    assert pod["hostPID"] is True
+    assert "hostPID" not in pod
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
     assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
@@ -141,69 +141,21 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     volumes = {volume["name"]: volume for volume in pod["volumes"]}
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
-    assert [item["name"] for item in pod["initContainers"]] == [
-        "remove-retired-stalwart-sandbox",
-        "wait-for-migration",
-    ]
-    cleanup = pod["initContainers"][0]
-    assert cleanup["securityContext"] == {
-        "allowPrivilegeEscalation": False,
-        "capabilities": {"add": ["KILL"], "drop": ["ALL"]},
-        "runAsGroup": 0,
-        "runAsNonRoot": False,
-        "runAsUser": 0,
-        "seccompProfile": {"type": "RuntimeDefault"},
-    }
-    cleanup_script = cleanup["args"][0]
-    assert "retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup_script
-    assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in cleanup_script
-    assert "0::/system.slice/k3s-agent.service" in cleanup_script
-    assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in cleanup_script
-    assert 'rmp --force "$sandbox"' in cleanup_script
-    assert 'kill -TERM "$pid"' in cleanup_script
-    assert 'kill -KILL "$pid"' in cleanup_script
-    assert 'kill -TERM "$parent"' in cleanup_script
-    assert 'kill -KILL "$parent"' in cleanup_script
-    assert cleanup_script.count("grep -q \"$retired_cgroup\"") == 3
-    assert cleanup_script.count("= \"$parent_actual\"") == 2
-    assert "[ \"${#sandbox}\" -eq 64 ]" in cleanup_script
-    cleanup_mounts = {mount["name"]: mount for mount in cleanup["volumeMounts"]}
-    assert cleanup_mounts == {
-        "host-k3s-data": {
-            "mountPath": "/var/lib/rancher/k3s/data",
-            "name": "host-k3s-data",
-            "readOnly": True,
-        },
-        "host-k3s-runtime": {
-            "mountPath": "/run/k3s/containerd",
-            "name": "host-k3s-runtime",
-        },
-    }
-    assert volumes["host-k3s-data"]["hostPath"] == {
-        "path": "/var/lib/rancher/k3s/data",
-        "type": "Directory",
-    }
-    assert volumes["host-k3s-runtime"]["hostPath"] == {
-        "path": "/run/k3s/containerd",
-        "type": "Directory",
-    }
+    assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
+    assert "host-k3s-data" not in volumes
+    assert "host-k3s-runtime" not in volumes
     assert not any(obj for obj in objects if obj and obj.get("kind") == "Pod")
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
 
 
-def test_atlantic_mail_bootstrap_rbac_is_limited_to_the_stale_pod():
+def test_atlantic_mail_bootstrap_rbac_has_no_pod_mutation_authority():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "operations/releases/atlantic-platform-bootstrap-rbac.yaml").read_text()))
     role = next(obj for obj in objects if obj and obj.get("kind") == "Role" and obj["metadata"]["name"] == "github-cloud-ssa-atlantic-mail-system")
     pod_rules = [rule for rule in role["rules"] if rule["resources"] == ["pods"]]
-    assert pod_rules == [{
-        "apiGroups": [""],
-        "resources": ["pods"],
-        "resourceNames": ["stalwart-flk-1"],
-        "verbs": ["get", "patch", "delete"],
-    }]
+    assert pod_rules == []
 
 
 def test_select_fails_over_and_persists_selected_endpoint(tmp_path, monkeypatch):
