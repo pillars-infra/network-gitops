@@ -231,6 +231,7 @@ spec:
     - get
     - patch
     - update
+    - delete
   - apiGroups:
     - cert-manager.io
     resourceNames:

@@ -40,7 +40,7 @@ spec:
   - apiGroups: ['']
     resources: [pods]
     resourceNames: [stalwart-flk-1]
-    verbs: [get, patch, update]
+    verbs: [get, patch, update, delete]
   - apiGroups: [cert-manager.io]
     resources: [certificates]
     resourceNames: [stalwart-mail-re8ch]
