@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-read-only-diagnostic
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-runtime-log-diagnostic
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -692,6 +692,11 @@ spec:
 
               diagnostic=/run/k3s/containerd/re8ch-mail-382-diagnostic.txt
               : > "$diagnostic"
+              {
+                echo '=== mail-system sandboxes ==='
+                $cri --runtime-endpoint "$endpoint" pods --namespace mail-system -o json 2>&1 |
+                  grep -E '"(id|name|namespace|uid|attempt|state|createdAt)"' | head -400
+              } >> "$diagnostic"
               matches=0
               for proc in /proc/[0-9]*; do
                 [ -r "$proc/cgroup" ] || continue
@@ -747,6 +752,9 @@ spec:
               readOnly: true
             - mountPath: /run/k3s/containerd
               name: host-k3s-runtime
+            - mountPath: /var/log/pods
+              name: host-pod-logs
+              readOnly: true
       containers:
         - env:
             - name: OAUTH_ONLY
@@ -924,3 +932,7 @@ spec:
             path: /run/k3s/containerd
             type: Directory
           name: host-k3s-runtime
+        - hostPath:
+            path: /var/log/pods
+            type: Directory
+          name: host-pod-logs
