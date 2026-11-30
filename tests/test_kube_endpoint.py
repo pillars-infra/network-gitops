@@ -57,6 +57,7 @@ def test_atlantic_stalwart_mail_ports_bypass_the_broken_nat_dataplane():
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
     pod = statefulset["spec"]["template"]["spec"]
+    assert statefulset["spec"]["ordinals"] == {"start": 1}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
     assert pod["hostNetwork"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
