@@ -64,7 +64,7 @@ spec:
     - name: https
       port: 443
       protocol: TCP
-      targetPort: https
+      targetPort: 443
     - name: management
       port: 8080
       protocol: TCP
@@ -226,9 +226,6 @@ spec:
               protocol: TCP
             - containerPort: 80
               name: http
-              protocol: TCP
-            - containerPort: 443
-              name: https
               protocol: TCP
             - containerPort: 8080
               name: management
