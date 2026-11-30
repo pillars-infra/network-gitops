@@ -62,8 +62,8 @@ def test_atlantic_webmail_releases_only_the_exact_orphaned_stalwart_process():
     pod = deployment["spec"]["template"]["spec"]
     assert pod["hostPID"] is True
     cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-orphaned-stalwart")
-    assert cleanup["securityContext"]["runAsUser"] == 2000
-    assert cleanup["securityContext"]["capabilities"] == {"drop": ["ALL"]}
+    assert cleanup["securityContext"]["runAsUser"] == 0
+    assert cleanup["securityContext"]["capabilities"] == {"add": ["KILL"], "drop": ["ALL"]}
     assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
     assert 'kill -KILL "${proc##*/}"' in cleanup["args"][0]
 
