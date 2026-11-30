@@ -190,7 +190,9 @@ def state_patch(configmap: Path, state_dir: Path, release_id: str, result_path: 
         if contract:
             assert_state_target(state, contract)
             prior=json.loads(original.get('accepted-state.json','{}'))
-            if prior:assert_state_target(prior,contract)
+            if prior:
+                adopt_atlantic_mail_control_projection(prior, contract)
+                assert_state_target(prior,contract)
         if state["releaseId"] != release_id:
             raise ValueError("state patch belongs to another release")
         if state != json.loads(original.get("accepted-state.json", "{}")):
