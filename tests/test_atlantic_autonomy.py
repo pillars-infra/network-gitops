@@ -11,11 +11,10 @@ def test_empty_offline_gateway_has_no_business_routes():
     assert module.violations("kind: Deployment\nmetadata: {name: among-clusters-gateway}\nspec:\n  template:\n    spec:\n      containers: [{name: gateway, env: []}]\n") == []
 
 
-def test_current_routes_are_reported_before_migration():
+def test_gateway_has_no_private_api_or_business_data_routes():
     root = MODULE.parents[2]
     findings = module.violations((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text())
-    assert any(item.get("requiredReplacement") == "cluster-specific API" for item in findings)
-    assert any(item["direction"] == "EXPORTS_FILE" for item in findings)
+    assert findings == []
 
 
 def test_public_edge_api_route_does_not_use_amongcluster():
