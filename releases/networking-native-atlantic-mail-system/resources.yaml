@@ -164,7 +164,7 @@ spec:
   podManagementPolicy: OrderedReady
   ordinals:
     start: 2
-  replicas: 1
+  replicas: 0
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -611,7 +611,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-345
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-345-scale-zero
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail

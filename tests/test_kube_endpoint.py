@@ -60,6 +60,7 @@ def test_atlantic_webmail_releases_only_the_exact_orphaned_stalwart_process():
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
+    assert deployment["spec"]["template"]["metadata"]["annotations"]["incident.re8ch.com/stalwart-orphan-cleanup"] == "issue-345-scale-zero"
     assert pod["hostPID"] is True
     cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-orphaned-stalwart")
     assert cleanup["securityContext"]["runAsUser"] == 0
@@ -79,7 +80,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert pod["hostNetwork"] is True
     assert pod["hostPID"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
-    assert statefulset["spec"]["replicas"] == 1
+    assert statefulset["spec"]["replicas"] == 0
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
