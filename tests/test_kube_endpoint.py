@@ -47,7 +47,7 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     mail_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     assert not any(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
     direct = next(obj for obj in mail_objects if obj and obj.get("kind") == "Service" and obj["metadata"]["name"] == "stalwart-direct-mail")
-    assert "externalIPs" not in direct["spec"]
+    assert direct["spec"]["externalIPs"] == []
     deployment = next(obj for obj in mail_objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     env = {item["name"]: item.get("value") for item in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["OAUTH_CLIENT_ID"] == "705c1168-43d8-4ec3-980a-0327a59c7fc6"
