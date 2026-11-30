@@ -64,7 +64,7 @@ def validate_contract(path, for_execution=False):
     bootstrap = independent_agent_bootstrap(contract)
     if for_execution and cluster != 're8ch' and not bound and not bootstrap:
         raise ValueError('legacy remote transport is unsupported; a reviewed binding is required')
-    execution = EXECUTION_PROFILES['re8ch' if bound else cluster]
+    execution = EXECUTION_PROFILES[cluster]
     expected = dict(repository=REPOSITORY, workflow=WORKFLOW, ref='refs/heads/main', environment=execution['environment'], audience=execution['audience'], signer=SIGNER, issuer='https://token.actions.githubusercontent.com')
     if spec['authorityDomain'] != 'networking' or spec['provenance'] != expected:
         raise ValueError('unexpected networking execution identity')
@@ -82,7 +82,7 @@ def validate_contract(path, for_execution=False):
             raise ValueError('Helm projection differs from reviewed render')
     if spec['source'] != expected_source:
         raise ValueError('source must be the reviewed projection')
-    return {'release-id': name, 'namespace': spec['target']['namespace'], 'cluster':cluster, 'control-cluster':'re8ch' if bound else cluster, 'domain':'networking', 'environment':execution['environment'], 'audience':execution['audience'], 'kubernetes-group':'re8ch:release-executor:networking', 'signer':SIGNER}
+    return {'release-id': name, 'namespace': spec['target']['namespace'], 'cluster':cluster, 'control-cluster':cluster, 'domain':'networking', 'environment':execution['environment'], 'audience':execution['audience'], 'kubernetes-group':'re8ch:release-executor:networking', 'signer':SIGNER}
 
 REPLAY_WORKFLOW = '.github/workflows/networking-reconcile.yml'
 REPLAY_ENVIRONMENT = 'release-reconciler-networking'

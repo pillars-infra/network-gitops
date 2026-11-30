@@ -46,19 +46,16 @@ def test_actual_kubectl_keeps_original_proof_binding_and_gzip(monkeypatch):
     finally:server.shutdown();server.server_close();thread.join()
 
 
-def test_executor_wraps_only_business_commands_without_mutating_outer_identity(tmp_path,monkeypatch):
-    outer=tmp_path/'main';outer.write_text('main control-plane identity');monkeypatch.setenv('KUBECONFIG',str(outer))
-    seen=[]
-    @contextlib.contextmanager
-    def transport(ref,binding,token,**kw):
-        seen.append((ref,binding,kw['release_id']));yield 'request-local-config'
-    monkeypatch.setattr(cluster_transport,'transport',transport)
+def test_executor_uses_direct_remote_kubeconfig_without_mutating_identity(tmp_path,monkeypatch):
+    outer=tmp_path/'atlantic';outer.write_text('atlantic execution identity');monkeypatch.setenv('KUBECONFIG',str(outer))
+    monkeypatch.setenv('EXECUTOR_TOKEN','synthetic-token')
+    monkeypatch.setattr(cluster_transport,'transport',lambda *a,**k:pytest.fail('remote writes must not use the main proxy transport'))
     runner=lambda argv,**kwargs:subprocess.CompletedProcess(argv,0,'ok','')
     ex=base.executor.Executor(runner=runner);c=base.contract();c['spec']['target'].update(cluster='re8ch-atlantic',clusterBindingDigest='a'*64)
+    ex.actions_kube_token=lambda:'synthetic-token'
     ex.bind_cluster_target(c);r=ex.command(['kubectl','get','configmap','canary'])
-    assert r.args[:3]==['kubectl','--kubeconfig','request-local-config']
-    assert os.environ['KUBECONFIG']==str(outer) and outer.read_text()=='main control-plane identity'
-    assert seen==[('re8ch-atlantic','a'*64,'demo')]
+    assert r.args[:2]==['kubectl','--token=synthetic-token']
+    assert os.environ['KUBECONFIG']==str(outer) and outer.read_text()=='atlantic execution identity'
 
 
 def test_self_binding_failure_never_falls_back_to_direct_main(monkeypatch):
@@ -97,15 +94,19 @@ def test_hydrate_reuse_and_state_persist_reject_another_target(tmp_path):
     with pytest.raises(ValueError,match='another cluster'):materialize.state_patch(cp,root,'demo',tmp_path/'missing-result',tmp_path/'patch',contract)
 
 
-def test_bound_profile_controls_main_without_new_oidc_and_rejects_unbound_remote(tmp_path,monkeypatch):
+def test_bound_profile_uses_exact_target_identity_and_rejects_unbound_remote(tmp_path,monkeypatch):
     monkeypatch.setattr(profile,'ROOT',tmp_path);(tmp_path/'contracts').mkdir();monkeypatch.chdir(tmp_path)
     for side,cluster in [('self','re8ch'),('atlantic','re8ch-atlantic')]:
         name=f'networking-native-{side}-cloud-target-canary';c=yaml.safe_load((ROOT/f'operations/releases/conformance-contracts/{name}.yaml.template').read_text());path=Path('contracts')/f'{name}.yaml'
         path.write_text(yaml.safe_dump(c))
         with pytest.raises(ValueError,match='binding'):profile.validate_contract(path,for_execution=True)
+        identity=profile.EXECUTION_PROFILES[cluster]
+        c['spec']['provenance']['environment']=identity['environment']
+        c['spec']['provenance']['audience']=identity['audience']
         c['spec']['target']['clusterBindingDigest']='a'*64;path.write_text(yaml.safe_dump(c));result=profile.validate_contract(path,for_execution=True)
-        assert result['cluster']==cluster and result['control-cluster']=='re8ch'
-        assert result['audience']==profile.AUDIENCE and result['environment']==profile.ENVIRONMENT
+        assert result['cluster']==result['control-cluster']==cluster
+        assert result['audience']==profile.EXECUTION_PROFILES[cluster]['audience']
+        assert result['environment']==profile.EXECUTION_PROFILES[cluster]['environment']
     c['metadata']['name']='networking-native-legacy';c['spec']['source']['path']='releases/networking-native-legacy';c['spec']['target'].pop('clusterBindingDigest');p=Path('contracts/networking-native-legacy.yaml');p.write_text(yaml.safe_dump(c))
     with pytest.raises(ValueError,match='legacy remote'):profile.validate_contract(p,for_execution=True)
 
@@ -116,7 +117,9 @@ def test_atlantic_mail_contract_uses_the_reviewed_cloud_binding():
     contract = yaml.safe_load(path.read_text())
     assert contract['spec']['target']['clusterBindingDigest'] == '6a2cfe0779c51332a5b7da74a89fadde6252a48305f57d481208697fb2886fd2'
     assert result['cluster'] == 're8ch-atlantic'
-    assert result['control-cluster'] == 're8ch'
+    assert result['control-cluster'] == 're8ch-atlantic'
+    assert result['environment'] == 'release-executor-networking-atlantic'
+    assert result['audience'].endswith('/release-executor-networking-atlantic')
 
 
 def test_state_seeds_never_enter_runtime_inventory_and_have_only_exact_main_rbac():

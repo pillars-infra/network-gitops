@@ -211,6 +211,11 @@ class Executor:
     def command(self, argv: list[str], stdin: str | None = None, timeout: int = 60, redact: bool = False):
         if argv and argv[0] == "kubectl" and self.cluster_target:
             from cluster_transport import transport, verify_self
+            if self.cluster_target["cluster"] != "re8ch":
+                # The protected environment provides this cluster's CA and
+                # endpoint. Remote clusters are autonomous execution domains;
+                # never proxy their Kubernetes writes through the main cluster.
+                return self._command(argv, stdin, timeout, redact)
             if self.cluster_target["cluster"] == "re8ch" and not self._self_binding_verified:
                 try:
                     verify_self(self.cluster_target["clusterBindingDigest"], self.actions_kube_token)
