@@ -163,7 +163,7 @@ spec:
     whenScaled: Retain
   podManagementPolicy: OrderedReady
   ordinals:
-    start: 1
+    start: 2
   replicas: 1
   revisionHistoryLimit: 10
   selector:
@@ -176,7 +176,7 @@ spec:
         governance.re8ch.com/mail-authority: staged
         governance.re8ch.com/stalwart-migration-phase: production-v1
         incident.re8ch.com/probe-mode: tcp-management-20261101
-        incident.re8ch.com/https-listener-reload: issue-345-runtime-logs
+        incident.re8ch.com/https-listener-reload: issue-345-stale-ordinal-escape
       labels:
         app.kubernetes.io/name: stalwart
     spec:
@@ -333,13 +333,11 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
-              add:
-                - KILL
               drop:
                 - ALL
-            runAsGroup: 0
-            runAsNonRoot: false
-            runAsUser: 0
+            runAsGroup: 2000
+            runAsNonRoot: true
+            runAsUser: 2000
         - args:
             - |
               until [ -f /var/lib/stalwart/.r640-migration-v2-complete ]; do sleep 5; done
