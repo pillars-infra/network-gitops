@@ -198,10 +198,16 @@ def test_retire_pod_uses_exact_uid_precondition(tmp_path):
     operation["inventoryDigest"] = manifest["inventoryDigest"]
 
     base = Runner()
+    deleted = False
     def runner(argv, **kwargs):
+        nonlocal deleted
         if argv[:4] == ["kubectl", "get", "pod", "stale-0"]:
+            if deleted:
+                return subprocess.CompletedProcess(argv, 0, "", "")
             return subprocess.CompletedProcess(argv, 0, json.dumps({
                 "metadata": {"uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f"}}), "")
+        if argv[:2] == ["kubectl", "delete"]:
+            deleted = True
         return base(argv, **kwargs)
 
     result = executor.Executor(runner=runner, now=lambda: NOW, sleeper=lambda _: None).reconcile(
@@ -214,6 +220,49 @@ def test_retire_pod_uses_exact_uid_precondition(tmp_path):
         "propagationPolicy": "Background",
         "preconditions": {"uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f"},
     }
+
+
+def test_retire_pod_clears_only_uid_bound_finalizers_after_delete(tmp_path):
+    value, operation, bundle_path = prepare(tmp_path)
+    value["spec"]["authorization"]["resources"].append("core/Pod")
+    value["spec"]["authorization"]["objectNames"].append("stale-0")
+    value["spec"]["lifecycle"]["deletionAllowlist"] = ["core/Pod/demo/stale-0"]
+    uid = "7691b6d5-6181-44f2-9edd-499f30f5bd2f"
+    value["spec"]["lifecycle"]["retirePods"] = [{"namespace": "demo", "name": "stale-0", "uid": uid}]
+    archive, manifest = compile_bundle(value, rendered())
+    bundle_path.write_bytes(archive)
+    operation["contractDigest"] = digest(canonical(value))
+    operation["bundle"]["digest"] = digest(archive)
+    operation["bundle"]["payloadDigest"] = digest(archive)
+    operation["inventoryDigest"] = manifest["inventoryDigest"]
+
+    base = Runner()
+    deleted = False
+    finalized = False
+    def runner(argv, **kwargs):
+        nonlocal deleted, finalized
+        if argv[:4] == ["kubectl", "get", "pod", "stale-0"]:
+            if finalized:
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            metadata = {"uid": uid}
+            if deleted:
+                metadata.update({"deletionTimestamp": "2026-11-30T17:14:24Z", "finalizers": ["example.invalid/stuck"]})
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"metadata": metadata}), "")
+        if argv[:2] == ["kubectl", "delete"]:
+            deleted = True
+        if argv[:4] == ["kubectl", "patch", "pod", "stale-0"]:
+            finalized = True
+        return base(argv, **kwargs)
+
+    result = executor.Executor(runner=runner, now=lambda: NOW, sleeper=lambda _: None).reconcile(
+        value, operation, bundle_path, tmp_path / "state", verify_signature=False)
+    assert result["outcome"] == "healthy"
+    patch_call = next(call for call in base.calls if call[0][:2] == ["kubectl", "patch"])
+    patch = json.loads(patch_call[0][patch_call[0].index("-p") + 1])
+    assert patch == [
+        {"op": "test", "path": "/metadata/uid", "value": uid},
+        {"op": "add", "path": "/metadata/finalizers", "value": []},
+    ]
 
 
 def test_retire_pod_rejects_replacement_uid(tmp_path):
