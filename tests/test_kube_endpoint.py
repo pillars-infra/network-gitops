@@ -68,7 +68,7 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
     rule = next(item for item in grant["spec"]["rules"] if item.get("resources") == ["pods"])
     assert rule == {
         "apiGroups": [""],
-        "resourceNames": ["stalwart-flk-1"],
+        "resourceNames": ["stalwart-flk-2"],
         "resources": ["pods"],
         "verbs": ["get", "patch", "update", "delete"],
     }

@@ -224,7 +224,7 @@ spec:
   - apiGroups:
     - ''
     resourceNames:
-    - stalwart-flk-1
+    - stalwart-flk-2
     resources:
     - pods
     verbs:
