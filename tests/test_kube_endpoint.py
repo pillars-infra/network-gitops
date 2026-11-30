@@ -96,7 +96,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert statefulset["spec"]["ordinals"] == {"start": 2}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
     assert pod["hostNetwork"] is True
-    assert "hostPID" not in pod
+    assert pod["hostPID"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
     assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
@@ -123,12 +123,12 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
         "seccompProfile": {"type": "RuntimeDefault"},
     }
     cleanup_script = cleanup["args"][0]
-    assert "retired_uid=7691b6d5-6181-44f2-9edd-499f30f5bd2f" in cleanup_script
-    assert "--name '^stalwart-flk-1$'" in cleanup_script
-    assert "--namespace '^mail-system$'" in cleanup_script
-    assert "io.kubernetes.pod.uid=$retired_uid" in cleanup_script
-    assert "stopp \"$sandbox\"" in cleanup_script
-    assert "rmp \"$sandbox\"" in cleanup_script
+    assert "retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup_script
+    assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in cleanup_script
+    assert "0::/system.slice/k3s-agent.service" in cleanup_script
+    assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in cleanup_script
+    assert 'rmp --force "$sandbox"' in cleanup_script
+    assert "[ \"${#sandbox}\" -eq 64 ]" in cleanup_script
     cleanup_mounts = {mount["name"]: mount for mount in cleanup["volumeMounts"]}
     assert cleanup_mounts == {
         "host-k3s-data": {
