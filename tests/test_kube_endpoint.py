@@ -42,6 +42,8 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     policy = next(obj for obj in among_objects if obj and obj.get("kind") == "NetworkPolicy" and obj["metadata"]["name"] == "among-clusters-edge")
     mail_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to", [{}])[0].get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name") == "mail-system")
     assert {port["port"] for port in mail_egress["ports"]} == {443, 8443}
+    hostnetwork_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to") == [{"ipBlock": {"cidr": "10.250.0.105/32"}}])
+    assert hostnetwork_egress["ports"] == [{"protocol": "TCP", "port": 443}]
 
     mail_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     assert not any(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")

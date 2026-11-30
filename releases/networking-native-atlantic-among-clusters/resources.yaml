@@ -392,6 +392,10 @@ spec:
     - {protocol: TCP, port: 443}
     - {protocol: TCP, port: 8443}
   - to:
+    - ipBlock: {cidr: 10.250.0.105/32}
+    ports:
+    - {protocol: TCP, port: 443}
+  - to:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: kube-system
