@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-exact-cri-sandbox
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-exact-cri-and-kubelet-refresh
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -741,6 +741,22 @@ spec:
               done
 
               ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
+
+              marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-382
+              if [ ! -e "$marker" ]; then
+                agent_pid=
+                agent_count=0
+                for candidate in /proc/[0-9]*; do
+                  [ -r "$candidate/cgroup" ] || continue
+                  [ "$(cat "$candidate/cgroup")" = '0::/system.slice/k3s-agent.service' ] || continue
+                  [ "$(tr '\000' ' ' < "$candidate/cmdline" | sed 's/ $//')" = '/usr/local/bin/k3s agent' ] || continue
+                  agent_pid="${candidate#/proc/}"
+                  agent_count=$((agent_count + 1))
+                done
+                [ "$agent_count" -eq 1 ]
+                : > "$marker"
+                kill -TERM "$agent_pid" || { rm -f "$marker"; exit 1; }
+              fi
           command:
             - /bin/sh
             - -ceu
