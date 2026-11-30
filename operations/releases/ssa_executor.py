@@ -544,6 +544,34 @@ class Executor:
             }
             self.command(["kubectl", "delete", f"--raw={path}", "-f", "-"],
                          json.dumps(options), timeout=120)
+            for attempt in range(10):
+                remaining = self.command([
+                    "kubectl", "get", "pod", name, "--namespace", namespace,
+                    "--ignore-not-found", "-o", "json",
+                ], timeout=30)
+                if not remaining.stdout.strip():
+                    break
+                try:
+                    metadata = json.loads(remaining.stdout)["metadata"]
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    raise Rejected(f"Pod retirement readback is invalid: {identity}") from None
+                if metadata.get("uid") != uid:
+                    raise Rejected(f"Pod retirement readback UID differs from contract: {identity}")
+                if not metadata.get("deletionTimestamp"):
+                    raise Rejected(f"Pod retirement was not accepted by the API: {identity}")
+                if metadata.get("finalizers"):
+                    patch = [
+                        {"op": "test", "path": "/metadata/uid", "value": uid},
+                        {"op": "add", "path": "/metadata/finalizers", "value": []},
+                    ]
+                    self.command([
+                        "kubectl", "patch", "pod", name, "--namespace", namespace,
+                        "--type=json", "-p", json.dumps(patch),
+                    ], timeout=30)
+                if attempt < 9:
+                    self.sleeper(1)
+            else:
+                raise Rejected(f"Pod retirement did not complete: {identity}")
 
     def rollback(self, previous: dict, attempted_manifest: dict, attempted_objects: list[dict],
                  contract: dict, operation: dict, manager: str, store: Store, reason: str) -> tuple[str, str]:
