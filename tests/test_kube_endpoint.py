@@ -150,12 +150,17 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
         assert "hostPort" not in ports[name]
 
 
-def test_atlantic_mail_bootstrap_rbac_has_no_pod_mutation_authority():
+def test_atlantic_mail_bootstrap_rbac_is_limited_to_the_exact_stuck_pod():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "operations/releases/atlantic-platform-bootstrap-rbac.yaml").read_text()))
     role = next(obj for obj in objects if obj and obj.get("kind") == "Role" and obj["metadata"]["name"] == "github-cloud-ssa-atlantic-mail-system")
     pod_rules = [rule for rule in role["rules"] if rule["resources"] == ["pods"]]
-    assert pod_rules == []
+    assert pod_rules == [{
+        "apiGroups": [""],
+        "resources": ["pods"],
+        "resourceNames": ["stalwart-flk-2"],
+        "verbs": ["get", "patch", "delete"],
+    }]
 
 
 def test_select_fails_over_and_persists_selected_endpoint(tmp_path, monkeypatch):
