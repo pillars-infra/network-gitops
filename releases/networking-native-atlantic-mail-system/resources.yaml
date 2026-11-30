@@ -314,6 +314,13 @@ spec:
                   [ ! -d "$proc" ] && break
                   sleep 1
                 done
+                if [ -d "$proc" ]; then
+                  kill -KILL "${proc##*/}"
+                  for attempt in 1 2 3 4 5; do
+                    [ ! -d "$proc" ] && break
+                    sleep 1
+                  done
+                fi
                 [ ! -d "$proc" ]
               done
           command:
