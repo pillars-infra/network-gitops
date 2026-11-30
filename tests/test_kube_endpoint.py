@@ -84,7 +84,7 @@ def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-container-state-diagnostic",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-post-unblock-diagnostic",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
