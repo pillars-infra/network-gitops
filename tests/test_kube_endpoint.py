@@ -87,7 +87,12 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
     stale = next(obj for obj in objects if obj and obj.get("kind") == "Pod" and obj["metadata"]["name"] == "stalwart-flk-1")
-    assert stale["spec"] == {"activeDeadlineSeconds": 1}
+    assert stale["metadata"]["labels"] == {"app.kubernetes.io/name": "stale-stalwart"}
+    assert stale["spec"]["activeDeadlineSeconds"] == 1
+    assert stale["spec"]["containers"] == [{
+        "image": "alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659",
+        "name": "stalwart",
+    }]
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
