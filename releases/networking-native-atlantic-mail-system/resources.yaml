@@ -643,15 +643,13 @@ spec:
           name: terminate-orphaned-stalwart
           resources: {}
           securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              add:
-                - KILL
-              drop:
-                - ALL
+            allowPrivilegeEscalation: true
+            privileged: true
             runAsGroup: 0
             runAsNonRoot: false
             runAsUser: 0
+            seccompProfile:
+              type: Unconfined
       containers:
         - env:
             - name: OAUTH_ONLY
