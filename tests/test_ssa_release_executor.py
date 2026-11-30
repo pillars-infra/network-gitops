@@ -180,6 +180,70 @@ def test_reconcile_dry_runs_applies_persists_and_is_idempotent(tmp_path):
     assert len(runner.calls) == count
 
 
+def test_retire_pod_uses_exact_uid_precondition(tmp_path):
+    value, operation, bundle_path = prepare(tmp_path)
+    identity = "core/Pod/demo/stale-0"
+    value["spec"]["authorization"]["resources"].append("core/Pod")
+    value["spec"]["authorization"]["objectNames"].append("stale-0")
+    value["spec"]["lifecycle"]["deletionAllowlist"] = [identity]
+    value["spec"]["lifecycle"]["retirePods"] = [{
+        "namespace": "demo", "name": "stale-0",
+        "uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f",
+    }]
+    archive, manifest = compile_bundle(value, rendered())
+    bundle_path.write_bytes(archive)
+    operation["contractDigest"] = digest(canonical(value))
+    operation["bundle"]["digest"] = digest(archive)
+    operation["bundle"]["payloadDigest"] = digest(archive)
+    operation["inventoryDigest"] = manifest["inventoryDigest"]
+
+    base = Runner()
+    def runner(argv, **kwargs):
+        if argv[:4] == ["kubectl", "get", "pod", "stale-0"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps({
+                "metadata": {"uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f"}}), "")
+        return base(argv, **kwargs)
+
+    result = executor.Executor(runner=runner, now=lambda: NOW, sleeper=lambda _: None).reconcile(
+        value, operation, bundle_path, tmp_path / "state", verify_signature=False)
+    assert result["outcome"] == "healthy"
+    raw = next(call for call in base.calls if call[0][:2] == ["kubectl", "delete"])
+    assert raw[0] == ["kubectl", "delete", "--raw=/api/v1/namespaces/demo/pods/stale-0", "-f", "-"]
+    assert json.loads(raw[1]) == {
+        "apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": 0,
+        "propagationPolicy": "Background",
+        "preconditions": {"uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f"},
+    }
+
+
+def test_retire_pod_rejects_replacement_uid(tmp_path):
+    value, operation, bundle_path = prepare(tmp_path)
+    value["spec"]["authorization"]["resources"].append("core/Pod")
+    value["spec"]["authorization"]["objectNames"].append("stale-0")
+    value["spec"]["lifecycle"]["deletionAllowlist"] = ["core/Pod/demo/stale-0"]
+    value["spec"]["lifecycle"]["retirePods"] = [{
+        "namespace": "demo", "name": "stale-0",
+        "uid": "7691b6d5-6181-44f2-9edd-499f30f5bd2f",
+    }]
+    archive, manifest = compile_bundle(value, rendered())
+    bundle_path.write_bytes(archive)
+    operation["contractDigest"] = digest(canonical(value))
+    operation["bundle"]["digest"] = digest(archive)
+    operation["bundle"]["payloadDigest"] = digest(archive)
+    operation["inventoryDigest"] = manifest["inventoryDigest"]
+
+    def runner(argv, **kwargs):
+        if argv[:4] == ["kubectl", "get", "pod", "stale-0"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps({
+                "metadata": {"uid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}}), "")
+        return Runner()(argv, **kwargs)
+
+    result = executor.Executor(runner=runner, now=lambda: NOW, sleeper=lambda _: None).reconcile(
+        value, operation, bundle_path, tmp_path / "state", verify_signature=False)
+    assert result["outcome"] == "failed"
+    assert "UID differs from contract" in result["health"]["reason"]
+
+
 def test_observe_only_dry_runs_and_snapshots_without_apply_or_acceptance(tmp_path):
     value, operation, bundle_path = prepare(tmp_path)
     runner = Runner(live={"metadata": {"generation": 2}, "spec": {"replicas": 1},
