@@ -256,14 +256,38 @@ spec:
             - ALL
         volumeMounts:
         - mountPath: /etc/mihomo/config.yaml
-          name: config
+          name: rendered
           readOnly: true
-          subPath: cn.yaml
+          subPath: config.yaml
         - mountPath: /etc/mihomo/rules
           name: cn-rules
           readOnly: true
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
+      initContainers:
+      - args:
+        - password="$(awk 'NF >= 2 {print $2; exit}' /credentials/users.yaml)"; case
+          "$password" in ''|*[!a-zA-Z0-9_-]*) exit 1;; esac; sed "s|__ATLANTIC_PASSWORD__|$password|g"
+          /base/cn.yaml > /work/config.yaml
+        command:
+        - /bin/sh
+        - -ec
+        image: docker.io/library/alpine@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+        name: render-public-egress
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - mountPath: /base
+          name: config
+          readOnly: true
+        - mountPath: /credentials
+          name: credentials
+          readOnly: true
+        - mountPath: /work
+          name: rendered
       nodeSelector:
         networking.re8ch.com/geo: cn
       priorityClassName: system-node-critical
@@ -283,6 +307,12 @@ spec:
       - configMap:
           name: mihomos-cn-ip-rules
         name: cn-rules
+      - name: credentials
+        secret:
+          secretName: personal-access-users
+      - emptyDir:
+          medium: Memory
+        name: rendered
   updateStrategy:
     rollingUpdate:
       maxSurge: 0

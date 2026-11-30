@@ -25,7 +25,12 @@ def test_atlantic_socks_bridge_cannot_reenter_colocated_cn_exit():
     assert listener_port != cn_exit['mixed-port'], 'Gateway import must not alias the host-network CN SOCKS socket'
     service = next(o for o in cohort if o['kind'] == 'Service')
     port, = [p for p in service['spec']['ports'] if p['name'] == 'atl-exit']
-    assert port['port'] == atlantic['port'] == 1080
+    assert port['port'] == 1080
+    assert atlantic['type'] == 'anytls'
+    assert atlantic['server'] == atlantic['sni'] == 'direct-la.access.re8ch.com'
+    assert atlantic['port'] == 443
+    assert atlantic['skip-cert-verify'] is False
+    assert atlantic['password'] == '__ATLANTIC_PASSWORD__'
     assert port['targetPort'] == listener_port
     declared, = [p for p in container['ports'] if p['name'] == 'atl-exit']
     assert declared['containerPort'] == listener_port

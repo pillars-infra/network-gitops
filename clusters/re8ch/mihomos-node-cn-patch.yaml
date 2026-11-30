@@ -14,6 +14,20 @@ spec:
       nodeSelector: {networking.re8ch.com/geo: cn}
       tolerations: [{operator: Exists}]
       securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: render-public-egress
+          image: docker.io/library/alpine@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+          command: [/bin/sh, -ec]
+          args:
+            - >-
+              password="$(awk 'NF >= 2 {print $2; exit}' /credentials/users.yaml)";
+              case "$password" in ''|*[!a-zA-Z0-9_-]*) exit 1;; esac;
+              sed "s|__ATLANTIC_PASSWORD__|$password|g" /base/cn.yaml > /work/config.yaml
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /base, readOnly: true}
+            - {name: credentials, mountPath: /credentials, readOnly: true}
+            - {name: rendered, mountPath: /work}
       containers:
         - name: mihomo
           image: docker.io/metacubex/mihomo:v1.19.29@sha256:e1d7dadaa9368a52d420d65007e0e0d87cb148d292faa67326eda3fef5757f59
@@ -24,8 +38,10 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           resources: {requests: {cpu: 25m, memory: 32Mi}, limits: {cpu: 250m, memory: 256Mi}}
           volumeMounts:
-            - {name: config, mountPath: /etc/mihomo/config.yaml, subPath: cn.yaml, readOnly: true}
+            - {name: rendered, mountPath: /etc/mihomo/config.yaml, subPath: config.yaml, readOnly: true}
             - {name: cn-rules, mountPath: /etc/mihomo/rules, readOnly: true}
       volumes:
         - {name: config, configMap: {name: mihomos-node-configs}}
         - {name: cn-rules, configMap: {name: mihomos-cn-ip-rules}}
+        - {name: credentials, secret: {secretName: personal-access-users}}
+        - {name: rendered, emptyDir: {medium: Memory}}
