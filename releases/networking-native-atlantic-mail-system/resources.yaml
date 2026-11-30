@@ -79,9 +79,6 @@ metadata:
   name: stalwart-direct-mail
   namespace: mail-system
 spec:
-  externalIPs:
-    - 2.28.106.230
-  externalTrafficPolicy: Cluster
   ports:
     - name: smtp
       port: 25
