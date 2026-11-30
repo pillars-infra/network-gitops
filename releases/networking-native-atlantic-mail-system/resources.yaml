@@ -176,7 +176,7 @@ spec:
         governance.re8ch.com/mail-authority: staged
         governance.re8ch.com/stalwart-migration-phase: production-v1
         incident.re8ch.com/probe-mode: tcp-management-20261101
-        incident.re8ch.com/https-listener-reload: issue-345
+        incident.re8ch.com/https-listener-reload: issue-345-runtime-logs
       labels:
         app.kubernetes.io/name: stalwart
     spec:
@@ -273,6 +273,8 @@ spec:
               name: data
             - mountPath: /tmp
               name: tmp
+            - mountPath: /var/log/stalwart
+              name: logs
             - mountPath: /var/run/stalwart-tls
               name: mail-tls
               readOnly: true
@@ -350,6 +352,8 @@ spec:
           name: config
         - emptyDir: {}
           name: tmp
+        - emptyDir: {}
+          name: logs
         - name: mail-tls
           secret:
             defaultMode: 420

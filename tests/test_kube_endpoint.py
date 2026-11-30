@@ -69,7 +69,12 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
         "incident.re8ch.com/https-listener-reload"
-    ] == "issue-345"
+    ] == "issue-345-runtime-logs"
+    container = pod["containers"][0]
+    mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
+    volumes = {volume["name"]: volume for volume in pod["volumes"]}
+    assert mounts["logs"] == "/var/log/stalwart"
+    assert volumes["logs"]["emptyDir"] == {}
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
