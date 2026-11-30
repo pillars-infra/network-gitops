@@ -84,13 +84,19 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-exact-current-shim",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-privileged-exact-shim",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
     assert cleanup["name"] == "terminate-exact-orphaned-stalwart"
-    assert cleanup["securityContext"]["allowPrivilegeEscalation"] is False
-    assert cleanup["securityContext"]["capabilities"] == {"add": ["KILL"], "drop": ["ALL"]}
+    assert cleanup["securityContext"] == {
+        "allowPrivilegeEscalation": True,
+        "privileged": True,
+        "runAsGroup": 0,
+        "runAsNonRoot": False,
+        "runAsUser": 0,
+        "seccompProfile": {"type": "Unconfined"},
+    }
     script = cleanup["args"][0]
     assert "kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f" in script
     assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in script

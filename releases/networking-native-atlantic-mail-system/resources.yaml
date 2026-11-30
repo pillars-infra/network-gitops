@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-exact-current-shim
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-privileged-exact-shim
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -740,17 +740,13 @@ spec:
           name: terminate-exact-orphaned-stalwart
           resources: {}
           securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              add:
-                - KILL
-              drop:
-                - ALL
+            allowPrivilegeEscalation: true
+            privileged: true
             runAsGroup: 0
             runAsNonRoot: false
             runAsUser: 0
             seccompProfile:
-              type: RuntimeDefault
+              type: Unconfined
       containers:
         - env:
             - name: OAUTH_ONLY
