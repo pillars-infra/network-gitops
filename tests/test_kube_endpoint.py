@@ -45,8 +45,7 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert {port["port"] for port in mail_egress["ports"]} == {443, 8443}
 
     mail_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
-    certificate = next(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
-    assert certificate["spec"]["dnsNames"] == ["mail.re8ch.com", "id.re8ch.com"]
+    assert not any(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
     deployment = next(obj for obj in mail_objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     env = {item["name"]: item.get("value") for item in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["OAUTH_CLIENT_ID"] == "705c1168-43d8-4ec3-980a-0327a59c7fc6"
