@@ -63,12 +63,12 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
         "apiGroups": [""],
         "resourceNames": ["stalwart-flk-1"],
         "resources": ["pods"],
-        "verbs": ["get", "patch", "update"],
+        "verbs": ["get", "patch", "update", "delete"],
     }
 
     atlantic_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text()))
     approval = next(obj for obj in atlantic_objects if obj and obj.get("kind") == "ConfigMap" and obj["metadata"]["name"] == "among-clusters-approval-re8ch-atlantic-networking-mail-system")
-    assert approval["data"]["generation"] == "4"
+    assert approval["data"]["generation"] == "5"
 
 
 def test_atlantic_webmail_terminates_only_the_exact_final_orphan():
@@ -109,7 +109,9 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
-    assert not any(obj for obj in objects if obj and obj.get("kind") == "Pod")
+    stale = next(obj for obj in objects if obj and obj.get("kind") == "Pod" and obj["metadata"]["name"] == "stalwart-flk-1")
+    assert stale["metadata"]["labels"] == {"app.kubernetes.io/name": "stale-stalwart"}
+    assert stale["spec"]["activeDeadlineSeconds"] == 1
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
