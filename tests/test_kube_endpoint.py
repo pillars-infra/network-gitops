@@ -55,7 +55,7 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
 
-def test_atlantic_stalwart_mail_ports_bypass_the_broken_nat_dataplane():
+def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
@@ -65,7 +65,11 @@ def test_atlantic_stalwart_mail_ports_bypass_the_broken_nat_dataplane():
     assert pod["hostNetwork"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
-    assert 443 not in {port["containerPort"] for port in ports.values()}
+    assert ports["https"]["containerPort"] == 443
+    assert "hostPort" not in ports["https"]
+    assert statefulset["spec"]["template"]["metadata"]["annotations"][
+        "incident.re8ch.com/https-listener-reload"
+    ] == "issue-345"
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]

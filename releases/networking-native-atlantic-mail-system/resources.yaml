@@ -176,6 +176,7 @@ spec:
         governance.re8ch.com/mail-authority: staged
         governance.re8ch.com/stalwart-migration-phase: production-v1
         incident.re8ch.com/probe-mode: tcp-management-20261101
+        incident.re8ch.com/https-listener-reload: issue-345
       labels:
         app.kubernetes.io/name: stalwart
     spec:
@@ -228,6 +229,9 @@ spec:
               protocol: TCP
             - containerPort: 80
               name: http
+              protocol: TCP
+            - containerPort: 443
+              name: https
               protocol: TCP
             - containerPort: 8080
               name: management
