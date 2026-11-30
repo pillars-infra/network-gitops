@@ -32,13 +32,14 @@ def test_atlantic_mux_waits_for_fragmented_client_hello():
     assert gateway["spec"]["template"]["metadata"]["annotations"]["networking.re8ch.com/haproxy-config-sha256"] == checksum
 
 
-def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
+def test_atlantic_stalwart_and_webmail_have_distinct_local_public_edge_backends():
     root = Path(__file__).resolve().parents[1]
     among_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text()))
     routes = next(obj for obj in among_objects if obj and obj.get("kind") == "ConfigMap" and obj["metadata"]["name"] == "among-clusters-edge-sni")
-    assert "use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com mail.re8ch.com }" in routes["data"]["haproxy.cfg"]
-    assert "local_webmail" not in routes["data"]["haproxy.cfg"]
+    assert "use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com }" in routes["data"]["haproxy.cfg"]
+    assert "use_backend local_webmail if { req.ssl_sni -i mail.re8ch.com }" in routes["data"]["haproxy.cfg"]
     assert "stalwart.mail-system.svc.cluster.local:443" in routes["data"]["haproxy.cfg"]
+    assert "stalwart-webmail.mail-system.svc.cluster.local:443" in routes["data"]["haproxy.cfg"]
     policy = next(obj for obj in among_objects if obj and obj.get("kind") == "NetworkPolicy" and obj["metadata"]["name"] == "among-clusters-edge")
     mail_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to", [{}])[0].get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name") == "mail-system")
     assert {port["port"] for port in mail_egress["ports"]} == {443, 8443}
@@ -51,7 +52,11 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert direct["spec"]["externalIPs"] == ["2.28.106.230"]
     assert direct["spec"]["externalTrafficPolicy"] == "Local"
     deployment = next(obj for obj in mail_objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
-    env = {item["name"]: item.get("value") for item in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
+    containers = {item["name"]: item for item in deployment["spec"]["template"]["spec"]["containers"]}
+    assert containers["tls-proxy"]["ports"] == [{"containerPort": 8443, "name": "https", "protocol": "TCP"}]
+    webmail_service = next(obj for obj in mail_objects if obj and obj.get("kind") == "Service" and obj["metadata"]["name"] == "stalwart-webmail")
+    assert {item["name"]: item["port"] for item in webmail_service["spec"]["ports"]} == {"http": 80, "https": 443}
+    env = {item["name"]: item.get("value") for item in containers["webmail"]["env"]}
     assert env["OAUTH_CLIENT_ID"] == "705c1168-43d8-4ec3-980a-0327a59c7fc6"
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
