@@ -78,17 +78,17 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
     assert approval["data"]["generation"] == "5"
 
 
-def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
+def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-refresh-after-retirement",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-read-only-diagnostic",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
-    assert cleanup["name"] == "terminate-exact-orphaned-stalwart"
+    assert cleanup["name"] == "capture-exact-stalwart-diagnostic"
     assert cleanup["securityContext"] == {
         "allowPrivilegeEscalation": True,
         "privileged": True,
@@ -102,13 +102,10 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in script
     assert "0::/system.slice/k3s-agent.service" in script
     assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in script
-    assert 'rmp --force "$sandbox"' in script
-    assert 'kill -TERM "$pid"' in script and 'kill -KILL "$pid"' in script
-    assert 'kill -TERM "$parent"' in script and 'kill -KILL "$parent"' in script
-    assert "marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-after-retirement-382" in script
-    assert "[ \"$agent_count\" -eq 1 ]" in script
-    assert "'/usr/local/bin/k3s agent'" in script
-    assert 'kill -TERM "$agent_pid"' in script
+    assert 'inspect "$container"' in script and 'inspectp "$sandbox"' in script
+    assert 'logs --tail=400 "$container"' in script
+    assert "[redacted-email]" in script and "[redacted-token]" in script
+    assert "rmp --force" not in script and "kill -" not in script
     mounts = {item["name"]: item for item in cleanup["volumeMounts"]}
     assert mounts == {
         "host-k3s-data": {"mountPath": "/var/lib/rancher/k3s/data", "name": "host-k3s-data", "readOnly": True},

@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-refresh-after-retirement
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-read-only-diagnostic
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -690,12 +690,15 @@ spec:
               retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f
               expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
 
+              diagnostic=/run/k3s/containerd/re8ch-mail-382-diagnostic.txt
+              : > "$diagnostic"
+              matches=0
               for proc in /proc/[0-9]*; do
                 [ -r "$proc/cgroup" ] || continue
                 grep -q "$retired_cgroup" "$proc/cgroup" || continue
                 [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || continue
 
-                pid="${proc#/proc/}"
+                matches=$((matches + 1))
                 parent="$(awk '{print $4}' "$proc/stat")"
                 [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
                 parent_actual="$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')"
@@ -707,62 +710,28 @@ spec:
                 sandbox="${sandbox%% *}"
                 [ "${#sandbox}" -eq 64 ] || exit 1
                 case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
-
-                $cri --runtime-endpoint "$endpoint" rmp --force "$sandbox" || true
-                for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
-
-                if [ -d "$proc" ]; then
-                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
-                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
-                  kill -TERM "$pid"
-                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
-                fi
-                if [ -d "$proc" ]; then
-                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
-                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
-                  kill -KILL "$pid"
-                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
-                fi
-                [ ! -d "$proc" ] || exit 1
-
-                if [ -d "/proc/$parent" ]; then
-                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
-                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
-                  kill -TERM "$parent"
-                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
-                fi
-                if [ -d "/proc/$parent" ]; then
-                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
-                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
-                  kill -KILL "$parent"
-                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
-                fi
-                [ ! -d "/proc/$parent" ] || exit 1
+                container="$(sed -n 's|.*cri-containerd-\([0-9a-f]\{64\}\)\.scope|\1|p' "$proc/cgroup")"
+                [ "${#container}" -eq 64 ] || exit 1
+                {
+                  echo '=== container status ==='
+                  $cri --runtime-endpoint "$endpoint" inspect "$container" 2>&1 |
+                    grep -E '"(id|name|attempt|state|reason|message|exitCode|createdAt|startedAt|finishedAt)"' | head -200
+                  echo '=== sandbox status ==='
+                  $cri --runtime-endpoint "$endpoint" inspectp "$sandbox" 2>&1 |
+                    grep -E '"(id|name|namespace|uid|attempt|state|reason|message|createdAt)"' | head -200
+                  echo '=== recent container log ==='
+                  $cri --runtime-endpoint "$endpoint" logs --tail=400 "$container" 2>&1 |
+                    sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[redacted-email]/g; s/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/[redacted-token]/g'
+                } >> "$diagnostic"
               done
-
-              ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
-
-              marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-after-retirement-382
-              if [ ! -e "$marker" ]; then
-                agent_pid=
-                agent_count=0
-                for candidate in /proc/[0-9]*; do
-                  [ -r "$candidate/cgroup" ] || continue
-                  [ "$(cat "$candidate/cgroup")" = '0::/system.slice/k3s-agent.service' ] || continue
-                  [ "$(tr '\000' ' ' < "$candidate/cmdline" | sed 's/ $//')" = '/usr/local/bin/k3s agent' ] || continue
-                  agent_pid="${candidate#/proc/}"
-                  agent_count=$((agent_count + 1))
-                done
-                [ "$agent_count" -eq 1 ]
-                : > "$marker"
-                kill -TERM "$agent_pid" || { rm -f "$marker"; exit 1; }
-              fi
+              [ "$matches" -eq 1 ]
+              chmod 0644 "$diagnostic"
           command:
             - /bin/sh
             - -ceu
           image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
           imagePullPolicy: IfNotPresent
-          name: terminate-exact-orphaned-stalwart
+          name: capture-exact-stalwart-diagnostic
           resources: {}
           securityContext:
             allowPrivilegeEscalation: true
