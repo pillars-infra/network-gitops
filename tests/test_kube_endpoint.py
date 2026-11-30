@@ -93,6 +93,8 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
+    stale = next(obj for obj in objects if obj and obj.get("kind") == "Pod" and obj["metadata"]["name"] == "stalwart-flk-1")
+    assert stale["spec"] == {"activeDeadlineSeconds": 1}
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
