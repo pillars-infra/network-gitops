@@ -65,8 +65,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert pod["hostNetwork"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
-    assert ports["https"]["containerPort"] == 443
-    assert "hostPort" not in ports["https"]
+    assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
         "incident.re8ch.com/https-listener-reload"
     ] == "issue-345"
