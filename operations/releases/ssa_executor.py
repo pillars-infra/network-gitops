@@ -524,33 +524,25 @@ class Executor:
                 raise Rejected(f"Pod retirement namespace differs from target: {identity}")
             if "core/Pod" not in allowed_resources or name not in allowed_names or identity not in deletion_allowlist:
                 raise Rejected(f"Pod retirement is not fully authorized: {identity}")
-            live = self.command([
-                "kubectl", "get", "pod", name, "--namespace", namespace,
-                "--ignore-not-found", "-o", "json",
-            ], timeout=30)
-            if not live.stdout.strip():
-                continue
-            try:
-                observed_uid = json.loads(live.stdout)["metadata"]["uid"]
-            except (json.JSONDecodeError, KeyError, TypeError):
-                raise Rejected(f"Pod retirement could not bind the live UID: {identity}") from None
-            if observed_uid != uid:
-                raise Rejected(f"Pod retirement UID differs from contract: {identity}")
             path = "/api/v1/namespaces/{}/pods/{}".format(
                 urllib.parse.quote(namespace, safe=""), urllib.parse.quote(name, safe=""))
             options = {
                 "apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": 0,
                 "propagationPolicy": "Background", "preconditions": {"uid": uid},
             }
-            self.command(["kubectl", "delete", f"--raw={path}", "-f", "-"],
-                         json.dumps(options), timeout=120)
-            for attempt in range(10):
+            absent_reads = 0
+            for attempt in range(30):
                 remaining = self.command([
                     "kubectl", "get", "pod", name, "--namespace", namespace,
                     "--ignore-not-found", "-o", "json",
                 ], timeout=30)
                 if not remaining.stdout.strip():
-                    break
+                    absent_reads += 1
+                    if absent_reads >= 3:
+                        break
+                    self.sleeper(1)
+                    continue
+                absent_reads = 0
                 try:
                     metadata = json.loads(remaining.stdout)["metadata"]
                 except (json.JSONDecodeError, KeyError, TypeError):
@@ -558,8 +550,9 @@ class Executor:
                 if metadata.get("uid") != uid:
                     raise Rejected(f"Pod retirement readback UID differs from contract: {identity}")
                 if not metadata.get("deletionTimestamp"):
-                    raise Rejected(f"Pod retirement was not accepted by the API: {identity}")
-                if metadata.get("finalizers"):
+                    self.command(["kubectl", "delete", f"--raw={path}", "-f", "-"],
+                                 json.dumps(options), timeout=120)
+                elif metadata.get("finalizers"):
                     patch = [
                         {"op": "test", "path": "/metadata/uid", "value": uid},
                         {"op": "add", "path": "/metadata/finalizers", "value": []},
@@ -568,7 +561,7 @@ class Executor:
                         "kubectl", "patch", "pod", name, "--namespace", namespace,
                         "--type=json", "-p", json.dumps(patch),
                     ], timeout=30)
-                if attempt < 9:
+                if attempt < 29:
                     self.sleeper(1)
             else:
                 raise Rejected(f"Pod retirement did not complete: {identity}")
