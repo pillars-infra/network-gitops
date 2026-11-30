@@ -645,11 +645,13 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
+              add:
+                - KILL
               drop:
                 - ALL
-            runAsGroup: 2000
-            runAsNonRoot: true
-            runAsUser: 2000
+            runAsGroup: 0
+            runAsNonRoot: false
+            runAsUser: 0
       containers:
         - env:
             - name: OAUTH_ONLY
