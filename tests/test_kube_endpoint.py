@@ -60,13 +60,14 @@ def test_atlantic_webmail_releases_only_the_exact_orphaned_stalwart_process():
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
-    assert deployment["spec"]["template"]["metadata"]["annotations"]["incident.re8ch.com/stalwart-orphan-cleanup"] == "issue-345-scale-zero"
+    assert deployment["spec"]["template"]["metadata"]["annotations"]["incident.re8ch.com/stalwart-orphan-cleanup"] == "issue-345-bounded-restart-loop"
     assert pod["hostPID"] is True
     cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-orphaned-stalwart")
     assert cleanup["securityContext"]["runAsUser"] == 0
     assert cleanup["securityContext"]["privileged"] is True
     assert cleanup["securityContext"]["seccompProfile"] == {"type": "Unconfined"}
     assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
+    assert "for sweep in $(seq 1 120)" in cleanup["args"][0]
     assert 'kill -KILL "${proc##*/}"' in cleanup["args"][0]
 
 
