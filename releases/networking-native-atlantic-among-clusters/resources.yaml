@@ -118,6 +118,7 @@ data:
       use_backend main_kube_api if { req.ssl_sni -i kube-api.re8ch.com kube-api.service.re8ch.com }
       use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com }
       use_backend local_webmail if { req.ssl_sni -i mail.re8ch.com }
+      use_backend local_access if { req.ssl_sni -i direct-la.access.re8ch.com route-la.access.re8ch.com }
       default_backend main_public_edge
     backend main_kube_api
       server public_api 223.159.210.222:443 check inter 2s fall 2 rise 2
@@ -127,6 +128,8 @@ data:
       server stalwart stalwart.mail-system.svc.cluster.local:443 check inter 2s fall 2 rise 2
     backend local_webmail
       server webmail stalwart-webmail.mail-system.svc.cluster.local:443 check inter 2s fall 2 rise 2
+    backend local_access
+      server access personal-access-atlantic.egress-fabric.svc.cluster.local:24443 check inter 2s fall 2 rise 2
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -236,7 +239,7 @@ spec:
   template:
     metadata:
       annotations:
-        networking.re8ch.com/haproxy-config-sha256: 0e2cd94f9599c0dbe1018f2f8e5ac1ef4668f8466f890ae6b5c784b9c43918a2
+        networking.re8ch.com/haproxy-config-sha256: 697a0c06c508b9cad4251b8dafc40a3cdf4c209077efc3e1b47c282ab03621da
         operations.re8ch.com/restarted-at: '2026-11-25T08:20:00Z'
       labels:
         app.kubernetes.io/name: among-clusters-gateway
@@ -375,6 +378,15 @@ spec:
     - {protocol: TCP, port: 8444}
     - {protocol: UDP, port: 30443}
   egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: egress-fabric
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: personal-access-atlantic
+    ports:
+    - {protocol: TCP, port: 24443}
   - to:
     - ipBlock: {cidr: 223.159.210.222/32}
     ports:
