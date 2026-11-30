@@ -121,6 +121,10 @@ rules:
       - ssa-state-networking-native-atlantic-mail-system
     verbs: [get, patch]
   - apiGroups: ['']
+    resources: [pods]
+    resourceNames: [stalwart-flk-2]
+    verbs: [get, patch, delete]
+  - apiGroups: ['']
     resources: [services]
     resourceNames:
       - stalwart
