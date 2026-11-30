@@ -109,7 +109,46 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     volumes = {volume["name"]: volume for volume in pod["volumes"]}
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
-    assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
+    assert [item["name"] for item in pod["initContainers"]] == [
+        "remove-retired-stalwart-sandbox",
+        "wait-for-migration",
+    ]
+    cleanup = pod["initContainers"][0]
+    assert cleanup["securityContext"] == {
+        "allowPrivilegeEscalation": False,
+        "capabilities": {"drop": ["ALL"]},
+        "runAsGroup": 0,
+        "runAsNonRoot": False,
+        "runAsUser": 0,
+        "seccompProfile": {"type": "RuntimeDefault"},
+    }
+    cleanup_script = cleanup["args"][0]
+    assert "retired_uid=7691b6d5-6181-44f2-9edd-499f30f5bd2f" in cleanup_script
+    assert "--name '^stalwart-flk-1$'" in cleanup_script
+    assert "--namespace '^mail-system$'" in cleanup_script
+    assert "io.kubernetes.pod.uid=$retired_uid" in cleanup_script
+    assert "stopp \"$sandbox\"" in cleanup_script
+    assert "rmp \"$sandbox\"" in cleanup_script
+    cleanup_mounts = {mount["name"]: mount for mount in cleanup["volumeMounts"]}
+    assert cleanup_mounts == {
+        "host-k3s-data": {
+            "mountPath": "/var/lib/rancher/k3s/data",
+            "name": "host-k3s-data",
+            "readOnly": True,
+        },
+        "host-k3s-runtime": {
+            "mountPath": "/run/k3s/containerd",
+            "name": "host-k3s-runtime",
+        },
+    }
+    assert volumes["host-k3s-data"]["hostPath"] == {
+        "path": "/var/lib/rancher/k3s/data",
+        "type": "Directory",
+    }
+    assert volumes["host-k3s-runtime"]["hostPath"] == {
+        "path": "/run/k3s/containerd",
+        "type": "Directory",
+    }
     assert not any(obj for obj in objects if obj and obj.get("kind") == "Pod")
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number

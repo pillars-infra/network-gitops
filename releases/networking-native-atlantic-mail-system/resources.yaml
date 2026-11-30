@@ -181,6 +181,7 @@ spec:
         governance.re8ch.com/stalwart-migration-phase: production-v1
         incident.re8ch.com/probe-mode: tcp-management-20261101
         incident.re8ch.com/https-listener-reload: issue-345-clean-replica
+        incident.re8ch.com/retired-sandbox-cleanup: issue-382-cri-uid
       labels:
         app.kubernetes.io/name: stalwart
     spec:
@@ -305,6 +306,59 @@ spec:
       initContainers:
         - args:
             - |
+              cri=/var/lib/rancher/k3s/data/current/bin/crictl
+              endpoint=unix:///run/k3s/containerd/containerd.sock
+              retired_uid=7691b6d5-6181-44f2-9edd-499f30f5bd2f
+
+              sandboxes="$($cri --runtime-endpoint "$endpoint" pods \
+                --label "io.kubernetes.pod.uid=$retired_uid" \
+                --name '^stalwart-flk-1$' \
+                --namespace '^mail-system$' \
+                --quiet)"
+              for sandbox in $sandboxes; do
+                containers="$($cri --runtime-endpoint "$endpoint" ps \
+                  --all --pod "$sandbox" --quiet)"
+                for container in $containers; do
+                  $cri --runtime-endpoint "$endpoint" stop --timeout 10 "$container"
+                  $cri --runtime-endpoint "$endpoint" rm "$container"
+                done
+                $cri --runtime-endpoint "$endpoint" stopp "$sandbox"
+                $cri --runtime-endpoint "$endpoint" rmp "$sandbox"
+              done
+
+              remaining="$($cri --runtime-endpoint "$endpoint" pods \
+                --label "io.kubernetes.pod.uid=$retired_uid" \
+                --name '^stalwart-flk-1$' \
+                --namespace '^mail-system$' \
+                --quiet)"
+              test -z "$remaining"
+          command:
+            - /bin/sh
+            - -ceu
+          image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+          imagePullPolicy: IfNotPresent
+          name: remove-retired-stalwart-sandbox
+          resources: {}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            runAsGroup: 0
+            runAsNonRoot: false
+            runAsUser: 0
+            seccompProfile:
+              type: RuntimeDefault
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - mountPath: /var/lib/rancher/k3s/data
+              name: host-k3s-data
+              readOnly: true
+            - mountPath: /run/k3s/containerd
+              name: host-k3s-runtime
+        - args:
+            - |
               until [ -f /var/lib/stalwart/.r640-migration-v2-complete ]; do sleep 5; done
               test -f /var/lib/stalwart/database/CURRENT
           command:
@@ -358,6 +412,14 @@ spec:
           name: tmp
         - emptyDir: {}
           name: logs
+        - hostPath:
+            path: /var/lib/rancher/k3s/data
+            type: Directory
+          name: host-k3s-data
+        - hostPath:
+            path: /run/k3s/containerd
+            type: Directory
+          name: host-k3s-runtime
         - name: mail-tls
           secret:
             defaultMode: 420
