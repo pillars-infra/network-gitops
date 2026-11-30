@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-privileged-exact-shim
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-exact-cri-sandbox
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -685,6 +685,8 @@ spec:
       initContainers:
         - args:
             - |
+              cri=/var/lib/rancher/k3s/data/current/bin/crictl
+              endpoint=unix:///run/k3s/containerd/containerd.sock
               retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f
               expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
 
@@ -706,8 +708,15 @@ spec:
                 [ "${#sandbox}" -eq 64 ] || exit 1
                 case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
 
-                kill -TERM "$pid"
+                $cri --runtime-endpoint "$endpoint" rmp --force "$sandbox" || true
                 for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+
+                if [ -d "$proc" ]; then
+                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
+                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
+                  kill -TERM "$pid"
+                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+                fi
                 if [ -d "$proc" ]; then
                   [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
                   grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
@@ -747,6 +756,12 @@ spec:
             runAsUser: 0
             seccompProfile:
               type: Unconfined
+          volumeMounts:
+            - mountPath: /var/lib/rancher/k3s/data
+              name: host-k3s-data
+              readOnly: true
+            - mountPath: /run/k3s/containerd
+              name: host-k3s-runtime
       containers:
         - env:
             - name: OAUTH_ONLY
@@ -916,3 +931,11 @@ spec:
           name: nginx-cache
         - emptyDir: {}
           name: nginx-run
+        - hostPath:
+            path: /var/lib/rancher/k3s/data
+            type: Directory
+          name: host-k3s-data
+        - hostPath:
+            path: /run/k3s/containerd
+            type: Directory
+          name: host-k3s-runtime
