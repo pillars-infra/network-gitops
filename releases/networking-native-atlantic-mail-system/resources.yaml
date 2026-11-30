@@ -181,7 +181,7 @@ spec:
         governance.re8ch.com/stalwart-migration-phase: production-v1
         incident.re8ch.com/probe-mode: tcp-management-20261101
         incident.re8ch.com/https-listener-reload: issue-345-clean-replica
-        incident.re8ch.com/retired-sandbox-cleanup: issue-382-cri-uid
+        incident.re8ch.com/retired-sandbox-cleanup: issue-382-exact-shim-kill
       labels:
         app.kubernetes.io/name: stalwart
     spec:
@@ -330,12 +330,40 @@ spec:
                 [ "${#sandbox}" -eq 64 ] || exit 1
                 case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
 
-                $cri --runtime-endpoint "$endpoint" rmp --force "$sandbox"
-                for attempt in $(seq 1 30); do
-                  [ ! -d "$proc" ] && [ ! -d "/proc/$parent" ] && break
+                $cri --runtime-endpoint "$endpoint" rmp --force "$sandbox" || true
+                for attempt in $(seq 1 10); do
+                  [ ! -d "$proc" ] && break
                   sleep 1
                 done
-                [ ! -d "$proc" ] && [ ! -d "/proc/$parent" ] || exit 1
+
+                pid="${proc#/proc/}"
+                if [ -d "$proc" ]; then
+                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
+                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
+                  kill -TERM "$pid"
+                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+                fi
+                if [ -d "$proc" ]; then
+                  [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || exit 1
+                  grep -q "$retired_cgroup" "$proc/cgroup" || exit 1
+                  kill -KILL "$pid"
+                  for attempt in $(seq 1 10); do [ ! -d "$proc" ] && break; sleep 1; done
+                fi
+                [ ! -d "$proc" ] || exit 1
+
+                if [ -d "/proc/$parent" ]; then
+                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
+                  kill -TERM "$parent"
+                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
+                fi
+                if [ -d "/proc/$parent" ]; then
+                  [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                  [ "$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')" = "$parent_actual" ] || exit 1
+                  kill -KILL "$parent"
+                  for attempt in $(seq 1 10); do [ ! -d "/proc/$parent" ] && break; sleep 1; done
+                fi
+                [ ! -d "/proc/$parent" ] || exit 1
               done
 
               ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
@@ -349,6 +377,8 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
+              add:
+                - KILL
               drop:
                 - ALL
             runAsGroup: 0

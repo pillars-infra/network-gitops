@@ -116,7 +116,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     cleanup = pod["initContainers"][0]
     assert cleanup["securityContext"] == {
         "allowPrivilegeEscalation": False,
-        "capabilities": {"drop": ["ALL"]},
+        "capabilities": {"add": ["KILL"], "drop": ["ALL"]},
         "runAsGroup": 0,
         "runAsNonRoot": False,
         "runAsUser": 0,
@@ -128,6 +128,12 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert "0::/system.slice/k3s-agent.service" in cleanup_script
     assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in cleanup_script
     assert 'rmp --force "$sandbox"' in cleanup_script
+    assert 'kill -TERM "$pid"' in cleanup_script
+    assert 'kill -KILL "$pid"' in cleanup_script
+    assert 'kill -TERM "$parent"' in cleanup_script
+    assert 'kill -KILL "$parent"' in cleanup_script
+    assert cleanup_script.count("grep -q \"$retired_cgroup\"") == 3
+    assert cleanup_script.count("= \"$parent_actual\"") == 2
     assert "[ \"${#sandbox}\" -eq 64 ]" in cleanup_script
     cleanup_mounts = {mount["name"]: mount for mount in cleanup["volumeMounts"]}
     assert cleanup_mounts == {
