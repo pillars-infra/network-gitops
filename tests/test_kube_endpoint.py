@@ -84,7 +84,7 @@ def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-read-only-diagnostic",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-runtime-log-diagnostic",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -110,10 +110,12 @@ def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     assert mounts == {
         "host-k3s-data": {"mountPath": "/var/lib/rancher/k3s/data", "name": "host-k3s-data", "readOnly": True},
         "host-k3s-runtime": {"mountPath": "/run/k3s/containerd", "name": "host-k3s-runtime"},
+        "host-pod-logs": {"mountPath": "/var/log/pods", "name": "host-pod-logs", "readOnly": True},
     }
     volumes = {item["name"]: item for item in pod["volumes"]}
     assert volumes["host-k3s-data"]["hostPath"] == {"path": "/var/lib/rancher/k3s/data", "type": "Directory"}
     assert volumes["host-k3s-runtime"]["hostPath"] == {"path": "/run/k3s/containerd", "type": "Directory"}
+    assert volumes["host-pod-logs"]["hostPath"] == {"path": "/var/log/pods", "type": "Directory"}
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
