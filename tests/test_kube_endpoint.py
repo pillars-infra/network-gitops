@@ -61,6 +61,7 @@ def test_atlantic_stalwart_mail_ports_bypass_the_broken_nat_dataplane():
     assert pod["hostNetwork"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
+    assert 443 not in {port["containerPort"] for port in ports.values()}
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
