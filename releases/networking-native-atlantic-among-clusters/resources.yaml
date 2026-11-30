@@ -116,8 +116,7 @@ data:
       tcp-request inspect-delay 5s
       tcp-request content accept if { req.ssl_hello_type 1 }
       use_backend main_kube_api if { req.ssl_sni -i kube-api.re8ch.com kube-api.service.re8ch.com }
-      use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com }
-      use_backend local_webmail if { req.ssl_sni -i mail.re8ch.com }
+      use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com mail.re8ch.com }
       default_backend main_public_edge
     backend main_kube_api
       server gateway among-clusters-gateway.among-clusters.svc.cluster.local:16443 check inter 2s fall 2 rise 2
@@ -125,8 +124,6 @@ data:
       server gateway 223.159.210.222:443 check inter 2s fall 2 rise 2
     backend local_stalwart
       server stalwart stalwart.mail-system.svc.cluster.local:443 check inter 2s fall 2 rise 2
-    backend local_webmail
-      server webmail stalwart-webmail.mail-system.svc.cluster.local:443 check inter 2s fall 2 rise 2
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -236,7 +233,7 @@ spec:
   template:
     metadata:
       annotations:
-        networking.re8ch.com/haproxy-config-sha256: b739d5132c7c912b6c0ecc084cb376d1e7756d93e74699872c7a77ce3b2d565b
+        networking.re8ch.com/haproxy-config-sha256: 3ca90051d1929c5058d3ee3a6ae4a1de94da609b23e79ad9f3d7cf10c453c08d
         operations.re8ch.com/restarted-at: '2026-11-25T08:20:00Z'
       labels:
         app.kubernetes.io/name: among-clusters-gateway
@@ -301,7 +298,7 @@ spec:
   template:
     metadata:
       annotations:
-        networking.re8ch.com/haproxy-config-sha256: b739d5132c7c912b6c0ecc084cb376d1e7756d93e74699872c7a77ce3b2d565b
+        networking.re8ch.com/haproxy-config-sha256: 3ca90051d1929c5058d3ee3a6ae4a1de94da609b23e79ad9f3d7cf10c453c08d
       labels:
         app.kubernetes.io/name: among-clusters-edge
     spec:
