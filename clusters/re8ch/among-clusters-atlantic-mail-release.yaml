@@ -39,7 +39,7 @@ spec:
     verbs: [get, patch, update, delete]
   - apiGroups: ['']
     resources: [pods]
-    resourceNames: [stalwart-flk-1]
+    resourceNames: [stalwart-flk-2]
     verbs: [get, patch, update, delete]
   - apiGroups: [cert-manager.io]
     resources: [certificates]
