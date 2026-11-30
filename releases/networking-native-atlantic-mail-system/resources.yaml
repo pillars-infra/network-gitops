@@ -611,7 +611,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-345-scale-zero
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-345-bounded-restart-loop
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -623,17 +623,15 @@ spec:
             - |
               stale_uid=7691b6d5_6181_44f2_9edd_499f30f5bd2f
               expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
-              for proc in /proc/[0-9]*; do
-                [ -r "$proc/cgroup" ] || continue
-                grep -q "kubepods-burstable-pod${stale_uid}" "$proc/cgroup" || continue
-                actual=$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')
-                [ "$actual" = "$expected" ] || continue
-                kill -KILL "${proc##*/}"
-                for attempt in 1 2 3 4 5 6 7 8 9 10; do
-                  [ ! -d "$proc" ] && break
-                  sleep 1
+              for sweep in $(seq 1 120); do
+                for proc in /proc/[0-9]*; do
+                  [ -r "$proc/cgroup" ] || continue
+                  grep -q "kubepods-burstable-pod${stale_uid}" "$proc/cgroup" || continue
+                  actual=$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')
+                  [ "$actual" = "$expected" ] || continue
+                  kill -KILL "${proc##*/}" || true
                 done
-                [ ! -d "$proc" ]
+                sleep 1
               done
           command:
             - /bin/sh
