@@ -222,6 +222,44 @@ def test_retire_pod_uses_exact_uid_precondition(tmp_path):
     }
 
 
+def test_retire_pod_requires_sustained_absence_and_redeletes_same_uid(tmp_path):
+    value, operation, bundle_path = prepare(tmp_path)
+    identity = "core/Pod/demo/stale-0"
+    uid = "7691b6d5-6181-44f2-9edd-499f30f5bd2f"
+    value["spec"]["authorization"]["resources"].append("core/Pod")
+    value["spec"]["authorization"]["objectNames"].append("stale-0")
+    value["spec"]["lifecycle"]["deletionAllowlist"] = [identity]
+    value["spec"]["lifecycle"]["retirePods"] = [{"namespace": "demo", "name": "stale-0", "uid": uid}]
+    archive, manifest = compile_bundle(value, rendered())
+    bundle_path.write_bytes(archive)
+    operation["contractDigest"] = digest(canonical(value))
+    operation["bundle"]["digest"] = digest(archive)
+    operation["bundle"]["payloadDigest"] = digest(archive)
+    operation["inventoryDigest"] = manifest["inventoryDigest"]
+
+    base = Runner()
+    deletes = 0
+    transient_absence_observed = False
+    def runner(argv, **kwargs):
+        nonlocal deletes, transient_absence_observed
+        if argv[:4] == ["kubectl", "get", "pod", "stale-0"]:
+            if deletes == 1 and not transient_absence_observed:
+                transient_absence_observed = True
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            if deletes >= 2:
+                return subprocess.CompletedProcess(argv, 0, "", "")
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"metadata": {"uid": uid}}), "")
+        if argv[:2] == ["kubectl", "delete"]:
+            deletes += 1
+        return base(argv, **kwargs)
+
+    result = executor.Executor(runner=runner, now=lambda: NOW, sleeper=lambda _: None).reconcile(
+        value, operation, bundle_path, tmp_path / "state", verify_signature=False)
+    assert result["outcome"] == "healthy"
+    assert transient_absence_observed is True
+    assert deletes == 2
+
+
 def test_retire_pod_clears_only_uid_bound_finalizers_after_delete(tmp_path):
     value, operation, bundle_path = prepare(tmp_path)
     value["spec"]["authorization"]["resources"].append("core/Pod")
