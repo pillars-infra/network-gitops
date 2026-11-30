@@ -55,20 +55,13 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
 
-def test_atlantic_webmail_releases_only_the_exact_orphaned_stalwart_process():
+def test_atlantic_webmail_does_not_mutate_host_processes():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
-    assert deployment["spec"]["template"]["metadata"]["annotations"]["incident.re8ch.com/stalwart-orphan-cleanup"] == "issue-345-bounded-restart-loop"
-    assert pod["hostPID"] is True
-    cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-orphaned-stalwart")
-    assert cleanup["securityContext"]["runAsUser"] == 0
-    assert cleanup["securityContext"]["privileged"] is True
-    assert cleanup["securityContext"]["seccompProfile"] == {"type": "Unconfined"}
-    assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
-    assert "for sweep in $(seq 1 120)" in cleanup["args"][0]
-    assert 'kill -KILL "${proc##*/}"' in cleanup["args"][0]
+    assert "hostPID" not in pod
+    assert "initContainers" not in pod
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
@@ -76,27 +69,23 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
     pod = statefulset["spec"]["template"]["spec"]
-    assert statefulset["spec"]["ordinals"] == {"start": 2}
+    assert statefulset["spec"]["ordinals"] == {"start": 1}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
     assert pod["hostNetwork"] is True
-    assert pod["hostPID"] is True
+    assert "hostPID" not in pod
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
-    assert statefulset["spec"]["replicas"] == 0
+    assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
         "incident.re8ch.com/https-listener-reload"
-    ] == "issue-345-stale-ordinal-escape"
+    ] == "issue-345-clean-replica"
     container = pod["containers"][0]
     mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
     volumes = {volume["name"]: volume for volume in pod["volumes"]}
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
-    cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-stale-stalwart")
-    assert cleanup["securityContext"]["capabilities"] == {"drop": ["ALL"]}
-    assert cleanup["securityContext"]["runAsUser"] == 2000
-    assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
-    assert 'kill -KILL "${proc##*/}"' in cleanup["args"][0]
+    assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]
