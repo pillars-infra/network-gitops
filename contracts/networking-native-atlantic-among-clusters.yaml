@@ -66,8 +66,8 @@ spec:
       kind: Deployment
       namespace: among-clusters
       name: among-clusters-agent
-      jsonPointer: /spec/replicas
-      equals: 0
+      jsonPointer: /status/availableReplicas
+      equals: 1
     - apiVersion: apps/v1
       kind: Deployment
       namespace: among-clusters
