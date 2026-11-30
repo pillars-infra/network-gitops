@@ -72,13 +72,20 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
     assert approval["data"]["generation"] == "4"
 
 
-def test_atlantic_webmail_does_not_mutate_host_processes():
+def test_atlantic_webmail_terminates_only_the_exact_final_orphan():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
-    assert "hostPID" not in pod
-    assert "initContainers" not in pod
+    assert deployment["spec"]["template"]["metadata"]["annotations"] == {
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-345-final-exact-termination",
+    }
+    assert pod["hostPID"] is True
+    cleanup = pod["initContainers"][0]
+    assert cleanup["name"] == "terminate-orphaned-stalwart"
+    assert cleanup["securityContext"]["privileged"] is True
+    assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
+    assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in cleanup["args"][0]
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
