@@ -55,13 +55,20 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
 
-def test_atlantic_webmail_does_not_mutate_host_processes():
+def test_atlantic_webmail_removes_only_the_exact_orphaned_sandbox():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
-    assert "hostPID" not in pod
-    assert "initContainers" not in pod
+    assert deployment["spec"]["template"]["metadata"]["annotations"]["incident.re8ch.com/stalwart-orphan-cleanup"] == "issue-345-orphaned-sandbox"
+    assert pod["hostPID"] is True
+    cleanup = next(item for item in pod["initContainers"] if item["name"] == "terminate-orphaned-stalwart")
+    assert cleanup["securityContext"]["runAsUser"] == 0
+    assert cleanup["securityContext"]["privileged"] is True
+    assert cleanup["securityContext"]["seccompProfile"] == {"type": "Unconfined"}
+    assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
+    assert "a559e682ad65c270a63ece8cce6454b811d8d554cf98c21e414e496c66a42f32" in cleanup["args"][0]
+    assert 'kill -KILL "${proc##*/}" "$pause" "$parent"' in cleanup["args"][0]
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
@@ -74,7 +81,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert pod["hostNetwork"] is True
     assert "hostPID" not in pod
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
-    assert statefulset["spec"]["replicas"] == 1
+    assert statefulset["spec"]["replicas"] == 0
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
