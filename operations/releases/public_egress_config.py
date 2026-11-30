@@ -1,4 +1,4 @@
-"""Render credential-bearing Mihomo config to stdout for approved Secret custody."""
+"""Render credentials for the existing Atlantic AnyTLS service and its consumer."""
 import argparse
 import getpass
 import sys
@@ -13,11 +13,11 @@ def configs(hostname, password):
         raise ValueError("egress password must contain at least 32 characters")
     server = {
         "mode": "direct", "rules": ["MATCH,DIRECT"],
-        "listeners": [{"name": "public-egress", "type": "trojan", "listen": "0.0.0.0", "port": 8443,
+        "listeners": [{"name": "access-anytls", "type": "anytls", "listen": "0.0.0.0", "port": 24443,
                        "users": [{"username": "re8ch-main", "password": password}],
                        "certificate": "/tls/tls.crt", "private-key": "/tls/tls.key"}],
     }
-    provider = {"proxies": [{"name": "ATLANTIC-PUBLIC", "type": "trojan", "server": hostname,
+    provider = {"proxies": [{"name": "ATLANTIC-PUBLIC", "type": "anytls", "server": hostname,
                               "port": 443, "password": password, "sni": hostname,
                               "skip-cert-verify": False, "udp": True}]}
     return server, provider
