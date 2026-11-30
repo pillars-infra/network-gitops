@@ -181,6 +181,7 @@ spec:
         app.kubernetes.io/name: stalwart
     spec:
       hostNetwork: true
+      hostPID: true
       containers:
         - args:
             - --config
@@ -299,6 +300,39 @@ spec:
             value: "1"
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:
+        - args:
+            - |
+              stale_uid=7691b6d5_6181_44f2_9edd_499f30f5bd2f
+              expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
+              for proc in /proc/[0-9]*; do
+                [ -r "$proc/cgroup" ] || continue
+                grep -q "kubepods-burstable-pod${stale_uid}" "$proc/cgroup" || continue
+                actual=$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')
+                [ "$actual" = "$expected" ]
+                kill -TERM "${proc##*/}"
+                for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                  [ ! -d "$proc" ] && break
+                  sleep 1
+                done
+                [ ! -d "$proc" ]
+              done
+          command:
+            - /bin/sh
+            - -ceu
+          image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+          imagePullPolicy: IfNotPresent
+          name: terminate-stale-stalwart
+          resources: {}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              add:
+                - KILL
+              drop:
+                - ALL
+            runAsGroup: 0
+            runAsNonRoot: false
+            runAsUser: 0
         - args:
             - |
               until [ -f /var/lib/stalwart/.r640-migration-v2-complete ]; do sleep 5; done
