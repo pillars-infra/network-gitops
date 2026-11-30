@@ -123,7 +123,7 @@ rules:
   - apiGroups: ['']
     resources: [pods]
     resourceNames: [stalwart-flk-1]
-    verbs: [get, patch]
+    verbs: [get, patch, delete]
   - apiGroups: ['']
     resources: [services]
     resourceNames:

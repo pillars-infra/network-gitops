@@ -505,6 +505,46 @@ class Executor:
                 manifest["metadata"]["namespace"] = ref["namespace"]
             self.command(["kubectl", "delete", "--wait=true", "-f", "-"], json.dumps(manifest), timeout=120)
 
+    def retire_pods(self, contract: dict) -> None:
+        """Retire only an explicitly authorized Pod incarnation.
+
+        The server-side UID precondition closes the race between observation and
+        deletion: a replacement Pod with the same name cannot be deleted.
+        """
+        spec = contract["spec"]
+        target_namespace = spec["target"]["namespace"]
+        authorization = spec["authorization"]
+        allowed_resources = set(authorization["resources"])
+        allowed_names = set(authorization["objectNames"])
+        deletion_allowlist = set(spec["lifecycle"].get("deletionAllowlist", []))
+        for pod in spec["lifecycle"].get("retirePods", []):
+            namespace, name, uid = pod["namespace"], pod["name"], pod["uid"]
+            identity = f"core/Pod/{namespace}/{name}"
+            if namespace != target_namespace:
+                raise Rejected(f"Pod retirement namespace differs from target: {identity}")
+            if "core/Pod" not in allowed_resources or name not in allowed_names or identity not in deletion_allowlist:
+                raise Rejected(f"Pod retirement is not fully authorized: {identity}")
+            live = self.command([
+                "kubectl", "get", "pod", name, "--namespace", namespace,
+                "--ignore-not-found", "-o", "json",
+            ], timeout=30)
+            if not live.stdout.strip():
+                continue
+            try:
+                observed_uid = json.loads(live.stdout)["metadata"]["uid"]
+            except (json.JSONDecodeError, KeyError, TypeError):
+                raise Rejected(f"Pod retirement could not bind the live UID: {identity}") from None
+            if observed_uid != uid:
+                raise Rejected(f"Pod retirement UID differs from contract: {identity}")
+            path = "/api/v1/namespaces/{}/pods/{}".format(
+                urllib.parse.quote(namespace, safe=""), urllib.parse.quote(name, safe=""))
+            options = {
+                "apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": 0,
+                "propagationPolicy": "Background", "preconditions": {"uid": uid},
+            }
+            self.command(["kubectl", "delete", f"--raw={path}", "-f", "-"],
+                         json.dumps(options), timeout=120)
+
     def rollback(self, previous: dict, attempted_manifest: dict, attempted_objects: list[dict],
                  contract: dict, operation: dict, manager: str, store: Store, reason: str) -> tuple[str, str]:
         if not set(previous["inventory"]).issubset(set(attempted_manifest["inventory"])):
@@ -724,6 +764,8 @@ class Executor:
                                rebind_existing=contract["spec"]["authorization"].get("requireExisting", False))
                     applied_inventory.append(identity)
             apply_complete = set(applied_inventory) == set(selected_identity for stage in stages for selected_identity in stage["inventory"])
+            if apply_complete:
+                self.retire_pods(contract)
         except subprocess.TimeoutExpired:
             command_timed_out = True
             healthy, reason = False, "Kubernetes apply timed out; write outcome unknown"

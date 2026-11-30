@@ -188,7 +188,7 @@ def test_atlantic_mail_bootstrap_rbac_is_limited_to_the_stale_pod():
         "apiGroups": [""],
         "resources": ["pods"],
         "resourceNames": ["stalwart-flk-1"],
-        "verbs": ["get", "patch"],
+        "verbs": ["get", "patch", "delete"],
     }]
 
 
