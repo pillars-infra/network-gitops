@@ -84,7 +84,7 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-privileged-exact-shim",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-exact-cri-sandbox",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -102,8 +102,17 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in script
     assert "0::/system.slice/k3s-agent.service" in script
     assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in script
+    assert 'rmp --force "$sandbox"' in script
     assert 'kill -TERM "$pid"' in script and 'kill -KILL "$pid"' in script
     assert 'kill -TERM "$parent"' in script and 'kill -KILL "$parent"' in script
+    mounts = {item["name"]: item for item in cleanup["volumeMounts"]}
+    assert mounts == {
+        "host-k3s-data": {"mountPath": "/var/lib/rancher/k3s/data", "name": "host-k3s-data", "readOnly": True},
+        "host-k3s-runtime": {"mountPath": "/run/k3s/containerd", "name": "host-k3s-runtime"},
+    }
+    volumes = {item["name"]: item for item in pod["volumes"]}
+    assert volumes["host-k3s-data"]["hostPath"] == {"path": "/var/lib/rancher/k3s/data", "type": "Directory"}
+    assert volumes["host-k3s-runtime"]["hostPath"] == {"path": "/run/k3s/containerd", "type": "Directory"}
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
