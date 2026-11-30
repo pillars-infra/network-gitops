@@ -386,6 +386,14 @@ spec:
   updateStrategy:
     type: RollingUpdate
 ---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: stalwart-flk-1
+  namespace: mail-system
+spec:
+  activeDeadlineSeconds: 1
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

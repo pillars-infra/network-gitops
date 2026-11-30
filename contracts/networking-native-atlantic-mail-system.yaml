@@ -19,8 +19,8 @@ spec:
   authorization:
     requireExisting: true
     fieldManager: re8ch-release/networking-native-atlantic-mail-system
-    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Service]
-    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
+    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Pod, core/Service]
+    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-flk-1, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
     forceConflictObjects:
       - apps/Deployment/mail-system/stalwart-webmail
       - apps/StatefulSet/mail-system/stalwart-flk
