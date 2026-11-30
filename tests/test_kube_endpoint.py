@@ -79,7 +79,7 @@ def test_atlantic_webmail_terminates_only_the_exact_final_orphan():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-345-final-exact-termination-2",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-345-final-runtime-termination",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -87,6 +87,7 @@ def test_atlantic_webmail_terminates_only_the_exact_final_orphan():
     assert cleanup["securityContext"]["privileged"] is True
     assert "7691b6d5_6181_44f2_9edd_499f30f5bd2f" in cleanup["args"][0]
     assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in cleanup["args"][0]
+    assert "-id b21b5b228e93e948416bb2e87fa1d8aa74868df29eea69deff8c2e8057de9c6c" in cleanup["args"][0]
 
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
