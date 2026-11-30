@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-post-sustained-retirement
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-refresh-after-retirement
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -742,7 +742,7 @@ spec:
 
               ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
 
-              marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-382
+              marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-after-retirement-382
               if [ ! -e "$marker" ]; then
                 agent_pid=
                 agent_count=0

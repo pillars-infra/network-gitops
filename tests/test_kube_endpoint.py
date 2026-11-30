@@ -84,7 +84,7 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-post-sustained-retirement",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-refresh-after-retirement",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -105,7 +105,7 @@ def test_atlantic_webmail_terminates_only_the_exact_retired_stalwart():
     assert 'rmp --force "$sandbox"' in script
     assert 'kill -TERM "$pid"' in script and 'kill -KILL "$pid"' in script
     assert 'kill -TERM "$parent"' in script and 'kill -KILL "$parent"' in script
-    assert "marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-382" in script
+    assert "marker=/run/k3s/containerd/.re8ch-mail-k3s-agent-refresh-after-retirement-382" in script
     assert "[ \"$agent_count\" -eq 1 ]" in script
     assert "'/usr/local/bin/k3s agent'" in script
     assert 'kill -TERM "$agent_pid"' in script
