@@ -94,6 +94,25 @@ def test_hydrate_reuse_and_state_persist_reject_another_target(tmp_path):
     with pytest.raises(ValueError,match='another cluster'):materialize.state_patch(cp,root,'demo',tmp_path/'missing-result',tmp_path/'patch',contract)
 
 
+def test_atlantic_mail_adopts_only_its_implicit_legacy_control_projection(tmp_path):
+    contract=yaml.safe_load((ROOT/'contracts/networking-native-atlantic-mail-system.yaml').read_text())
+    state={'releaseId':contract['metadata']['name'],
+           'bundleReference':'oci://ghcr.io/pillars-infra/network-gitops-release/networking-native-atlantic-mail-system'}
+    materialize.adopt_atlantic_mail_control_projection(state,contract)
+    assert state['clusterRef']=='re8ch-atlantic'
+    assert state['clusterBindingDigest']==contract['spec']['target']['clusterBindingDigest']
+    for change in ['explicit-main','wrong-release','wrong-reference','wrong-binding']:
+        candidate={'releaseId':contract['metadata']['name'],
+                   'bundleReference':state['bundleReference']}
+        if change=='explicit-main':candidate['clusterRef']='re8ch'
+        elif change=='wrong-release':candidate['releaseId']='other'
+        elif change=='wrong-reference':candidate['bundleReference']='oci://unreviewed.invalid/other'
+        else:candidate['clusterBindingDigest']='a'*64
+        materialize.adopt_atlantic_mail_control_projection(candidate,contract)
+        with pytest.raises(ValueError,match='another cluster'):
+            materialize.assert_state_target(candidate,contract)
+
+
 def test_bound_profile_uses_exact_target_identity_and_rejects_unbound_remote(tmp_path,monkeypatch):
     monkeypatch.setattr(profile,'ROOT',tmp_path);(tmp_path/'contracts').mkdir();monkeypatch.chdir(tmp_path)
     for side,cluster in [('self','re8ch'),('atlantic','re8ch-atlantic')]:
