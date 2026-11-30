@@ -186,6 +186,7 @@ spec:
         app.kubernetes.io/name: stalwart
     spec:
       hostNetwork: true
+      hostPID: true
       containers:
         - args:
             - --config
@@ -308,30 +309,36 @@ spec:
             - |
               cri=/var/lib/rancher/k3s/data/current/bin/crictl
               endpoint=unix:///run/k3s/containerd/containerd.sock
-              retired_uid=7691b6d5-6181-44f2-9edd-499f30f5bd2f
+              retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f
+              expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
 
-              sandboxes="$($cri --runtime-endpoint "$endpoint" pods \
-                --label "io.kubernetes.pod.uid=$retired_uid" \
-                --name '^stalwart-flk-1$' \
-                --namespace '^mail-system$' \
-                --quiet)"
-              for sandbox in $sandboxes; do
-                containers="$($cri --runtime-endpoint "$endpoint" ps \
-                  --all --pod "$sandbox" --quiet)"
-                for container in $containers; do
-                  $cri --runtime-endpoint "$endpoint" stop --timeout 10 "$container"
-                  $cri --runtime-endpoint "$endpoint" rm "$container"
+              for proc in /proc/[0-9]*; do
+                [ -r "$proc/cgroup" ] || continue
+                grep -q "$retired_cgroup" "$proc/cgroup" || continue
+                actual="$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')"
+                [ "$actual" = "$expected" ] || continue
+
+                parent="$(awk '{print $4}' "$proc/stat")"
+                [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
+                parent_actual="$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')"
+                case "$parent_actual" in
+                  /var/lib/rancher/k3s/data/*/bin/containerd-shim-runc-v2\ -namespace\ k8s.io\ -id\ *\ -address\ /run/k3s/containerd/containerd.sock) ;;
+                  *) exit 1 ;;
+                esac
+                sandbox="${parent_actual#* -id }"
+                sandbox="${sandbox%% *}"
+                [ "${#sandbox}" -eq 64 ] || exit 1
+                case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
+
+                $cri --runtime-endpoint "$endpoint" rmp --force "$sandbox"
+                for attempt in $(seq 1 30); do
+                  [ ! -d "$proc" ] && [ ! -d "/proc/$parent" ] && break
+                  sleep 1
                 done
-                $cri --runtime-endpoint "$endpoint" stopp "$sandbox"
-                $cri --runtime-endpoint "$endpoint" rmp "$sandbox"
+                [ ! -d "$proc" ] && [ ! -d "/proc/$parent" ] || exit 1
               done
 
-              remaining="$($cri --runtime-endpoint "$endpoint" pods \
-                --label "io.kubernetes.pod.uid=$retired_uid" \
-                --name '^stalwart-flk-1$' \
-                --namespace '^mail-system$' \
-                --quiet)"
-              test -z "$remaining"
+              ! grep -R -l "$retired_cgroup" /proc/[0-9]*/cgroup 2>/dev/null | grep -q .
           command:
             - /bin/sh
             - -ceu
