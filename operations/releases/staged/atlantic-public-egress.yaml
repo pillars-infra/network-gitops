@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mihomos-public-egress
+  namespace: egress-fabric
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: mihomos-public-egress}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: mihomos-public-egress}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {networking.re8ch.com/mihomo-exit: enabled}
+      tolerations: [{operator: Exists}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: mihomo
+        image: docker.io/metacubex/mihomo:v1.19.29@sha256:e1d7dadaa9368a52d420d65007e0e0d87cb148d292faa67326eda3fef5757f59
+        args: [-d, /var/lib/mihomo, -f, /config/config.yaml]
+        ports: [{name: tls-proxy, containerPort: 8443, protocol: TCP}]
+        readinessProbe: {tcpSocket: {port: tls-proxy}, periodSeconds: 5}
+        resources:
+          requests: {cpu: 25m, memory: 32Mi}
+          limits: {cpu: 250m, memory: 256Mi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        volumeMounts:
+        - {name: config, mountPath: /config, readOnly: true}
+        - {name: tls, mountPath: /tls, readOnly: true}
+        - {name: state, mountPath: /var/lib/mihomo}
+      volumes:
+      - name: config
+        secret: {secretName: mihomos-public-egress-config}
+      - name: tls
+        secret: {secretName: mihomos-public-egress-tls}
+      - {name: state, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mihomos-public-egress
+  namespace: egress-fabric
+spec:
+  selector: {app.kubernetes.io/name: mihomos-public-egress}
+  ports: [{name: tls-proxy, port: 8443, targetPort: tls-proxy, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mihomos-public-egress
+  namespace: egress-fabric
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: mihomos-public-egress}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: among-clusters}
+      podSelector:
+        matchLabels: {app.kubernetes.io/name: among-clusters-edge}
+    ports: [{port: 8443, protocol: TCP}]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16]
