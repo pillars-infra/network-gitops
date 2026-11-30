@@ -84,7 +84,7 @@ def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-runtime-log-diagnostic",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-container-state-diagnostic",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -104,6 +104,8 @@ def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
     assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in script
     assert 'inspect "$container"' in script and 'inspectp "$sandbox"' in script
     assert 'logs --tail=400 "$container"' in script
+    assert 'ps -a -q --pod "$pod"' in script
+    assert 'stalwart-flk-*|stalwart-idp-flk-*' in script
     assert "[redacted-email]" in script and "[redacted-token]" in script
     assert "rmp --force" not in script and "kill -" not in script
     mounts = {item["name"]: item for item in cleanup["volumeMounts"]}

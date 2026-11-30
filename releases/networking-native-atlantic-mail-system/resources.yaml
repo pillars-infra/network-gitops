@@ -675,7 +675,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-runtime-log-diagnostic
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-container-state-diagnostic
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
@@ -697,6 +697,21 @@ spec:
                 $cri --runtime-endpoint "$endpoint" pods --namespace mail-system -o json 2>&1 |
                   grep -E '"(id|name|namespace|uid|attempt|state|createdAt)"' | head -400
               } >> "$diagnostic"
+              for pod in $($cri --runtime-endpoint "$endpoint" pods -q --namespace mail-system); do
+                pod_name="$($cri --runtime-endpoint "$endpoint" inspectp "$pod" 2>/dev/null |
+                  sed -n 's/.*"name": "\([^"]*\)".*/\1/p' | head -1)"
+                case "$pod_name" in stalwart-flk-*|stalwart-idp-flk-*) ;; *) continue ;; esac
+                for runtime_container in $($cri --runtime-endpoint "$endpoint" ps -a -q --pod "$pod"); do
+                  {
+                    echo "=== $pod_name container status ==="
+                    $cri --runtime-endpoint "$endpoint" inspect "$runtime_container" 2>&1 |
+                      grep -E '"(id|name|attempt|state|reason|message|exitCode|createdAt|startedAt|finishedAt)"' | head -200
+                    echo "=== $pod_name recent log ==="
+                    $cri --runtime-endpoint "$endpoint" logs --tail=300 "$runtime_container" 2>&1 |
+                      sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[redacted-email]/g; s/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/[redacted-token]/g'
+                  } >> "$diagnostic"
+                done
+              done
               matches=0
               for proc in /proc/[0-9]*; do
                 [ -r "$proc/cgroup" ] || continue
