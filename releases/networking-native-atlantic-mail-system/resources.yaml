@@ -164,7 +164,7 @@ spec:
   podManagementPolicy: OrderedReady
   ordinals:
     start: 1
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -579,56 +579,11 @@ spec:
     type: RollingUpdate
   template:
     metadata:
-      annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-345-orphaned-sandbox
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
     spec:
       automountServiceAccountToken: false
-      hostPID: true
-      initContainers:
-        - args:
-            - |
-              stale_uid=7691b6d5_6181_44f2_9edd_499f30f5bd2f
-              expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
-              expected_shim_id=a559e682ad65c270a63ece8cce6454b811d8d554cf98c21e414e496c66a42f32
-              for proc in /proc/[0-9]*; do
-                [ -r "$proc/cgroup" ] || continue
-                grep -q "kubepods-burstable-pod${stale_uid}" "$proc/cgroup" || continue
-                actual=$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')
-                [ "$actual" = "$expected" ] || continue
-                parent=$(awk '/^PPid:/ {print $2}' "$proc/status")
-                parent_cmd=$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')
-                case "$parent_cmd" in
-                  *"containerd-shim-runc-v2 -namespace k8s.io -id ${expected_shim_id} -address /run/k3s/containerd/containerd.sock") ;;
-                  *) exit 1 ;;
-                esac
-                pause=
-                for child in $(cat "/proc/$parent/task/$parent/children"); do
-                  [ -r "/proc/$child/cgroup" ] || continue
-                  grep -q "kubepods-burstable-pod${stale_uid}" "/proc/$child/cgroup" || continue
-                  child_cmd=$(tr '\000' ' ' < "/proc/$child/cmdline" | sed 's/ $//')
-                  [ "$child_cmd" = /pause ] && pause=$child
-                done
-                [ -n "$pause" ]
-                kill -KILL "${proc##*/}" "$pause" "$parent"
-              done
-          command:
-            - /bin/sh
-            - -ceu
-          image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
-          imagePullPolicy: IfNotPresent
-          name: terminate-orphaned-stalwart
-          resources: {}
-          securityContext:
-            allowPrivilegeEscalation: true
-            privileged: true
-            runAsGroup: 0
-            runAsNonRoot: false
-            runAsUser: 0
-            seccompProfile:
-              type: Unconfined
       containers:
         - env:
             - name: OAUTH_ONLY
