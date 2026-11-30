@@ -75,7 +75,7 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
 
     atlantic_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text()))
     approval = next(obj for obj in atlantic_objects if obj and obj.get("kind") == "ConfigMap" and obj["metadata"]["name"] == "among-clusters-approval-re8ch-atlantic-networking-mail-system")
-    assert approval["data"]["generation"] == "5"
+    assert approval["data"]["generation"] == "6"
 
 
 def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
