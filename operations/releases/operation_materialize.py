@@ -40,6 +40,20 @@ def assert_state_target(state, contract):
         raise ValueError("accepted state belongs to another cluster binding")
 
 
+def adopt_atlantic_mail_control_projection(state, contract):
+    """Translate the one historical main-control projection to its real target."""
+    target = contract["spec"]["target"]
+    if (contract["metadata"]["name"] == "networking-native-atlantic-mail-system"
+            and state.get("releaseId") == contract["metadata"]["name"]
+            and target.get("cluster") == "re8ch-atlantic"
+            and target.get("clusterBindingDigest") == "6a2cfe0779c51332a5b7da74a89fadde6252a48305f57d481208697fb2886fd2"
+            and "clusterRef" not in state
+            and "clusterBindingDigest" not in state
+            and state.get("bundleReference") == "oci://ghcr.io/pillars-infra/network-gitops-release/networking-native-atlantic-mail-system"):
+        state["clusterRef"] = target["cluster"]
+        state["clusterBindingDigest"] = target["clusterBindingDigest"]
+
+
 def accepted_bundle(configmap: Path, contract_path: Path, allow_blocked: bool = False) -> dict[str, str]:
     """Resolve a replay from durable acceptance, never from an arbitrary caller URL."""
     contract = yaml.safe_load(contract_path.read_text())
@@ -84,7 +98,9 @@ def hydrate(configmap: Path, state_dir: Path, release_id: str, contract_path: Pa
         if state.get('clusterBindingDigest') and not contract_path:
             raise ValueError('bound state hydrate requires its contract')
         if contract_path:
-            assert_state_target(state, yaml.safe_load(contract_path.read_text()))
+            contract = yaml.safe_load(contract_path.read_text())
+            adopt_atlantic_mail_control_projection(state, contract)
+            assert_state_target(state, contract)
         (state_dir / "state" / f"{release_id}.json").write_text(compact(state))
     if "last-result.json" in data:
         result = json.loads(data["last-result.json"])
