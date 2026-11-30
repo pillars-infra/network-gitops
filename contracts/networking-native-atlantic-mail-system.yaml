@@ -27,6 +27,7 @@ spec:
       - apps/StatefulSet/mail-system/stalwart-idp-flk
       - core/ConfigMap/mail-system/stalwart-config
       - core/ConfigMap/mail-system/stalwart-idp-config
+      - core/Pod/mail-system/stalwart-flk-1
       - core/Service/mail-system/stalwart
       - core/Service/mail-system/stalwart-direct-mail
       - core/Service/mail-system/stalwart-headless
