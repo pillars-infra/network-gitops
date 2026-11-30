@@ -55,6 +55,19 @@ def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
 
+def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
+    root = Path(__file__).resolve().parents[1]
+    objects = list(yaml.safe_load_all((root / "releases/networking-native-byoc-pilot/resources.yaml").read_text()))
+    grant = next(obj for obj in objects if obj and obj.get("kind") == "ManagedAccessGrant" and obj["metadata"]["name"] == "re8ch-atlantic-networking-mail-system")
+    rule = next(item for item in grant["spec"]["rules"] if item.get("resources") == ["pods"])
+    assert rule == {
+        "apiGroups": [""],
+        "resourceNames": ["stalwart-flk-1"],
+        "resources": ["pods"],
+        "verbs": ["get", "patch", "update"],
+    }
+
+
 def test_atlantic_webmail_does_not_mutate_host_processes():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))

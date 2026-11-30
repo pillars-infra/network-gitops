@@ -222,6 +222,16 @@ spec:
     - update
     - delete
   - apiGroups:
+    - ''
+    resourceNames:
+    - stalwart-flk-1
+    resources:
+    - pods
+    verbs:
+    - get
+    - patch
+    - update
+  - apiGroups:
     - cert-manager.io
     resourceNames:
     - stalwart-mail-re8ch
