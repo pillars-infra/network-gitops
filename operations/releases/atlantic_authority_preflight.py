@@ -9,7 +9,7 @@ import yaml
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    objects = list(yaml.safe_load_all((root / 'operations/releases/atlantic-platform-bootstrap-rbac.yaml').read_text()))
+    objects = [o for o in yaml.safe_load_all((root / 'operations/releases/atlantic-platform-bootstrap-rbac.yaml').read_text()) if o]
     role = next(o for o in objects if o.get('kind') == 'Role' and o['metadata']['name'] == 'github-cloud-ssa-atlantic-mail-system')
     binding = next(o for o in objects if o.get('kind') == 'RoleBinding' and o['metadata']['name'] == role['metadata']['name'])
     namespace = role['metadata']['namespace']
