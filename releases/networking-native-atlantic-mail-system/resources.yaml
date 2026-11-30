@@ -675,7 +675,7 @@ spec:
       containers:
         - env:
             - name: OAUTH_ONLY
-              value: "true"
+              value: "false"
             - name: SESSION_SECRET
               valueFrom:
                 secretKeyRef:
