@@ -30,6 +30,8 @@ def test_atlantic_mux_waits_for_fragmented_client_hello():
     gateway = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "among-clusters-gateway")
     checksum = hashlib.sha256(routes["data"]["haproxy.cfg"].encode()).hexdigest()
     assert gateway["spec"]["template"]["metadata"]["annotations"]["networking.re8ch.com/haproxy-config-sha256"] == checksum
+    edge = next(obj for obj in objects if obj and obj.get("kind") == "DaemonSet" and obj["metadata"]["name"] == "among-clusters-edge")
+    assert edge["spec"]["template"]["metadata"]["annotations"]["networking.re8ch.com/haproxy-config-sha256"] == checksum
 
 
 def test_atlantic_stalwart_and_webmail_have_distinct_local_public_edge_backends():
