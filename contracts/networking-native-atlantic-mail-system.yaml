@@ -32,7 +32,7 @@ spec:
       - core/Service/mail-system/stalwart-headless
       - core/Service/mail-system/stalwart-idp
       - core/Service/mail-system/stalwart-webmail
-  inventory: {digest: sha256:3305b9b2e98c2039142cee0590589d5ce36e61d38142b3a6f57a93aa8b23fa23}
+  inventory: {digest: sha256:5dbc449dcc2e2a836313c9e0a5fd2570a58502f2165f231d7149f292bf0a90a8}
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300
