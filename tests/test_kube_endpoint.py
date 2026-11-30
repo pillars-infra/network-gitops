@@ -64,7 +64,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
     assert pod["hostNetwork"] is True
     assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
-    assert statefulset["spec"]["replicas"] == 0
+    assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
     assert statefulset["spec"]["template"]["metadata"]["annotations"][
