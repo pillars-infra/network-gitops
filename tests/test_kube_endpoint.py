@@ -158,7 +158,7 @@ def test_atlantic_mail_bootstrap_rbac_is_limited_to_the_exact_stuck_pod():
     assert pod_rules == [{
         "apiGroups": [""],
         "resources": ["pods"],
-        "resourceNames": ["stalwart-flk-2"],
+        "resourceNames": ["stalwart-flk-3"],
         "verbs": ["get", "patch", "delete"],
     }]
 
