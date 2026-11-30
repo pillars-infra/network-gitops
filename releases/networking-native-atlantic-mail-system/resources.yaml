@@ -577,7 +577,7 @@ spec:
   template:
     metadata:
       annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-container-state-diagnostic
+        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-post-unblock-diagnostic
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
