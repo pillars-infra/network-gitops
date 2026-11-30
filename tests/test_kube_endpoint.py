@@ -79,7 +79,7 @@ def test_atlantic_webmail_terminates_only_the_exact_final_orphan():
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
     assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-345-final-exact-termination",
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-345-final-exact-termination-2",
     }
     assert pod["hostPID"] is True
     cleanup = pod["initContainers"][0]
@@ -111,9 +111,7 @@ def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
-    stale = next(obj for obj in objects if obj and obj.get("kind") == "Pod" and obj["metadata"]["name"] == "stalwart-flk-1")
-    assert stale["metadata"]["labels"] == {"app.kubernetes.io/name": "stale-stalwart"}
-    assert stale["spec"]["activeDeadlineSeconds"] == 1
+    assert not any(obj for obj in objects if obj and obj.get("kind") == "Pod")
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
         assert "hostPort" not in ports[name]

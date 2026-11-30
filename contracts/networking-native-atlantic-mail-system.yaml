@@ -19,26 +19,25 @@ spec:
   authorization:
     requireExisting: true
     fieldManager: re8ch-release/networking-native-atlantic-mail-system
-    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Pod, core/Service]
-    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-flk-1, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
+    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Service]
+    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
     forceConflictObjects:
       - apps/Deployment/mail-system/stalwart-webmail
       - apps/StatefulSet/mail-system/stalwart-flk
       - apps/StatefulSet/mail-system/stalwart-idp-flk
       - core/ConfigMap/mail-system/stalwart-config
       - core/ConfigMap/mail-system/stalwart-idp-config
-      - core/Pod/mail-system/stalwart-flk-1
       - core/Service/mail-system/stalwart
       - core/Service/mail-system/stalwart-direct-mail
       - core/Service/mail-system/stalwart-headless
       - core/Service/mail-system/stalwart-idp
       - core/Service/mail-system/stalwart-webmail
-  inventory: {digest: sha256:5dbc449dcc2e2a836313c9e0a5fd2570a58502f2165f231d7149f292bf0a90a8}
+  inventory: {digest: sha256:3305b9b2e98c2039142cee0590589d5ce36e61d38142b3a6f57a93aa8b23fa23}
   lifecycle:
-    prune: true
+    prune: false
     healthTimeoutSeconds: 300
     protectedKinds: [Namespace, CustomResourceDefinition, PersistentVolume, PersistentVolumeClaim, Secret, StorageClass]
-    deletionAllowlist: [core/Pod/mail-system/stalwart-flk-1]
+    deletionAllowlist: []
     healthChecks:
       - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-flk, jsonPointer: /status/readyReplicas, equals: 1}
       - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-idp-flk, jsonPointer: /status/readyReplicas, equals: 1}
