@@ -55,7 +55,7 @@ def test_existing_policy_names_and_exact_native_projection_are_retained():
         'namespace': 'credential-broker'} for o in source.values())
 
 
-def test_platform_bootstrap_binds_only_existing_grant_to_actual_cloud_sa():
+def test_bounded_release_binds_only_reviewed_grant_to_actual_cloud_sa():
     objects = {o['kind']: o for o in yaml.safe_load_all((ROOT /
         'clusters/re8ch/among-clusters-cloud-broker-access.yaml').read_text())
         if o['metadata']['namespace']=='byoc-pilot'}
@@ -63,7 +63,7 @@ def test_platform_bootstrap_binds_only_existing_grant_to_actual_cloud_sa():
     assert role['metadata']['namespace'] == binding['metadata']['namespace'] == 'byoc-pilot'
     assert role['rules'] == [{'apiGroups': ['peering.re8ch.com'],
         'resources': ['managedaccessgrants'],
-        'resourceNames': ['re8ch-atlantic-headlamp-admin'], 'verbs': ['get', 'use']},
+        'resourceNames': ['re8ch-atlantic-cloud-admin'], 'verbs': ['get', 'use']},
         {'apiGroups': ['peering.re8ch.com'], 'resources': ['serviceadvertisements'],
          'resourceNames': ['re8ch-atlantic-default-kubernetes'], 'verbs': ['get']},
         {'apiGroups': ['peering.re8ch.com'], 'resources': ['importedservices'],
@@ -77,10 +77,18 @@ def test_platform_bootstrap_binds_only_existing_grant_to_actual_cloud_sa():
     assert binding['roleRef'] == {'apiGroup': 'rbac.authorization.k8s.io',
         'kind': 'Role', 'name': role['metadata']['name']}
     assert role['metadata']['annotations']['peering.re8ch.com/reviewed-grant-uid'] == (
-        'd9fae24e-cea9-4014-8c93-0837bd8e7e60')
+        '38dfc3fb-3792-4dae-87e9-6be9bad42f2c')
     ledger = __import__('json').loads((ROOT / 'operations/releases/native-authority.json').read_text())
-    bootstrap = ledger['platformBootstrap']
-    assert role in bootstrap and binding in bootstrap
+    release = next(item for item in ledger['releases']
+                   if item['releaseId'] == 'networking-native-byoc-pilot')
+    assert 'rbac.authorization.k8s.io/Role/byoc-pilot/re8ch-cloud-platform-atlantic-broker' in release['inventory']
+    assert 'rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-broker' in release['inventory']
+    assert {'apiGroups': ['rbac.authorization.k8s.io'], 'resources': ['roles'],
+            'resourceNames': ['re8ch-cloud-platform-atlantic-broker'],
+            'verbs': ['get', 'patch', 'escalate']} in release['rules']
+    assert {'apiGroups': ['rbac.authorization.k8s.io'], 'resources': ['rolebindings'],
+            'resourceNames': ['re8ch-cloud-platform-atlantic-broker'],
+            'verbs': ['get', 'patch', 'bind']} in release['rules']
 
 
 def test_self_api_metadata_is_exact_namespace_and_name_only():
