@@ -27678,7 +27678,7 @@ spec:
   approved: true
   expiresAt: '2027-11-20T23:59:59Z'
   peerRef: re8ch-atlantic
-  revoked: false
+  revoked: true
   rules:
   - apiGroups:
     - '*'
