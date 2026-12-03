@@ -129,6 +129,11 @@ spec:
             exec:
               command:
               - /cni-uninstall.sh
+        resources:
+          limits:
+            cpu: '4'
+          requests:
+            cpu: 500m
         ports:
         - name: health
           containerPort: 9879
@@ -912,6 +917,7 @@ data:
   identity-gc-interval: 15m0s
   cilium-endpoint-gc-interval: 5m0s
   nodes-gc-interval: 5m0s
+  labels: '!batch\.kubernetes\.io/job-name$ !job-name$'
   debug: 'false'
   metrics-sampling-interval: 5m
   enable-policy: default
@@ -1082,7 +1088,7 @@ data:
   envoy-access-log-enabled: 'true'
   envoy-access-log-buffer-size: '4096'
   envoy-keep-cap-netbindservice: 'false'
-  envoy-xds-mode: ads
+  envoy-xds-mode: split
   max-connected-clusters: '255'
   clustermesh-cache-ttl: 0s
   clustermesh-enable-endpoint-sync: 'false'

@@ -1016,6 +1016,7 @@ spec:
     egress-masquerade-interfaces: ''
     enable-bpf-masquerade: 'true'
     enable-host-legacy-routing: 'true'
+    hubble-event-queue-size: '32768'
   nodeSelector:
     matchLabels:
       kubernetes.io/hostname: r640
