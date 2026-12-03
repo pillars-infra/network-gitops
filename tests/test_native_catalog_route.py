@@ -12,4 +12,5 @@ def test_existing_tenant_route_selects_native_catalog_without_cross_namespace_gr
         assert len(rules) == 1
         assert rules[0]['backendRefs'] == [{'name': 'vmcp-re8ch-native', 'port': 4483}]
         assert rules[0]['filters'] == [{'type': 'URLRewrite', 'urlRewrite': {'path': {'type': 'ReplaceFullPath', 'replaceFullPath': '/mcp'}}}]
-        assert any(m.get('path') == {'type': 'PathPrefix', 'value': '/tenant'} for r in route['spec']['rules'] for m in r.get('matches', []))
+        assert len(route['spec']['rules']) == 1
+        assert all(b['name'] != 'vmcp-tenant-vmcp' for r in route['spec']['rules'] for b in r['backendRefs'])

@@ -200,20 +200,6 @@ spec:
     sectionName: service-wildcard-https
   rules:
   - backendRefs:
-    - name: vmcp-tenant-vmcp
-      port: 4483
-    matches:
-    - path:
-        type: PathPrefix
-        value: /tenant
-  - backendRefs:
-    - name: vmcp-tenant-vmcp
-      port: 4483
-    matches:
-    - path:
-        type: PathPrefix
-        value: /.well-known/oauth-protected-resource/tenant
-  - backendRefs:
     - name: vmcp-re8ch-native
       port: 4483
     filters:

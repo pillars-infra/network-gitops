@@ -25289,20 +25289,6 @@ spec:
     namespace: kube-system
     sectionName: service-wildcard-https
   rules:
-  - backendRefs:
-    - name: vmcp-tenant-vmcp
-      port: 4483
-    matches:
-    - path:
-        type: PathPrefix
-        value: /tenant
-  - backendRefs:
-    - name: vmcp-tenant-vmcp
-      port: 4483
-    matches:
-    - path:
-        type: PathPrefix
-        value: /.well-known/oauth-protected-resource/tenant
   - matches:
     - path:
         type: Exact
