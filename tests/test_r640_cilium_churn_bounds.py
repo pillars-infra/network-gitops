@@ -17,6 +17,7 @@ def test_agent_reserves_cpu_and_avoids_generated_job_identities_and_ads():
     }
     assert values["labels"] == r"!batch\.kubernetes\.io/job-name$ !job-name$"
     assert values["envoy"]["xdsMode"] == "split"
+    assert values["updateStrategy"]["rollingUpdate"]["maxUnavailable"] == 3
     assert "eventQueueSize" not in values["hubble"]
 
 

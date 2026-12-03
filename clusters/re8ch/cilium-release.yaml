@@ -201,6 +201,11 @@ spec:
     resources:
       requests: {cpu: 500m}
       limits: {cpu: "4"}
+    # Two disconnected nodes already consume the unavailable budget. Keep one
+    # additional slot so reviewed agent template changes can still roll out.
+    updateStrategy:
+      rollingUpdate:
+        maxUnavailable: 3
     routingMode: native
     tunnelPort: 8473
     tunnelProtocol: vxlan
