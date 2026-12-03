@@ -11,6 +11,9 @@ spec:
     matchLabels:
       kubernetes.io/hostname: r640
   defaults:
+    # Absorb short monitor-event bursts only on the affected high-cardinality
+    # node. This limits Hubble loss but does not remediate policy/xDS churn.
+    hubble-event-queue-size: "32768"
     # Native BPF host forwarding miscounts the veth Ethernet header on an
     # external L3 egress device. Use the supported host stack on this node;
     # retain the real transit MTU and all XDP/service settings below.
