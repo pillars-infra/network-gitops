@@ -200,19 +200,18 @@ spec:
     sectionName: service-wildcard-https
   rules:
   - backendRefs:
-    - name: vmcp-tenant-vmcp
+    - name: vmcp-re8ch-native
       port: 4483
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          replaceFullPath: /mcp
+          type: ReplaceFullPath
     matches:
     - path:
-        type: PathPrefix
-        value: /tenant
-  - backendRefs:
-    - name: vmcp-tenant-vmcp
-      port: 4483
-    matches:
-    - path:
-        type: PathPrefix
-        value: /.well-known/oauth-protected-resource/tenant
+        type: Exact
+        value: /tenant-native/mcp
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
