@@ -25303,6 +25303,19 @@ spec:
     - path:
         type: PathPrefix
         value: /.well-known/oauth-protected-resource/tenant
+  - matches:
+    - path:
+        type: Exact
+        value: /tenant-native/mcp
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          type: ReplaceFullPath
+          replaceFullPath: /mcp
+    backendRefs:
+    - name: vmcp-re8ch-native
+      port: 4483
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
