@@ -25293,6 +25293,9 @@ spec:
     - path:
         type: Exact
         value: /tenant-native/toolhive-canary/mcp
+    - path:
+        type: Exact
+        value: /tenant-native/mcp
     filters:
     - type: URLRewrite
       urlRewrite:
