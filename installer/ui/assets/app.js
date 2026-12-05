@@ -8,6 +8,7 @@ function buttons() {
   el('install').disabled = !online || busy || !plan || !el('approve').checked || !!job;
   el('reconnect').disabled = !el('jobID').value.trim() || busy;
   el('resume').disabled = !online || busy || !job || !['failed','interrupted','paused'].includes(job.status);
+  el('verify').disabled = !online || busy || job?.status !== 'applied';
 }
 async function api(path, body) {
   const response = await fetch(path, {method:body === undefined ? 'GET':'POST', headers:body === undefined ? {}:{'Content-Type':'application/json'}, body:body === undefined ? undefined:JSON.stringify(body), cache:'no-store'});
@@ -65,6 +66,7 @@ el('install').onclick = () => action(async () => {
 });
 el('reconnect').onclick = () => action(async () => { await connect(); renderJob(await api(`/v1/jobs/${encodeURIComponent(el('jobID').value.trim())}`)); poll(); });
 el('resume').onclick = () => action(async () => { renderJob(await api(`/v1/jobs/${encodeURIComponent(job.jobID)}/resume`,{})); poll(); });
+el('verify').onclick = () => action(async () => { renderJob(await api(`/v1/jobs/${encodeURIComponent(job.jobID)}/verify`,{})); });
 el('approve').onchange = buttons;
 el('jobID').oninput = () => { job = null; buttons(); };
 for(const id of ['kubeconfig','podCIDR','serviceCIDR','apiServerHost','apiServerPort','kubeProxyReplacement','provider','profile']) el(id).addEventListener('input',invalidate);

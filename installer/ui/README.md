@@ -14,5 +14,8 @@ Kubeconfig stays in page memory until cleared or the page is closed. Job state
 is not persisted in browser storage. Clearing the page does not cancel an
 already submitted server-side task.
 
-Local Chrome acceptance against the live Rust engine remains required before
-this reconstructed UI can be submitted or described as browser-verified.
+Local Chrome against the live Rust engine has verified foundation plan creation,
+explicit approval, configuration invalidation, credential clearing, invalid
+credential errors and persisted job readback. Workload verification is separate
+from apply completion and consumer traffic acceptance. Full-product installation,
+SSH provisioning and browser-driven full install/recovery are not yet accepted.
