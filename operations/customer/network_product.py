@@ -23,6 +23,10 @@ import yaml
 
 PRODUCT_TOOLS = {'among': 'amongctl', 'fabricctl': 'fabricctl', 'advfab': 'fabricctl', 'edgectl': 'edgectl'}
 TOOL_NAMES = {'amongctl', 'fabricctl', 'advfab', 'edgectl'}
+class UnsupportedPlatform(ValueError):
+    pass
+
+
 RUNTIME = ('chart_inputs.py', 'customer_install.py', 'customer_helm.py', 'unified_bundle.py')
 LAUNCHER = '''#!/bin/sh
 set -eu
@@ -139,7 +143,7 @@ def product_tool(binary):
                 raise ValueError('bundled product CLI is absent from package manifest')
             if not suffix:
                 if platform.system() != 'Linux' or platform.machine() not in ('x86_64', 'amd64'):
-                    raise ValueError('this bundled product CLI requires Linux amd64; select a matching package')
+                    raise UnsupportedPlatform('Unsupported platform: this bundled product CLI requires Linux amd64 and compatible glibc; select a matching package')
                 return [str(bundled)], 'verified-package' if manifest else 'source-checkout'
             return [sys.executable, str(bundled)], 'verified-package' if manifest else 'source-checkout'
     for candidate in names:
@@ -157,8 +161,12 @@ def doctor():
                                for name, binary in PRODUCT_TOOLS.items()}}
     for name, binary in PRODUCT_TOOLS.items():
         command, source = product_tool(binary)
+        manifest_path = ROOT / 'package-manifest.json'
+        metadata = json.loads(manifest_path.read_text()).get('productTools', {}) if manifest_path.exists() else {}
+        selected = next((v for v in metadata.values() if command and str(ROOT / v['path']) == command[-1]),
+                        {'platform': 'unknown', 'runtime': 'unknown'})
         result['productTools'][name] = {'binary': binary, 'available': command is not None, 'source': source,
-                                        'resolved': command[-1] if command else None}
+                                        'resolved': command[-1] if command else None, 'runtimeMetadata': selected}
     for name, args in [('kubectl', ['version', '--client', '-o', 'json']), ('helm', ['version', '--short'])]:
         location = shutil.which(name)
         if not location:
@@ -290,6 +298,8 @@ def main():
         binary = PRODUCT_TOOLS[sys.argv[1]]
         try:
             command, _ = product_tool(binary)
+        except UnsupportedPlatform as exc:
+            p.exit(1, str(exc) + '\n')
         except (ValueError, OSError, KeyError):
             p.exit(1, 'Package integrity check failed.\n')
         if command is None:
