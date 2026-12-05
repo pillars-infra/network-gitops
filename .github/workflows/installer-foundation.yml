@@ -1,0 +1,17 @@
+name: Installer foundation candidate
+on:
+  pull_request:
+    paths: ['installer/**', '.github/workflows/installer-foundation.yml']
+  push:
+    branches: ['codex/installer-engine-20261206']
+    paths: ['installer/**', '.github/workflows/installer-foundation.yml']
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.93.1 --profile minimal
+      - run: cargo +1.93.1 test --manifest-path installer/Cargo.toml --locked --all-targets
+      - run: cargo +1.93.1 build --manifest-path installer/Cargo.toml --locked --release
