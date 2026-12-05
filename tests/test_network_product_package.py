@@ -199,3 +199,62 @@ def test_single_command_install_preview_replay_and_input_fences(tmp_path, driver
             subprocess.run(['helm', 'uninstall', content['installation'], '--kubeconfig', CONFIG, '--kube-context', CONTEXT, '-n', 'default'], capture_output=True)
         else:
             subprocess.run(kube + ['delete', 'deployment,service,configmap', '-l', 'networking.re8ch.com/customer-installation=' + content['installation'], '--ignore-not-found'], capture_output=True)
+
+
+def test_fabricctl_alias_and_manifest_shadow_refusal(tmp_path):
+    config = fixture(tmp_path)
+    script = tmp_path / 'fabricctl.py'
+    script.write_text('print("fabricctl-reference")\n')
+    archive = tmp_path / 'cli.tgz'
+    product.pack(config, archive, ['fabricctl=' + product.digest(script.read_bytes()) + '=' + str(script)])
+    target = tmp_path / 'package'
+    with tarfile.open(archive) as tar:
+        tar.extractall(target, filter='data')
+    launcher = [sys.executable, str(target / 'operations/customer/network_product.py')]
+    for selector in ('fabricctl', 'advfab'):
+        result = subprocess.run(launcher + [selector, '--version'], capture_output=True, text=True)
+        assert result.returncode == 0 and result.stdout.strip() == 'fabricctl-reference'
+    (target / 'bin/fabricctl').write_text('#!/bin/sh\necho must-not-run\n')
+    (target / 'bin/fabricctl').chmod(0o700)
+    result = subprocess.run(launcher + ['fabricctl', '--version'], capture_output=True, text=True)
+    assert result.returncode != 0 and 'must-not-run' not in result.stdout
+
+
+def test_vendoring_rejects_wrapper_and_duplicate_family(tmp_path):
+    config = fixture(tmp_path)
+    wrapper = tmp_path / 'advfab.py'
+    wrapper.write_text('__network_product_delegate__ = "fabricctl"\n')
+    declaration = 'advfab=' + product.digest(wrapper.read_bytes()) + '=' + str(wrapper)
+    with pytest.raises(ValueError, match='vendor cli/fabricctl.py'):
+        product.pack(config, tmp_path / 'bad.tgz', [declaration])
+    wrapper.write_text('print("legacy monolithic advfab")\n')
+    d = product.digest(wrapper.read_bytes()) + '=' + str(wrapper)
+    with pytest.raises(ValueError, match='duplicate'):
+        product.pack(config, tmp_path / 'bad.tgz', ['advfab=' + d, 'fabricctl=' + d])
+    product.pack(config, tmp_path / 'legacy.tgz', ['advfab=' + d])
+    with tarfile.open(tmp_path / 'legacy.tgz') as tar:
+        tar.extractall(tmp_path / 'legacy', filter='data')
+    command = [sys.executable, str(tmp_path / 'legacy/operations/customer/network_product.py'), 'fabricctl', '--version']
+    assert subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip() == 'legacy monolithic advfab'
+
+
+def test_native_cli_manifest_and_platform_boundary(tmp_path, monkeypatch):
+    config = fixture(tmp_path)
+    binary = tmp_path / 'fabricctl'
+    header = bytearray(64)
+    header[:6] = b'\x7fELF\x02\x01'
+    header[18:20] = (62).to_bytes(2, 'little')
+    binary.write_bytes(header)
+    archive = tmp_path / 'native.tgz'
+    product.pack(config, archive, ['fabricctl=' + product.digest(header) + '=' + str(binary)])
+    target = tmp_path / 'native'
+    with tarfile.open(archive) as tar:
+        tar.extractall(target, filter='data')
+    manifest = json.loads((target / 'package-manifest.json').read_text())
+    assert manifest['productTools']['fabricctl']['platform'] == 'linux-amd64'
+    assert manifest['productTools']['fabricctl']['runtime'] == 'native'
+    assert (target / 'bin/fabricctl').stat().st_mode & 0o777 == 0o700
+    monkeypatch.setattr(product, 'ROOT', target)
+    monkeypatch.setattr(product.platform, 'system', lambda: 'Darwin')
+    with pytest.raises(ValueError, match='Linux amd64'):
+        product.product_tool('fabricctl')
