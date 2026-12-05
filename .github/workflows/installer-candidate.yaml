@@ -41,8 +41,8 @@ jobs:
           done
           dist/binaries/pillars-installer --version
           dist/binaries/pillars-installer --help
-          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-installer-linux-${{ matrix.arch }}.tar.gz" pillars-installer
-          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-installer-linux-${{ matrix.arch }}.tar.gz" pillars-installer LICENSE
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task LICENSE
       - name: Same-source native images
         if: startsWith(github.ref, 'refs/tags/installer-v')
         run: |

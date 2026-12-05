@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     mkdir /out && cp target/release/pillars-installer target/release/pillars-task /out/
 FROM scratch AS binaries
 COPY --from=build /out/ /
+COPY LICENSE /LICENSE
 FROM scratch AS installer
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/pillars-infra/network-gitops" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.revision="${REVISION}"
