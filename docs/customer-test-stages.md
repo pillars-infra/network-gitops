@@ -136,3 +136,23 @@ control destinations. Keep the initial failures and resource-pressure snapshots.
 On a constrained host, record which modules ran simultaneously and which ran
 sequentially; individual functional success does not establish whole-stack
 stability or supported capacity.
+
+The extended single-node evaluation has now exercised the real PublicEdge
+runtime, customer-provided ingress TLS, independently enabled Advanced Fabric
+DNS and Mihomo file-provider egress through the customer adapter. PublicEdge
+service failure and disable/recovery, eight DNS checks (including DoH trust
+rejection and operation with no CoreDNS Pods), selected-path failure/recovery
+and private direct routing passed. Local Chrome verified the trusted delegated
+hostname. Verified platform destination denial coexisted with positive DNS,
+egress and authoritative-answer probes after the isolation fixture explicitly
+preserved local-node traffic.
+
+Advanced Fabric produced a fresh real-node snapshot and host route/tunnel
+observations in observe-only mode; incomplete topology/measurement evidence
+remained Partial. The observer phase ran separately from the complete egress
+fixture. The final constrained-host profile disables observation collectors and
+retains DNS independently, with PublicEdge and egress restored. This is not a
+simultaneous full-stack stability qualification: API timeouts, memory pressure,
+operator lease loss and probe restarts occurred during combined operations and
+remain in private evidence. The source chart changes are tracked separately in
+advanced-fabrics/core#126; they are a candidate, not a published product release.
