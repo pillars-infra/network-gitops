@@ -40,7 +40,7 @@ pub async fn export(p: &crate::Plan, out: &Path, endpoints: &HashMap<String, Str
     ensure!(target["metadata"]["uid"] == p.target, "target cluster UID changed");
     let ns = crate::execution::existing(p, &format!("/api/v1/namespaces/{}", full.namespace)).await?.context("installed namespace absent")?;
     ensure!(ns["metadata"]["deletionTimestamp"].is_null(), "installed namespace terminating");
-    let ca_secret = owned_secret(p, &full.namespace, "pillars-infra-root-ca").await?;
+    let ca_secret = owned_secret(p, &full.namespace, "pillars-infra-public-ca").await?;
     // Only public CA is decoded. No private key, Hub admin, kubeconfig or SA token.
     let ca = crate::identity::value(&ca_secret, "ca.crt")?;
     public_ca(&ca)?;
