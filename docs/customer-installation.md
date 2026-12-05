@@ -211,3 +211,6 @@ multi-node HA, cross-cluster PodCIDR routing, BGP, or simultaneous full-stack
 capacity. A memory-constrained first node needed its earlier edge, DNS and egress
 acceptance workloads paused while running this profile; retained configuration
 is not evidence that those workloads remain active.
+
+For deterministic offline distribution and a unified entry point for installation
+and daily product CLIs, see [customer-product-package.md](customer-product-package.md).
