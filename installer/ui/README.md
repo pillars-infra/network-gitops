@@ -8,11 +8,20 @@ For local QA, run `python3 installer/ui/dev_server.py` and open
 static server and transparent loopback proxy to the real engine on port 17900.
 An absent engine returns HTTP 503. It does not simulate plans, jobs or success.
 
-Currently supported: existing-cluster, foundation profile. SSH server bootstrap,
-complete product profiles and uninstall are unavailable and visibly disabled.
+The engine's capabilities determine available profiles. Profiles marked
+unavailable, unknown legacy profiles, and unsupported settings schemas stay
+disabled. Flat string and enum settings are rendered from the actual schema;
+locally built artifacts are labeled `local-only`, without a public release claim.
+Foundation is the currently accepted installation profile. Complete-profile
+acceptance must use the actual complete bundle and API response, not fixtures.
+SSH server bootstrap and uninstall are unavailable and visibly disabled.
 Kubeconfig stays in page memory until cleared or the page is closed. Job state
 is not persisted in browser storage. Clearing the page does not cancel an
 already submitted server-side task.
+
+The node table shows only real facts returned by the target API in the plan.
+No editable control overrides a Node UID, IP, Pod CIDR, readiness or reported
+inventory completeness. Missing facts remain explicitly unavailable.
 
 The engine permits only explicitly configured loopback UI origins and Host
 headers. A same-origin JSON handshake with a custom client header obtains an

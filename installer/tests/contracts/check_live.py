@@ -20,6 +20,7 @@ def main():
     parser.add_argument('--api-host')
     parser.add_argument('--profile', default='foundation')
     parser.add_argument('--namespace', default='pillars-system')
+    parser.add_argument('--settings-json', type=Path)
     options = parser.parse_args()
     base = options.base.rstrip('/')
     parsed = urlsplit(base)
@@ -47,15 +48,21 @@ def main():
             response = urllib.request.urlopen(request, timeout=90)
         except urllib.error.HTTPError as error:
             response = error
-        data = json.loads(response.read())
         assert response.status == status, f'{name}: expected {status}, received {response.status}'
+        data = json.loads(response.read())
         if schema:
             validate_response(name, schema, data)
         cases.append({'case': name, 'method': method, 'path': path, 'status': response.status,
                       'validatedSchema': schema})
         return data
 
+    published = call('anonymous-openapi', '/openapi.json')
+    assert published == spec, 'Published contract differs from source'
+    call('cross-origin-openapi', '/openapi.json', headers={'Origin':'http://untrusted.invalid'}, status=403, schema='Error')
+    assert call('health', '/healthz') == {'status':'ok'}
     call('missing-session', '/v1/capabilities', status=401, schema='Error')
+    call('missing-session-plan', '/v1/plans', method='POST', body={}, status=401, schema='Error')
+    call('missing-session-job', '/v1/jobs/qa-missing-job', status=401, schema='Error')
     call('cross-origin-bootstrap', '/v1/session', method='POST', body={},
          headers={'Origin': 'http://untrusted.invalid', 'X-Pillars-Client': 'local-ui'},
          status=403, schema='Error')
@@ -84,9 +91,12 @@ def main():
             parser.error('Positive plan requires explicit --pod-cidr --service-cidr --api-host')
         inputs = {**invalid_inputs, 'network.podCIDR': options.pod_cidr,
                   'network.serviceCIDR': options.service_cidr, 'network.apiServerHost': options.api_host}
+        settings = json.loads(options.settings_json.read_text()) if options.settings_json else {}
+        if not isinstance(settings, dict) or not all(isinstance(key,str) and isinstance(value,str) for key,value in settings.items()):
+            parser.error('Settings must be a flat JSON map of strings')
         plan = call('positive-plan', '/v1/plans', method='POST',
                     body={'kubeconfig': options.kubeconfig.read_text(), 'inputs': inputs,
-                          'profile': options.profile, 'namespace': options.namespace, 'settings': {}},
+                          'profile': options.profile, 'namespace': options.namespace, 'settings': settings},
                     headers=authorization)
         try:
             validate_response('positive-plan', 'Plan', plan)

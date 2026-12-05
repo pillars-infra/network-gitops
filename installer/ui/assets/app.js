@@ -2,9 +2,11 @@
 const el = id => document.getElementById(id);
 let online = false, busy = false, plan = null, job = null, timer = null, generation = 0;
 let sessionToken = null, sessionRequest = null;
+let profiles = [], settingInputs = new Map(), renderedProfile = null;
 const show = value => JSON.stringify(value, null, 2);
 function buttons() {
-  el('plan').disabled = !online || busy || !el('kubeconfig').value.trim() || !el('apiServerHost').value.trim();
+  el('engineReconnect').disabled = busy;
+  el('plan').disabled = !online || busy || !selectedProfile()?.usable || !el('kubeconfig').value.trim() || !el('apiServerHost').value.trim();
   el('approve').disabled = !plan || busy;
   el('install').disabled = !online || busy || !plan || !el('approve').checked || !!job;
   el('reconnect').disabled = !el('jobID').value.trim() || busy;
@@ -35,13 +37,64 @@ async function releasePlan(value) {
   try {await api(`/v1/plans/${encodeURIComponent(value.planID)}`,undefined,'DELETE');}
   catch (error) {el('error').textContent=`已清空本页计划，但服务端凭据释放未确认：${error.message}`;}
 }
-function invalidate() { generation++; const old=plan;plan = null;releasePlan(old);el('approve').checked = false; el('planResult').textContent = '配置已变更，请重新生成计划。'; buttons(); }
+function invalidate() { generation++; const old=plan;plan = null;releasePlan(old);el('approve').checked = false; el('planResult').textContent = '配置已变更，请重新生成计划。';el('nodes').textContent='配置已变更，请重新读取节点发现结果。'; buttons(); }
+function selectedProfile() {return profiles.find(value=>value.id===el('profile').value);}
+function supportedSettings(schema) {
+  if (!schema) return false;
+  try {
+    return schema.type === 'object' && Object.values(schema.properties || {}).every(value=>value.type === 'string' && (value.default===undefined || typeof value.default==='string') && (!value.enum || (value.enum.length>0 && value.enum.every(option=>typeof option==='string'))) && (!value.pattern || !!new RegExp(value.pattern,'u')));
+  } catch {return false;}
+}
+function renderSettings() {
+  const profile=selectedProfile();
+  const previous=renderedProfile===profile?.id ? new Map([...settingInputs].map(([key,input])=>[key,input.value])) : new Map();
+  settingInputs=new Map();renderedProfile=profile?.id;el('settingsFields').replaceChildren();
+  el('profileComponents').textContent=profile?.componentIds?.length ? `包含组件：${profile.componentIds.join('、')}` : '组件清单以引擎返回的安装计划为准。';
+  el('releaseMode').textContent=profile?.releaseMode==='local-only' ? '本地候选制品：当前配置尚不能作为公开的一键安装版本分发。' : profile?.releaseMode==='public' ? '使用已公开的固定版本制品。' : '制品发布状态由引擎计划核验。';
+  el('settingsWarning').textContent=profile?.usable ? '' : '当前配置不可安装，或包含此界面尚不支持的参数类型。';
+  for(const [key,schema] of Object.entries(profile?.settingsSchema?.properties || {})) {
+    if(schema.type!=='string') continue;
+    const label=document.createElement('label');label.textContent=schema.title || key;
+    const input=document.createElement(schema.enum ? 'select':'input');
+    input.dataset.setting=key;input.autocomplete='off';
+    if(schema.enum) for(const value of schema.enum) {const option=document.createElement('option');option.value=value;option.textContent=value;input.append(option);}
+    else input.type=schema.writeOnly ? 'password':'text';
+    input.value=previous.get(key) ?? (schema.writeOnly ? '' : schema.default ?? '');
+    input.required=profile.settingsSchema.required?.includes(key) || false;
+    input.readOnly=!!schema.readOnly;
+    if(schema.readOnly) input.disabled=true;
+    if(schema.minLength !== undefined) input.minLength=schema.minLength;
+    if(schema.maxLength !== undefined) input.maxLength=schema.maxLength;
+    // JSON Schema regex and HTML's Unicode-v pattern grammar are different.
+    if(schema.pattern) input.dataset.schemaPattern=schema.pattern;
+    input.addEventListener('input',invalidate);label.append(input);
+    if(schema.description) {const note=document.createElement('small');note.textContent=schema.description;label.append(note);}
+    settingInputs.set(key,input);el('settingsFields').append(label);
+  }
+}
+function renderProfiles(capabilities) {
+  const previous=el('profile').value;
+  profiles=(capabilities.profiles || []).map(value=>typeof value==='string' ? {id:value,name:value==='foundation'?'Foundation · Cilium 网络基础':value,available:value==='foundation',settingsSchema:value==='foundation'?{type:'object',properties:{}}:undefined} : value).filter(value=>value && typeof value.id==='string').map(value=>({...value,usable:value.available===true && supportedSettings(value.settingsSchema)}));
+  el('profile').replaceChildren();
+  for(const profile of profiles) {const option=document.createElement('option');option.value=profile.id;option.textContent=(profile.name || profile.id)+(profile.usable?'':' · 尚不可用');option.disabled=!profile.usable;el('profile').append(option);}
+  const selected=profiles.find(value=>value.id===previous&&value.usable) || profiles.find(value=>value.usable);
+  el('profile').value=selected?.id || '';el('profile').disabled=!selected;renderSettings();
+}
+function renderNodes(nodes) {
+  const container=el('nodes');container.replaceChildren();
+  if(!Array.isArray(nodes) || !nodes.length) {container.textContent='引擎未返回节点明细；不据此宣称库存完整。';return;}
+  const table=document.createElement('table');const head=document.createElement('tr');
+  for(const text of ['节点','UID','内部 IP','Pod CIDR','Ready','库存状态']) {const cell=document.createElement('th');cell.textContent=text;head.append(cell);}table.append(head);
+  for(const node of nodes) {const row=document.createElement('tr');for(const value of [node.name,node.uid,(node.internalIPs || []).join('、'),(node.podCIDRs || []).join('、'),String(node.ready ?? '未报告'),node.inventoryState || '未报告']) {const cell=document.createElement('td');cell.textContent=value || '未报告';row.append(cell);}table.append(row);}
+  container.append(table);
+}
 async function connect() {
   try {
     const caps = await api('/v1/capabilities');
-    online = caps.providers?.includes('existing-cluster') && caps.profiles?.includes('foundation');
+    renderProfiles(caps);
+    online = caps.providers?.includes('existing-cluster') && profiles.some(value=>value.usable);
     el('connection').textContent = online ? '安装引擎已连接' : '引擎未提供当前安装方式';
-    el('limitations').textContent = (caps.limitations || []).join('；');
+    el('limitations').textContent = [...(caps.limitations || []),...profiles.filter(value=>!value.usable).map(value=>`${value.name || value.id}：${value.reason || '制品未就绪或参数类型尚不支持'}`)].join('；');
   } catch (error) { online = false; el('connection').textContent = `安装引擎未连接：${error.message}`; }
   buttons();
 }
@@ -66,15 +119,23 @@ function poll() {
   },1500);
 }
 el('plan').onclick = () => action(async () => {
+  for(const input of settingInputs.values()) {
+    let valid=true;
+    try {if(input.value && input.dataset.schemaPattern) valid=new RegExp(input.dataset.schemaPattern,'u').test(input.value);} catch {valid=false;}
+    input.setCustomValidity(valid?'':'参数不符合引擎声明的格式。');
+  }
+  if(!el('namespace').reportValidity() || [...settingInputs.values()].some(input=>!input.reportValidity())) return;
   invalidate();
   const current = generation;
   const inputs = {};
   for (const key of ['podCIDR','serviceCIDR','apiServerHost','apiServerPort']) inputs[`network.${key}`] = el(key).value.trim();
   inputs['network.kubeProxyReplacement'] = String(el('kubeProxyReplacement').checked);
-  const result = await api('/v1/plans',{kubeconfig:el('kubeconfig').value,inputs});
+  const settings=Object.fromEntries([...settingInputs].filter(([,input])=>!input.disabled && (input.value!=='' || input.required)).map(([key,input])=>[key,input.value]));
+  const result = await api('/v1/plans',{kubeconfig:el('kubeconfig').value,inputs,profile:el('profile').value,namespace:el('namespace').value.trim(),settings});
   if (current !== generation) {await releasePlan(result);return;}
   plan = result;
   el('planResult').textContent = show(plan);
+  renderNodes(plan.precheck?.nodes);
 });
 el('install').onclick = () => action(async () => {
   // Retain the original immutable plan if the response is lost; never silently create another plan.
@@ -87,12 +148,16 @@ el('reconnect').onclick = () => action(async () => { await connect(); renderJob(
 el('resume').onclick = () => action(async () => { renderJob(await api(`/v1/jobs/${encodeURIComponent(job.jobID)}/resume`,{})); poll(); });
 el('verify').onclick = () => action(async () => { renderJob(await api(`/v1/jobs/${encodeURIComponent(job.jobID)}/verify`,{})); });
 el('approve').onchange = buttons;
+el('engineReconnect').onclick = () => action(connect);
 el('jobID').oninput = () => { job = null; buttons(); };
-for(const id of ['kubeconfig','podCIDR','serviceCIDR','apiServerHost','apiServerPort','kubeProxyReplacement','provider','profile']) el(id).addEventListener('input',invalidate);
+for(const id of ['kubeconfig','podCIDR','serviceCIDR','apiServerHost','apiServerPort','kubeProxyReplacement','provider','namespace']) el(id).addEventListener('input',invalidate);
+el('profile').onchange=()=>{invalidate();renderSettings();buttons();};
 el('clear').onclick = async () => {
   generation++; clearTimeout(timer); const old=plan;el('kubeconfig').value='';el('jobID').value=''; plan=null;job=null;el('approve').checked=false;
   el('planResult').textContent='凭据和计划已清除。';el('jobStatus').textContent='已清除当前界面中的任务引用。正在运行的服务端任务不会因此取消。';
   el('receipt').textContent='实际验证结果将在这里显示。';el('error').textContent='';el('progress').value=0;buttons();
+  el('nodes').textContent='生成计划后读取真实节点信息。';
+  for(const input of settingInputs.values()) if(input.type==='password') input.value='';
   await releasePlan(old);sessionToken=null;
 };
 connect();

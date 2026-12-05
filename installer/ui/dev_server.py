@@ -24,7 +24,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
-        if self.path.startswith('/v1/') or self.path == '/healthz':
+        if self.path.startswith('/v1/') or self.path in ('/healthz','/openapi.json'):
             self.proxy()
         else:
             super().do_GET()

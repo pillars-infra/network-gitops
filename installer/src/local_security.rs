@@ -79,8 +79,10 @@ mod tests {
     fn headers()->HeaderMap {let mut h=HeaderMap::new();h.insert("host",HeaderValue::from_static("127.0.0.1:17900"));h}
     #[test] fn prevents_rebinding_cross_origin_and_simple_bootstrap(){
         let p=LocalSecurity::new("http://127.0.0.1:17900").unwrap();let mut h=headers();
+        assert!(p.authorize(&h,"/openapi.json",&Method::GET).is_ok());
         assert_eq!(p.authorize(&h,"/v1/jobs",&Method::GET).unwrap_err().0,StatusCode::UNAUTHORIZED);
         h.insert("origin",HeaderValue::from_static("http://evil.test"));
+        assert_eq!(p.authorize(&h,"/openapi.json",&Method::GET).unwrap_err().0,StatusCode::FORBIDDEN);
         assert_eq!(p.authorize(&h,"/v1/session",&Method::POST).unwrap_err().0,StatusCode::FORBIDDEN);
         h.insert("origin",HeaderValue::from_static("http://127.0.0.1:17900"));
         assert!(p.authorize(&h,"/v1/session",&Method::POST).is_err());
