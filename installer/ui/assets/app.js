@@ -28,7 +28,15 @@ async function api(path, body, method = body === undefined ? 'GET':'POST', retry
   const token = await localSession();
   const response = await fetch(path, {method, headers:{'X-Pillars-Session':token,...(body === undefined ? {}:{'Content-Type':'application/json'})}, body:body === undefined ? undefined:JSON.stringify(body), cache:'no-store',credentials:'omit'});
   if (response.status === 401 && retry) {sessionToken=null;return api(path,body,method,false);}
-  const data = await response.json().catch(() => ({error:`引擎响应格式错误 (${response.status})`}));
+  const text = await response.text();
+  let data;
+  try {data=JSON.parse(text);} catch {
+    if (!response.ok) {
+      const plain=response.headers.get('Content-Type')?.toLowerCase().includes('text/plain');
+      throw new Error(plain && text.trim() ? text.trim().slice(0,1000) : `请求失败 (${response.status})`);
+    }
+    throw new Error(`引擎响应格式错误 (${response.status})`);
+  }
   if (!response.ok) throw new Error(data.error || `请求失败 (${response.status})`);
   return data;
 }
