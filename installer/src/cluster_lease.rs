@@ -146,8 +146,9 @@ mod tests {
         assert_eq!(timestamp(1709251200123), "2024-03-01T00:00:00.123000Z");
     }
     #[tokio::test]
+    #[ignore = "requires an explicitly guarded disposable Kubernetes cluster"]
     async fn actual_disposable_cluster_coordination() -> Result<()> {
-        let Ok(file) = std::env::var("PILLARS_LEASE_TEST_KUBECONFIG") else { return Ok(()) };
+        let file = std::env::var("PILLARS_LEASE_TEST_KUBECONFIG").context("explicit disposable kubeconfig required")?;
         anyhow::ensure!(std::env::var("PILLARS_LEASE_TEST_ALLOW")? == "pillars-infra-acceptance", "explicit disposable test guard required");
         let target = std::env::var("PILLARS_LEASE_TEST_TARGET_UID")?;
         let (client, server) = crate::kube(&std::fs::read_to_string(file)?)?;

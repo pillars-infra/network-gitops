@@ -20,7 +20,10 @@ struct Config {
     #[serde(default)] require_subjects: bool,
     #[serde(default)] expected_nodes: Vec<String>,
     dns_host: Option<String>, dns_port: Option<u16>,
+    #[serde(default="default_require_idle")]
+    require_idle: bool,
 }
+fn default_require_idle()->bool{true}
 fn endpoint(s: &str, https: bool) -> Result<Url> {
     let u=Url::parse(s).context("invalid endpoint")?;
     ensure!(u.scheme()==if https{"https"}else{"http"},"endpoint scheme rejected");
@@ -127,10 +130,11 @@ fn no_a(response:&[u8],query:&[u8])->Result<u16>{
     for _ in 0..word(response,6)?{i=skip_name(response,i)?;let typ=word(response,i)?;let len=word(response,i+8)? as usize;ensure!(typ!=1,"unexpected A record in idle DNS response");i+=10+len;ensure!(i<=response.len(),"short DNS record");}
     Ok(rcode)
 }
-async fn dns(host:&str,port:u16,tcp:bool)->Result<u16>{
+async fn dns(host:&str,port:u16,tcp:bool,name:&str)->Result<u16>{
     let addr=tokio::net::lookup_host((host,port)).await?.next().context("DNS service address unavailable")?;
     let id=uuid::Uuid::new_v4();let mut q=vec![id.as_bytes()[0],id.as_bytes()[1],1,0,0,1,0,0,0,0,0,0];
-    q.extend_from_slice(b"\x07fixture\x07invalid\x00\x00\x01\x00\x01");
+    for label in name.split('.'){ensure!(!label.is_empty()&&label.len()<=63,"invalid DNS probe label");q.push(label.len() as u8);q.extend_from_slice(label.as_bytes());}
+    q.extend_from_slice(&[0,0,1,0,1]);
     let data=if tcp{
         let mut s=tokio::net::TcpStream::connect(addr).await?;s.write_all(&(q.len() as u16).to_be_bytes()).await?;s.write_all(&q).await?;
         let n=s.read_u16().await? as usize;ensure!(n>=12&&n<=4096,"invalid DNS TCP length");let mut b=vec![0;n];s.read_exact(&mut b).await?;b
@@ -142,11 +146,18 @@ async fn dns(host:&str,port:u16,tcp:bool)->Result<u16>{
 async fn publicedge(c:Config)->Result<Value>{
     let url=endpoint(&c.endpoint,false)?;let client=client(None)?;
     let status=request(&client,Method::GET,url.join("/v1/status")?,None,None,false).await?;
-    ensure!(status["mode"]=="managed-idle"&&status["activeServices"]==0,"PublicEdge is not in expected managed idle state");
+    authority_state(&status,c.require_idle)?;
     let host=field(&c.dns_host,"dnsHost")?;ensure!(!host.is_empty()&&host.len()<=253&&!host.chars().any(char::is_control),"invalid DNS service host");let port=c.dns_port.unwrap_or(53);ensure!(port>0,"invalid DNS port");
-    let udp=tokio::time::timeout(Duration::from_secs(5),dns(host,port,false)).await.context("UDP DNS timeout")??;
-    let tcp=tokio::time::timeout(Duration::from_secs(5),dns(host,port,true)).await.context("TCP DNS timeout")??;
-    Ok(json!({"passed":true,"task":"publicedge","mode":"managed-idle","activeServices":0,"udpDNS":true,"tcpDNS":true,"udpRcode":udp,"tcpRcode":tcp,"unexpectedARecords":0,"publicDelegationVerified":false,"businessDNSVerified":false}))
+    let probe=format!("fixture-{}.invalid",uuid::Uuid::new_v4().simple());
+    let udp=tokio::time::timeout(Duration::from_secs(5),dns(host,port,false,&probe)).await.context("UDP DNS timeout")??;
+    let tcp=tokio::time::timeout(Duration::from_secs(5),dns(host,port,true,&probe)).await.context("TCP DNS timeout")??;
+    Ok(json!({"passed":true,"task":"publicedge","mode":status["mode"],"activeServices":status["activeServices"],"requireIdle":c.require_idle,"udpDNS":true,"tcpDNS":true,"udpRcode":udp,"tcpRcode":tcp,"unexpectedARecords":0,"publicDelegationVerified":false,"businessDNSVerified":false}))
+}
+fn authority_state(status:&Value,require_idle:bool)->Result<()>{
+    let count=status["activeServices"].as_u64().context("invalid authority service count")?;
+    ensure!((count==0&&status["mode"]=="managed-idle")||(count>0&&status["mode"]=="active"),"inconsistent authority mode/service count");
+    ensure!(!require_idle||count==0,"PublicEdge is not in expected initial managed idle state");
+    Ok(())
 }
 #[tokio::main]
 async fn main(){
@@ -179,5 +190,11 @@ async fn main(){
         assert_eq!(r.headers().get_all(reqwest::header::CONTENT_TYPE).iter().count(),1);
         assert_eq!(r.headers()[reqwest::header::CONTENT_TYPE],"application/merge-patch+json");
         assert_eq!(r.body().unwrap().as_bytes().unwrap(),serde_json::to_vec(&body).unwrap());
+    }
+    #[test]fn operator_services_survive_verification_without_claiming_idle(){
+        let active=json!({"mode":"active","activeServices":1});
+        assert!(authority_state(&active,false).is_ok());assert!(authority_state(&active,true).is_err());
+        assert!(authority_state(&json!({"mode":"managed-idle","activeServices":0}),true).is_ok());
+        assert!(authority_state(&json!({"mode":"active","activeServices":0}),false).is_err());
     }
 }
