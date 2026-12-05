@@ -30,18 +30,20 @@ pub async fn run_if_requested() -> Result<bool> {
     let Some(command) = args.next() else { return Ok(false) };
     if command == "serve" { if args.next().is_some() { bail!("serve accepts no arguments") } return Ok(false) }
     if command == "--help" || command == "help" {
-        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nplan never applies resources. install requires --approve. Configuration contains inputs and supported profile settings. Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
+        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nplan never applies resources. install requires --approve. Configuration contains inputs and supported profile settings. Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
         return Ok(true);
     }
-    if command != "plan" && command != "install" { bail!("unknown command: {command}") }
+    if command != "plan" && command != "install" && command != "export-connections" { bail!("unknown command: {command}") }
     let (mut kubeconfig, mut config, mut state, mut out) = (None, None, None, None);
     let mut approved = false;
     let mut expected_digest: Option<String> = None;
+    let mut connection_dir: Option<PathBuf> = None;
+    let mut endpoints = std::collections::HashMap::new();
     let mut timeout = 600u64;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--approve" => approved = true,
-            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" => {
+            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" | "--output-dir" | "--endpoint" => {
                 let value = args.next().with_context(|| format!("{flag} requires a value"))?;
                 match flag.as_str() {
                     "--kubeconfig" => kubeconfig = Some(PathBuf::from(value)),
@@ -49,6 +51,11 @@ pub async fn run_if_requested() -> Result<bool> {
                     "--state-dir" => state = Some(PathBuf::from(value)),
                     "--receipt" => out = Some(PathBuf::from(value)),
                     "--expect-digest" => expected_digest = Some(value),
+                    "--output-dir" => connection_dir = Some(PathBuf::from(value)),
+                    "--endpoint" => {
+                        let (product, url) = value.split_once('=').context("--endpoint requires product=https://origin")?;
+                        if endpoints.insert(product.to_string(), url.to_string()).is_some() { bail!("duplicate endpoint product") }
+                    }
                     _ => timeout = value.parse().context("invalid timeout")?,
                 }
             }
@@ -56,6 +63,8 @@ pub async fn run_if_requested() -> Result<bool> {
         }
     }
     if command == "install" && !approved { bail!("install requires --approve; inspect with plan first") }
+    if command == "export-connections" && (connection_dir.is_none() || endpoints.is_empty()) { bail!("export-connections requires --output-dir and --endpoint product=https://origin") }
+    if command != "export-connections" && (connection_dir.is_some() || !endpoints.is_empty()) { bail!("connection options require export-connections") }
     if timeout == 0 || timeout > 86400 { bail!("timeout must be 1..86400 seconds") }
     let mut input: Value = serde_json::from_slice(&std::fs::read(config.context("--config required")?)?)?;
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
@@ -66,6 +75,13 @@ pub async fn run_if_requested() -> Result<bool> {
     let Json(plan) = crate::plan(State(app.clone()), Json(req)).await.map_err(engine_error)?;
     if let Some(expected) = expected_digest {
         if plan["digest"].as_str() != Some(expected.as_str()) { bail!("plan digest differs from the approved digest; no resources applied") }
+    }
+    if command == "export-connections" {
+        let id = plan["planID"].as_str().context("engine plan ID absent")?;
+        let p = app.plans.lock().await.get(id).cloned().context("engine plan unavailable")?;
+        let result = crate::connections::export(&p, &connection_dir.unwrap(), &endpoints).await?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(true);
     }
     println!("{}", serde_json::to_string(&json!({"phase":"plan","plan":plan}))?);
     if command == "plan" { if let Some(p) = out { receipt(&p, &plan)?; } return Ok(true) }
@@ -78,6 +94,7 @@ pub async fn run_if_requested() -> Result<bool> {
     let deadline = Instant::now() + Duration::from_secs(timeout);
     loop {
         if let Some(ref p) = out { receipt(p, &serde_json::to_value(&current)?)?; }
+        if crate::stopping() || current.status == "interrupted" { bail!("installer interrupted; checkpoint retained; rerun with identical inputs to recover") }
         if current.status == "failed" { bail!("job {} failed: {}", current.job_id, current.error.as_deref().unwrap_or("see receipt")) }
         if current.completed == current.total && current.status != "queued" && current.status != "running" { break }
         if Instant::now() >= deadline { bail!("timed out; job {} checkpoint retained; rerun with identical inputs to recover", current.job_id) }
@@ -86,7 +103,9 @@ pub async fn run_if_requested() -> Result<bool> {
         current = next;
     }
     loop {
+        if crate::stopping() { bail!("installer interrupted during verification; checkpoint retained") }
         let Json(verified) = crate::verify(State(app.clone()), Path(current.job_id.clone())).await.map_err(engine_error)?;
+        if verified.status == "interrupted" { bail!("verification interrupted; checkpoint retained") }
         let foundation_ready = verified.status == "applied" && verified.receipt["verification"] == "workloads_ready";
         let evidence = &verified.receipt["consumerEvidence"];
         let profile_ready = verified.status == "ready"

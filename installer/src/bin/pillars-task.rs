@@ -42,10 +42,14 @@ fn token(path:&str)->Result<String>{
     let t=std::fs::read_to_string(path).context("token file unavailable")?;
     let t=t.trim();ensure!(!t.is_empty()&&!t.chars().any(char::is_control),"invalid token file");Ok(t.into())
 }
-async fn request(c:&Client,m:Method,u:Url,auth:Option<&str>,body:Option<&Value>,patch:bool)->Result<Value>{
+fn prepared(c:&Client,m:Method,u:Url,auth:Option<&str>,body:Option<&Value>,patch:bool)->Result<reqwest::RequestBuilder>{
     let mut r=c.request(m,u);
     if let Some(t)=auth{r=r.bearer_auth(t)}
-    if let Some(v)=body{r=r.json(v);if patch{r=r.header("content-type","application/merge-patch+json")}}
+    if let Some(v)=body{r=if patch{r.header("content-type","application/merge-patch+json").body(serde_json::to_vec(v)?)}else{r.json(v)}}
+    Ok(r)
+}
+async fn request(c:&Client,m:Method,u:Url,auth:Option<&str>,body:Option<&Value>,patch:bool)->Result<Value>{
+    let r=prepared(c,m,u,auth,body,patch)?;
     let response=r.send().await.context("HTTP transport failed")?;
     ensure!(response.status().is_success(),"HTTP status {}",response.status().as_u16());
     ensure!(response.content_length().unwrap_or(0)<=2*1024*1024,"HTTP response too large");
@@ -168,5 +172,12 @@ async fn main(){
         assert_eq!(c.expected_secret_uid.as_deref(),Some("secret-fixture"));assert_eq!(c.expected_target_uid.as_deref(),Some("target-fixture"));
         let c:Config=serde_json::from_value(json!({"endpoint":"https://hub.invalid","expectedSecretUid":"alias-fixture","expectedTargetUid":"alias-target"})).unwrap();assert_eq!(c.expected_secret_uid.as_deref(),Some("alias-fixture"));assert_eq!(c.expected_target_uid.as_deref(),Some("alias-target"));
         assert!(serde_json::from_value::<Config>(json!({"endpoint":"https://hub.invalid","expectedSecretId":"typo"})).is_err());
+    }
+    #[test]fn merge_patch_has_exactly_one_correct_content_type(){
+        let c=Client::new();let body=json!({"data":{"fixture":"eA=="}});
+        let r=prepared(&c,Method::PATCH,Url::parse("https://kubernetes.default.svc/api/v1/namespaces/fixture/secrets/fixture").unwrap(),None,Some(&body),true).unwrap().build().unwrap();
+        assert_eq!(r.headers().get_all(reqwest::header::CONTENT_TYPE).iter().count(),1);
+        assert_eq!(r.headers()[reqwest::header::CONTENT_TYPE],"application/merge-patch+json");
+        assert_eq!(r.body().unwrap().as_bytes().unwrap(),serde_json::to_vec(&body).unwrap());
     }
 }
