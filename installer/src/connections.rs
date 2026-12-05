@@ -8,6 +8,10 @@ fn endpoint(raw: &str) -> Result<String> {
     ensure!(u.scheme() == "https" && u.host().is_some() && u.username().is_empty() && u.password().is_none() && u.query().is_none() && u.fragment().is_none() && u.path() == "/", "endpoint must be an explicit HTTPS origin without credentials, query, fragment or path");
     Ok(u.as_str().trim_end_matches('/').into())
 }
+fn public_ca(ca: &str) -> Result<()> {
+    ensure!(!ca.contains("PRIVATE KEY") && !reqwest::Certificate::from_pem_bundle(ca.as_bytes())?.is_empty(), "invalid public API CA");
+    Ok(())
+}
 fn private_file(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     let temp = dir.join(format!(".{}-{}.tmp", name, uuid::Uuid::new_v4()));
     let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp)?;
@@ -39,7 +43,7 @@ pub async fn export(p: &crate::Plan, out: &Path, endpoints: &HashMap<String, Str
     let ca_secret = owned_secret(p, &full.namespace, "pillars-infra-root-ca").await?;
     // Only public CA is decoded. No private key, Hub admin, kubeconfig or SA token.
     let ca = crate::identity::value(&ca_secret, "ca.crt")?;
-    ensure!(!ca.contains("PRIVATE KEY") && !reqwest::Certificate::from_pem_bundle(ca.as_bytes())?.is_empty(), "invalid public API CA");
+    public_ca(&ca)?;
     let mut prepared = Vec::new();
     for (name, raw) in endpoints {
         let (_, secret) = allowed.iter().find(|(n, _)| *n == name.as_str()).context("unknown or unavailable product endpoint")?;
@@ -80,6 +84,12 @@ pub async fn export(p: &crate::Plan, out: &Path, endpoints: &HashMap<String, Str
 
 #[cfg(test)] mod tests {
     use super::*;
+    #[test] fn public_ca_rejects_mixed_private_pem() {
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&key).unwrap().pem();
+        assert!(public_ca(&cert).is_ok());
+        assert!(public_ca(&format!("{}{}",cert,key.serialize_pem())).is_err());
+    }
     #[test] fn endpoint_boundary() {
         for s in ["http://localhost", "https://user:pass@host", "https://host/a", "https://host?q=x", "https://host/#x"] { assert!(endpoint(s).is_err(), "{s}"); }
         assert_eq!(endpoint("https://example.com:8443/").unwrap(), "https://example.com:8443");
