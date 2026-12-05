@@ -1,0 +1,80 @@
+# Independent deployment acceptance stages
+
+All stages use customer-owned cluster identities, configuration and private
+artifact storage. Neither installation nor continued operation may require a
+service-backend deployment or RE8CH control endpoint. A successful stage is
+limited to its named components, versions, topology and probes.
+
+| Stage | Environment | Required acceptance |
+| --- | --- | --- |
+| 1 | One independent server, one single-node cluster | Clean bootstrap; real network Chart installation; Pod/Service DNS and HTTP; ingress and egress; deny/allow policy; immutable replay; configuration update and restoration; operation with RE8CH dependencies blocked; restart recovery. |
+| 2 | Two independent servers in one cluster | Cross-node Pod and Service traffic; DNS and policy across nodes; remote endpoints and MTU; workload rescheduling and node return; real consumer continuity and explicit expected interruptions. |
+| 3 | Two independently administered clusters | Independent installation on both targets; authenticated cross-cluster service; separate identities and permissions; disconnect and reconnect; each cluster's local services continue without the other cluster or RE8CH control services. |
+
+Stage 2 is not control-plane HA certification. An embedded-etcd HA deployment
+needs a separate three-or-more-server topology and quorum-failure tests.
+Multiple VMs on one physical host do not qualify independent host failure.
+
+## Stage 1 baseline
+
+Start from a clean Linux server, inventory existing services and preserve SSH
+and host firewall access. Use a pinned single-node K3s build with its bundled
+Flannel and network-policy controller disabled, so the network Chart supplies
+the actual data plane. Disable unrelated bundled services to fit a small test
+host. Keep the Kubernetes API restricted to the customer and local workload
+paths; do not expose an administrator credential publicly.
+
+The first product profile is the repository's digest-pinned Cilium Chart with
+single-node, cluster-pool IPAM, tunneling and one operator. Hubble, Envoy,
+Gateway API, BGP and cross-cluster features are outside this baseline. Their
+absence must not be reported as successful qualification. Use a separate
+small Chart to exercise DNS, HTTP, NodePort and policy with real consumers.
+
+Collect a private preflight snapshot, source/chart/image digests, accepted
+plans, per-operation receipts and consumer-probe results. Publish only coarse
+claims and references. Hostnames, addresses, kubeconfig, passwords, identities,
+raw output and exact runtime timelines stay in private evidence.
+
+Acceptance checklist:
+
+1. The host is inventoried and the selected versions and resource limits are
+   recorded. CPU or memory below the supported recommendation is a stated
+   limitation, not a capacity or performance result.
+2. Bootstrap the cluster and install the real network Chart through the
+   standalone customer adapter. Cilium and its operator become Ready; the
+   node and CoreDNS become Ready.
+3. From an actual test Pod, resolve Service DNS, call the Service and reach a
+   non-RE8CH Internet endpoint. From outside the cluster, call the test ingress
+   endpoint. A NodePort probe qualifies NodePort only, not Gateway API or a
+   public-DNS/TLS product.
+4. Apply deny then allow network-policy settings and verify both responses
+   from the consumer. Clear the policy and verify recovery.
+5. Replay the accepted immutable plan, update the declared HTTP response,
+   restore the previous plan, and verify stable resource identities and real
+   responses throughout the supported operations.
+6. Deny the known RE8CH control/service destinations for host and workload
+   traffic. Verify the denial itself, then repeat immutable delivery and
+   functional probes while the restriction is active. The customer package
+   contains no RE8CH credentials or cluster-specific production bindings.
+7. Restart the cluster service and observe recovery of the network components,
+   node, DNS and external consumer response. Record any interruption.
+8. Wrong target, changed digest, unapproved bootstrap and foreign ownership
+   reject without taking over another writer's resources.
+
+Keep the qualified customer installation available after acceptance, remove
+temporary denial policies and probes that would surprise later use, and keep
+the receipts in the customer's private storage. Do not uninstall or reboot a
+server hosting pre-existing services without an explicit migration plan.
+
+## Later-stage gates
+
+Stage 2 begins only after a second server is explicitly assigned and Stage 1
+has evidence. Record the CNI transport, routing mode, ports and MTU before
+joining the node. Node failure tests must distinguish data-plane resilience
+from loss of a single control plane.
+
+Stage 3 requires two independently authorized targets and an explicit service
+export/import contract. AmongCluster or another selected product must bootstrap
+its own required identity and trust material without the RE8CH backend. Test
+local function, remote function and control reachability separately. A Ready
+connection alone is not functional acceptance.
