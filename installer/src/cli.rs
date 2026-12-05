@@ -87,7 +87,14 @@ pub async fn run_if_requested() -> Result<bool> {
     }
     loop {
         let Json(verified) = crate::verify(State(app.clone()), Path(current.job_id.clone())).await.map_err(engine_error)?;
-        let ready = verified.receipt["verification"] == "workloads_ready";
+        let foundation_ready = verified.status == "applied" && verified.receipt["verification"] == "workloads_ready";
+        let evidence = &verified.receipt["consumerEvidence"];
+        let profile_ready = verified.status == "ready"
+            && verified.receipt["verification"] == "consumer_passed"
+            && evidence["state"] == "consumer_passed"
+            && evidence["checkedAtEpoch"].is_i64()
+            && evidence["proofs"].as_array().is_some_and(|proofs| !proofs.is_empty() && proofs.iter().all(|proof| proof["passed"] == true));
+        let ready = foundation_ready || profile_ready;
         let value = serde_json::to_value(verified)?;
         if let Some(ref p) = out { receipt(p, &value)?; }
         if ready {
