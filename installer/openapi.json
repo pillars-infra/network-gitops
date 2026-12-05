@@ -692,7 +692,7 @@
             }
           }
         },
-        "description": "Only applied tasks can be verified. Workload readiness is separate from consumer DNS/HTTP acceptance; consumerTrafficVerified is not inferred from Pod readiness."
+        "description": "Applied or ready tasks can be checked. An existing fresh consumer proof may be returned; otherwise full-profile verification can queue the final consumer step and return a queued Job. It does not silently repeat every infrastructure step."
       }
     },
     "/openapi.json": {
@@ -796,6 +796,19 @@
               "public",
               "local-only"
             ]
+          },
+          "requiresEnrollment": {
+            "type": "boolean",
+            "description": "When true, the profile needs a private owner enrollment bundle; it is not a flat setting."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "releaseID": {
+            "type": "string"
+          },
+          "releaseDigest": {
+            "type": "string"
           }
         },
         "required": [
@@ -835,6 +848,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "releaseError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Catalog verification error; unavailable profiles must remain disabled."
           }
         },
         "required": [
@@ -907,13 +927,56 @@
               "type": "string"
             },
             "default": {}
+          },
+          "enrollment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Enrollment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "writeOnly": true,
+            "description": "Required only by the edge profile when actually available. Management and foundation reject non-null enrollment material."
           }
         },
         "required": [
           "kubeconfig",
           "inputs"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "profile": {
+                  "const": "edge"
+                }
+              },
+              "required": [
+                "profile"
+              ]
+            },
+            "then": {
+              "required": [
+                "enrollment"
+              ],
+              "properties": {
+                "enrollment": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "enrollment": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
       },
       "NodeFact": {
         "type": "object",
@@ -977,6 +1040,11 @@
             "items": {
               "$ref": "#/components/schemas/NodeFact"
             }
+          },
+          "retention": {
+            "type": "object",
+            "description": "Read-only owner/configuration/identity retention preflight, not a completeness or traffic claim.",
+            "additionalProperties": true
           }
         }
       },
@@ -1016,6 +1084,18 @@
             "items": {
               "$ref": "#/components/schemas/Component"
             }
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total apply and native bootstrap/verification steps, separate from resource document count."
+          },
+          "releaseMode": {
+            "type": "string",
+            "enum": [
+              "public",
+              "local-only"
+            ]
           }
         },
         "required": [
@@ -1058,7 +1138,47 @@
             "type": "string"
           },
           "consumerTrafficVerified": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True only for the explicit task scope in consumerEvidence. Check the separate business/public/cross-cluster flags before making broader claims."
+          },
+          "profile": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "releaseDigest": {
+            "type": "string"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityProof"
+            }
+          },
+          "consumerEvidence": {
+            "$ref": "#/components/schemas/ConsumerEvidence"
+          },
+          "lastResource": {
+            "type": "string"
+          },
+          "lastComponent": {
+            "type": "string"
+          },
+          "lastProof": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "enrollmentProof": {
+            "type": "object",
+            "description": "Non-secret enrollment result only. No private enrollment material.",
+            "additionalProperties": true
           }
         },
         "additionalProperties": true,
@@ -1079,9 +1199,11 @@
               "queued",
               "running",
               "applied",
+              "ready",
               "failed",
               "interrupted"
-            ]
+            ],
+            "description": "ready is a completed full-profile consumer acceptance snapshot. It does not imply business traffic, public delegation or cross-cluster QUIC qualification."
           },
           "completed": {
             "type": "integer",
@@ -1125,6 +1247,177 @@
           "removed",
           "credentialsReleased"
         ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "writeOnly": true,
+        "additionalProperties": false,
+        "required": [
+          "hubUrl",
+          "hubCa",
+          "invitationId",
+          "token",
+          "tenant",
+          "trustDomain"
+        ],
+        "properties": {
+          "hubUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Owner-reachable HTTPS Hub origin only. No credentials, query, fragment or path beyond slash."
+          },
+          "hubCa": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Public Hub CA PEM bundle only; private keys are prohibited."
+          },
+          "invitationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 32,
+            "maxLength": 1024,
+            "description": "Private one-time owner invitation token; never included in responses or receipts."
+          },
+          "tenant": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          },
+          "trustDomain": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "Owner SPIFFE trust domain, using DNS labels; not a RE8CH account."
+          }
+        }
+      },
+      "IdentityProof": {
+        "type": "object",
+        "required": [
+          "name",
+          "uid",
+          "dataSha256",
+          "retained"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "dataSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "retained": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Fingerprint only; no Secret data, tokens or private keys."
+      },
+      "ConsumerProof": {
+        "type": "object",
+        "required": [
+          "task",
+          "passed"
+        ],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "product": {
+            "type": "string"
+          },
+          "mutation": {
+            "type": "boolean"
+          },
+          "statusRead": {
+            "type": "boolean"
+          },
+          "trafficQualification": {
+            "type": "boolean"
+          },
+          "expectedTargetChecked": {
+            "type": "boolean"
+          },
+          "expectedNodesMatched": {
+            "type": "boolean"
+          },
+          "udpDNS": {
+            "type": "boolean"
+          },
+          "tcpDNS": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "ageSeconds": {
+            "type": "integer"
+          },
+          "maximumAgeSeconds": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true,
+        "description": "Actual native task output. Evidence scopes differ by task; a status read is not a data-plane or business-traffic test."
+      },
+      "ConsumerEvidence": {
+        "type": "object",
+        "required": [
+          "state",
+          "checkedAtEpoch",
+          "proofs",
+          "scope",
+          "businessTrafficVerified",
+          "publicDelegationVerified",
+          "crossClusterQuicVerified"
+        ],
+        "properties": {
+          "state": {
+            "const": "consumer_passed"
+          },
+          "checkedAtEpoch": {
+            "type": "integer",
+            "description": "Unix seconds of this acceptance snapshot."
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumerProof"
+            }
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessTrafficVerified": {
+            "type": "boolean"
+          },
+          "publicDelegationVerified": {
+            "type": "boolean"
+          },
+          "crossClusterQuicVerified": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

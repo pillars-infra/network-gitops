@@ -17,6 +17,7 @@ class Handler(SimpleHTTPRequestHandler):
         pass  # Never write credential-bearing request details to logs.
 
     def end_headers(self):
+        self.send_header('Cache-Control','no-store')
         self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
         self.send_header('X-Frame-Options','DENY')
         self.send_header('X-Content-Type-Options','nosniff')

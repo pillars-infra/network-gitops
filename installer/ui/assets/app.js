@@ -11,7 +11,7 @@ function buttons() {
   el('install').disabled = !online || busy || !plan || !el('approve').checked || !!job;
   el('reconnect').disabled = !el('jobID').value.trim() || busy;
   el('resume').disabled = !online || busy || !job || !['failed','interrupted','paused'].includes(job.status);
-  el('verify').disabled = !online || busy || job?.status !== 'applied';
+  el('verify').disabled = !online || busy || !['applied','ready'].includes(job?.status);
 }
 async function localSession() {
   if (sessionToken) return sessionToken;
