@@ -43,7 +43,7 @@ def private_write(path, data):
             os.unlink(temporary)
 
 
-def pack(config, output):
+def pack(config, output, tools=None):
     config = config.resolve()
     spec = yaml.safe_load(config.read_text())
     # Acquisition authenticates through Helm's existing credential store. Only
@@ -59,6 +59,15 @@ def pack(config, output):
              'operations/customer/network_product.py': Path(__file__).read_bytes()}
     for name in RUNTIME:
         files['operations/releases/' + name] = (ROOT / 'operations/releases' / name).read_bytes()
+    for declaration in tools or []:
+        name, expected, source = declaration.split('=', 2)
+        if name not in PRODUCT_TOOLS.values() or len(expected) != 64:
+            raise ValueError('unsupported product CLI or digest')
+        data = Path(source).read_bytes()
+        destination = 'bin/' + name + '.py'
+        if destination in files or digest(data) != expected:
+            raise ValueError('product CLI digest mismatch or duplicate')
+        files[destination] = data
     manifest = {'version': 1, 'kind': 'CustomerNetworkPackage',
                 'files': {name: 'sha256:' + digest(data) for name, data in sorted(files.items())},
                 'functionalVerification': 'unverified'}
@@ -96,6 +105,10 @@ def doctor():
               'functionalVerification': 'unverified',
               'productTools': {name: {'binary': binary, 'available': bool(shutil.which(binary))}
                                for name, binary in PRODUCT_TOOLS.items()}}
+    for name, binary in PRODUCT_TOOLS.items():
+        bundled = ROOT / 'bin' / (binary + '.py')
+        if bundled.is_file():
+            result['productTools'][name] = {'binary': binary, 'available': True, 'source': 'verified-package'}
     for name, args in [('kubectl', ['version', '--client', '-o', 'json']), ('helm', ['version', '--short'])]:
         location = shutil.which(name)
         if not location:
@@ -130,6 +143,8 @@ def main():
     packer = sub.add_parser('pack', help='build a private deterministic offline chart/runtime package')
     packer.add_argument('--config', type=Path, required=True)
     packer.add_argument('--output', type=Path, required=True)
+    packer.add_argument('--tool', action='append', default=[], metavar='NAME=SHA256=PATH',
+                        help='vendor a separately reviewed amongctl or advfab Python script with its accepted digest')
     sub.add_parser('doctor', help='check local dependencies and package integrity; no cluster writes or access')
     index = sub.add_parser('evidence', help='index private regression evidence without copying its contents')
     index.add_argument('--directory', type=Path, required=True)
@@ -149,6 +164,13 @@ def main():
     # Product binaries own their auth, policy, flags and versioned lifecycle.
     if len(sys.argv) > 1 and sys.argv[1] in PRODUCT_TOOLS:
         binary = PRODUCT_TOOLS[sys.argv[1]]
+        bundled = ROOT / 'bin' / (binary + '.py')
+        if bundled.is_file():
+            try:
+                package_check()
+            except (ValueError, OSError, KeyError):
+                p.exit(1, 'Package integrity check failed.\n')
+            os.execv(sys.executable, [sys.executable, str(bundled), *sys.argv[2:]])
         location = shutil.which(binary)
         if not location:
             p.exit(1, binary + ' is not installed; install a reviewed pinned product CLI separately.\n')
@@ -170,7 +192,7 @@ def main():
                                   '-n', args.namespace, 'exec', 'deployment/' + args.deployment,
                                   '--', 'python3', '-m', 'public_edge_manager.edgectl', *forwarded])
         elif args.action == 'pack':
-            pack(args.config, args.output)
+            pack(args.config, args.output, args.tool)
         elif args.action == 'doctor':
             raise SystemExit(doctor())
         else:

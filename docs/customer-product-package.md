@@ -19,6 +19,20 @@ python operations/customer/network_product.py pack \
   --config /private/customer/network.yaml --output /private/customer/network.tgz
 ```
 
+Optionally vendor separately reviewed Python product CLIs in that same package:
+
+```sh
+python operations/customer/network_product.py pack \
+  --config /private/customer/network.yaml --output /private/customer/network.tgz \
+  --tool amongctl=<accepted-script-sha256>=/private/source/amongctl.py \
+  --tool advfab=<accepted-script-sha256>=/private/source/advfab.py
+```
+
+Each supplied script must match the caller's accepted SHA-256; unsupported names,
+duplicates and changed bytes reject. Scripts are versioned independently of the
+installer. Review their source and test the selected versions together; a hash
+pins bytes without granting provenance or product qualification.
+
 The package vendors verified chart bytes and the exact customer installer source;
 OCI access occurs only during packing. Its `.sha256` sidecar identifies the whole
 archive. Verify that checksum against an independently trusted signature or CI
@@ -75,15 +89,18 @@ installation/chart edit. The unified entry point forwards arguments unchanged;
 product CLIs retain their own authorization, UID fences and read/write semantics:
 
 ```sh
-./network-product among --kubeconfig /private/customer/kubeconfig --context customer status
+./network-product among --kubeconfig /private/customer/kubeconfig --context customer --namespace default status
 ./network-product advfab --help
 ./network-product edge --kubeconfig /private/customer/kubeconfig --context customer \
   --namespace public-edge-system --deployment public-edge-manager-cli -- status
 ```
 
-`among` and `advfab` require separately installed, reviewed `amongctl` and `advfab`
-executables on PATH. Candidate scripts are not claimed as published binaries or
-silently downloaded. `doctor` reports availability without claiming product
+`among` and `advfab` prefer the digest-checked scripts explicitly included by
+`--tool`, running them with the selected package Python. Without bundled scripts,
+they use separately installed, reviewed `amongctl` and `advfab` executables on
+PATH. Candidate scripts are not claimed as published binaries or silently
+downloaded. Run `./network-product among --version` and
+`./network-product advfab --version` to inspect the actual CLI versions. `doctor` reports availability without claiming product
 compatibility. The PublicEdge CLI currently expects in-cluster service-account
 credentials; `edge` therefore uses explicit kubectl target/namespace/Deployment
 and executes `python3 -m public_edge_manager.edgectl` there (also compatible with

@@ -117,3 +117,29 @@ def test_daily_cli_forwarding_requires_explicit_target_and_preserves_arguments(t
     among.chmod(0o700)
     p = subprocess.run(cli + ['among', '--context', 'owner', 'status'], env=env, check=True, capture_output=True, text=True)
     assert json.loads(p.stdout) == ['--context', 'owner', 'status']
+
+
+def test_reviewed_daily_scripts_are_vendored_and_preferred_over_path(tmp_path):
+    config = fixture(tmp_path)
+    source = tmp_path / 'reviewed.py'
+    source.write_text('import json,sys\nprint(json.dumps({"version":"test-only", "args":sys.argv[1:]}))\n')
+    sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    package = tmp_path / 'with-cli.tgz'
+    declarations = [name + '=' + sha + '=' + str(source) for name in ('amongctl', 'advfab')]
+    product.pack(config, package, declarations)
+    target = tmp_path / 'with-cli'
+    target.mkdir()
+    with tarfile.open(package) as tar:
+        tar.extractall(target, filter='data')
+    cli = [sys.executable, str(target / 'operations/customer/network_product.py')]
+    for name in ('among', 'advfab'):
+        p = subprocess.run(cli + [name, '--version'], capture_output=True, text=True, check=True)
+        assert json.loads(p.stdout) == {'version': 'test-only', 'args': ['--version']}
+        p = subprocess.run(cli + [name, '--context', 'test', 'status'], capture_output=True, text=True, check=True)
+        assert json.loads(p.stdout)['args'] == ['--context', 'test', 'status']
+    bad = ['amongctl=' + '0' * 64 + '=' + str(source)]
+    with pytest.raises(ValueError, match='digest mismatch'):
+        product.pack(config, tmp_path / 'bad-cli.tgz', bad)
+    (target / 'bin/amongctl.py').write_text('print("modified")')
+    p = subprocess.run(cli + ['among', '--version'], capture_output=True, text=True)
+    assert p.returncode != 0 and 'integrity' in p.stderr
