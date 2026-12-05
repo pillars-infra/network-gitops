@@ -1,0 +1,130 @@
+# Customer network product package
+
+`operations/customer/network_product.py` builds a private, deterministic offline
+chart/runtime package and provides one command entry point for initial delivery
+and daily product CLIs. It does not contact service-backend or RE8CH. The package
+is customer configuration, not a universal production preset; among-clusters,
+AdvFab and PublicEdge retain their own versioned interfaces and qualification.
+
+## Build once, install with the customer's identity
+
+The build environment needs Python 3.10+, PyYAML 6.0.3 and Helm. Use the reviewed
+customer configuration described in [customer-installation.md](customer-installation.md),
+with digest-pinned chart and image artifacts and existing Secret references.
+Keep this package private: values can contain private topology. Do not include
+credentials, invitation values, kubeconfigs or private keys in chart values.
+
+```sh
+python operations/customer/network_product.py pack \
+  --config /private/customer/network.yaml --output /private/customer/network.tgz
+```
+
+The package vendors verified chart bytes and the exact customer installer source;
+OCI access occurs only during packing. Its `.sha256` sidecar identifies the whole
+archive. Verify that checksum against an independently trusted signature or CI
+artifact record before extracting. Internal checksums detect accidental changes;
+they do not authenticate a manifest that an attacker can replace. Package output
+and the checksum sidecar are mode 0600. No download-and-execute shell pipeline is
+used.
+
+Transport the archive through customer artifact storage, verify it, and extract
+into a private directory. Python 3.10+, PyYAML 6.0.3, Helm and kubectl must already
+be installed from the customer's pinned toolchain. For air-gapped sites, supply
+those dependencies and container images through the customer's reviewed offline
+wheelhouse/tool/image mirror; the package does not silently fetch dependencies.
+`requirements.txt` pins PyYAML, but does not vendor a wheel or pin the operating
+system binaries. Set `NETWORK_PRODUCT_PYTHON` to the intended virtualenv Python.
+
+```sh
+export NETWORK_PRODUCT_PYTHON=/private/toolchain/bin/python
+./network-product doctor
+./network-product prepare --driver helm \
+  --config ./customer.yaml --kubeconfig /private/customer/kubeconfig \
+  --context customer --plan /private/evidence/install-plan.json
+```
+
+`doctor` validates packaged file digests and local tool availability without
+contacting a cluster. Pin and review the tool versions it reports. `prepare`
+reads the explicitly selected target identity and produces the private plan and
+its digest using the existing driver. It does not authorize installation. Review
+product prerequisites, API admission, migrations and the plan before accepting
+that digest. Then one command performs the authorized delivery:
+
+```sh
+./network-product apply --driver helm \
+  --kubeconfig /private/customer/kubeconfig --context customer \
+  --plan /private/evidence/install-plan.json --digest sha256:<accepted-plan-digest> \
+  --receipt /private/evidence/install-receipt.json --bootstrap
+```
+
+Use `--bootstrap` only when the reviewed inventory needs it. This flag permits
+reviewed bootstrap objects; it does not invent a missing namespace. Create a
+customer-owned namespace through an explicit reviewed step, or include its
+Namespace object in the authorized chart inventory. Existing identity,
+namespace, ownership and Helm revision fences remain enforced. SSA and native
+Helm differ in restoration/replay behavior; see the driver documentation.
+Missing prerequisites or a failing later stage may leave partial delivery.
+There is no automatic rollback, pruning, ownership adoption or credential grant.
+The package deliberately does not turn an arbitrary first-time administrative
+installation into an unreviewed one-click grant.
+
+## Daily operations
+
+Repeated configuration adjustments belong in the product CLI rather than an
+installation/chart edit. The unified entry point forwards arguments unchanged;
+product CLIs retain their own authorization, UID fences and read/write semantics:
+
+```sh
+./network-product among --kubeconfig /private/customer/kubeconfig --context customer status
+./network-product advfab --help
+./network-product edge --kubeconfig /private/customer/kubeconfig --context customer \
+  --namespace public-edge-system --deployment public-edge-manager-cli -- status
+```
+
+`among` and `advfab` require separately installed, reviewed `amongctl` and `advfab`
+executables on PATH. Candidate scripts are not claimed as published binaries or
+silently downloaded. `doctor` reports availability without claiming product
+compatibility. The PublicEdge CLI currently expects in-cluster service-account
+credentials; `edge` therefore uses explicit kubectl target/namespace/Deployment
+and executes `python3 -m public_edge_manager.edgectl` there (also compatible with
+the released image that lacks the console entry point), without copying its token. It does not pretend a
+local edgectl supports kubeconfig. A Deployment may have multiple containers;
+qualify its default CLI container before use. Installation, product migrations
+and daily state mutations remain independently reviewable operations.
+
+## Maintenance evidence and regression
+
+Keep each test run in a customer-owned private directory with: reviewed plan,
+delivery receipt and diagnostics; product/chart/image/tool versions; target
+identity fingerprints; pre/post state; exact CLI operation; positive/negative
+functional probes; restoration result; and known limits. Keep credentials in
+their existing Secret stores, not in that directory. Retain failed attempts as
+well as successes. A delivery receipt alone never means functional acceptance.
+
+```sh
+./network-product evidence --directory /private/evidence/run \
+  --output /private/evidence/run-index.json
+```
+
+The index contains relative filenames, byte sizes and SHA-256 hashes only. It
+refuses symlinks and self-indexing, is mode 0600, and leaves
+`functionalVerification=unverified`. It neither copies raw files nor declares a
+test passed. Store both index and source artifacts durably in customer storage;
+a local temporary directory is not a backup. Public maintenance material must
+be separately sanitized under the repository privacy contract.
+
+Regression entry points:
+
+```sh
+python -m pytest -q tests/test_network_product_package.py
+NETWORK_CUSTOMER_TEST_KUBECONFIG=/private/kind.yaml \
+NETWORK_CUSTOMER_TEST_CONTEXT=kind-network-package \
+python -m pytest -q tests/test_network_product_package.py
+```
+
+The opt-in test uses an explicitly selected disposable kind cluster to install
+from the extracted package, replay the accepted plan, verify stable Service UID
+and consume real HTTP. Distribution tests cover byte reproducibility, rejected
+chart/runtime tampering, private output, evidence boundaries and explicit daily
+CLI forwarding. These tests qualify packaging, not product-specific production
+networking or CLI business semantics.
