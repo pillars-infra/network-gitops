@@ -2,6 +2,9 @@
 import json,os,socket,ssl,time,urllib.request
 root='/var/run/secrets/kubernetes.io/serviceaccount/'
 ctx=ssl.create_default_context(cafile=root+'ca.crt')
+ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+transport_ctx=ssl.create_default_context()
+transport_ctx.minimum_version=ssl.TLSVersion.TLSv1_2
 api='https://'+os.environ['KUBERNETES_SERVICE_HOST']+':'+os.environ['KUBERNETES_SERVICE_PORT']
 name=os.environ['EDGE_NAME'];address=os.environ['EDGE_ADDRESS'];hostname=os.environ['EDGE_HOSTNAME']
 while True:
@@ -9,7 +12,7 @@ while True:
     for proto,port in [('http',80),('https',443)]:
         try:
             s=socket.create_connection((address,port),timeout=3)
-            if proto=='https':s=ssl.create_default_context().wrap_socket(s,server_hostname=hostname)
+            if proto=='https':s=transport_ctx.wrap_socket(s,server_hostname=hostname)
             with s:
                 s.sendall(('GET /ready HTTP/1.1\r\nHost: '+hostname+'\r\nConnection: close\r\n\r\n').encode())
                 measured[proto]=s.recv(256).split(b' ')[1]==b'200'
