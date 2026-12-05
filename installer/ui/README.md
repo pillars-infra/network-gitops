@@ -12,9 +12,10 @@ The engine's capabilities determine available profiles. Profiles marked
 unavailable, unknown legacy profiles, and unsupported settings schemas stay
 disabled. Flat string and enum settings are rendered from the actual schema;
 locally built artifacts are labeled `local-only`, without a public release claim.
-Foundation is the currently accepted installation profile. Complete-profile
-acceptance must use the actual complete bundle and API response, not fixtures.
-SSH server bootstrap and uninstall are unavailable and visibly disabled.
+Foundation installation and complete management upgrades have actual acceptance
+against the real engine. Complete-profile acceptance uses real bundles and
+consumer receipts, without synthetic capabilities. SSH bootstrap remains visibly
+disabled; this installer API exposes no uninstall action.
 Kubeconfig stays in page memory until cleared or the page is closed. Job state
 is not persisted in browser storage. Clearing the page does not cancel an
 already submitted server-side task.
@@ -22,6 +23,13 @@ already submitted server-side task.
 The node table shows only real facts returned by the target API in the plan.
 No editable control overrides a Node UID, IP, Pod CIDR, readiness or reported
 inventory completeness. Missing facts remain explicitly unavailable.
+
+Profiles declaring `requiresEnrollment` require a private JSON file from the
+customer's management service. Only its six declared fields are accepted, with a
+64 KiB bound; private-key PEMs, malformed JSON and unknown fields are rejected
+before any plan request. File contents remain in JavaScript memory and are never
+rendered, logged or written to browser storage. Clearing credentials, switching
+profiles, and stale file-read completion cannot resurrect cleared material.
 
 The engine permits only explicitly configured loopback UI origins and Host
 headers. A same-origin JSON handshake with a custom client header obtains an
@@ -39,5 +47,11 @@ operation to release its credentials; a failed release is reported in the UI.
 Local Chrome against the live Rust engine has verified foundation plan creation,
 explicit approval, configuration invalidation, credential clearing, invalid
 credential errors and persisted job readback. Workload verification is separate
-from apply completion and consumer traffic acceptance. Full-product installation,
-SSH provisioning and browser-driven full install/recovery are not yet accepted.
+from apply completion and consumer traffic acceptance. Real management upgrades
+have also checked typed NodePort settings, all 98 task steps, consumer evidence,
+identity retention, non-default Fabric settings and retention of a configured
+PublicEdge service. Consumer scopes exclude unverified business traffic, public
+delegation and cross-cluster QUIC. The edge GUI has verified actual private-file
+import, target-specific plan, approval gating and clearing; edge apply was
+separately exercised by the CLI, not repeated through the GUI. SSH provisioning
+is not accepted.

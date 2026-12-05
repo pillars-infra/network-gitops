@@ -3,10 +3,11 @@ const el = id => document.getElementById(id);
 let online = false, busy = false, plan = null, job = null, timer = null, generation = 0;
 let sessionToken = null, sessionRequest = null;
 let profiles = [], settingInputs = new Map(), renderedProfile = null;
+let privateEnrollment = null;
 const show = value => JSON.stringify(value, null, 2);
 function buttons() {
   el('engineReconnect').disabled = busy;
-  el('plan').disabled = !online || busy || !selectedProfile()?.usable || !el('kubeconfig').value.trim() || !el('apiServerHost').value.trim();
+  el('plan').disabled = !online || busy || !selectedProfile()?.usable || !el('kubeconfig').value.trim() || !el('apiServerHost').value.trim() || (selectedProfile()?.requiresEnrollment===true && !privateEnrollment);
   el('approve').disabled = !plan || busy;
   el('install').disabled = !online || busy || !plan || !el('approve').checked || !!job;
   el('reconnect').disabled = !el('jobID').value.trim() || busy;
@@ -47,6 +48,20 @@ async function releasePlan(value) {
 }
 function invalidate() { generation++; const old=plan;plan = null;releasePlan(old);el('approve').checked = false; el('planResult').textContent = '配置已变更，请重新生成计划。';el('nodes').textContent='配置已变更，请重新读取节点发现结果。'; buttons(); }
 function selectedProfile() {return profiles.find(value=>value.id===el('profile').value);}
+function enrollmentMaterial() {
+  if(selectedProfile()?.requiresEnrollment!==true) return undefined;
+  if(!privateEnrollment) throw new Error('请先导入管理端签发的私密加入配置文件。');
+  return privateEnrollment;
+}
+function parseEnrollment(text) {
+  if(text.length>65536) throw new Error('加入配置不能超过 64 KiB。');
+  if(/PRIVATE KEY/.test(text)) throw new Error('加入配置只接受公开 Hub CA，不能包含私钥。');
+  let value;try{value=JSON.parse(text);}catch{throw new Error('加入配置必须是合法 JSON 对象。');}
+  const fields=['hubUrl','hubCa','invitationId','token','tenant','trustDomain'];
+  if(!value || Array.isArray(value) || typeof value!=='object' || Object.keys(value).some(key=>!fields.includes(key)) || fields.some(key=>typeof value[key]!=='string' || !value[key].trim())) throw new Error('加入配置必须包含完整的 hubUrl、hubCa、invitationId、token、tenant、trustDomain 字符串字段。');
+  if(Object.values(value).some(item=>/PRIVATE KEY/.test(item))) throw new Error('加入配置只接受公开 Hub CA，不能包含私钥。');
+  return value;
+}
 function supportedSettings(schema) {
   if (!schema) return false;
   try {
@@ -55,8 +70,11 @@ function supportedSettings(schema) {
 }
 function renderSettings() {
   const profile=selectedProfile();
+  if(renderedProfile!==null && renderedProfile!==profile?.id) invalidate();
+  if(renderedProfile!==profile?.id){privateEnrollment=null;el('enrollmentFile').value='';}
   const previous=renderedProfile===profile?.id ? new Map([...settingInputs].map(([key,input])=>[key,input.value])) : new Map();
   settingInputs=new Map();renderedProfile=profile?.id;el('settingsFields').replaceChildren();
+  el('enrollmentFields').hidden=profile?.requiresEnrollment!==true;
   el('profileComponents').textContent=profile?.componentIds?.length ? `包含组件：${profile.componentIds.join('、')}` : '组件清单以引擎返回的安装计划为准。';
   el('releaseMode').textContent=profile?.releaseMode==='local-only' ? '本地候选制品：当前配置尚不能作为公开的一键安装版本分发。' : profile?.releaseMode==='public' ? '使用已公开的固定版本制品。' : '制品发布状态由引擎计划核验。';
   el('settingsWarning').textContent=profile?.usable ? '' : '当前配置不可安装，或包含此界面尚不支持的参数类型。';
@@ -127,6 +145,7 @@ function poll() {
   },1500);
 }
 el('plan').onclick = () => action(async () => {
+  const enrollment=enrollmentMaterial();
   for(const input of settingInputs.values()) {
     let valid=true;
     try {if(input.value && input.dataset.schemaPattern) valid=new RegExp(input.dataset.schemaPattern,'u').test(input.value);} catch {valid=false;}
@@ -139,7 +158,7 @@ el('plan').onclick = () => action(async () => {
   for (const key of ['podCIDR','serviceCIDR','apiServerHost','apiServerPort']) inputs[`network.${key}`] = el(key).value.trim();
   inputs['network.kubeProxyReplacement'] = String(el('kubeProxyReplacement').checked);
   const settings=Object.fromEntries([...settingInputs].filter(([,input])=>!input.disabled && (input.value!=='' || input.required)).map(([key,input])=>[key,input.value]));
-  const result = await api('/v1/plans',{kubeconfig:el('kubeconfig').value,inputs,profile:el('profile').value,namespace:el('namespace').value.trim(),settings});
+  const result = await api('/v1/plans',{kubeconfig:el('kubeconfig').value,inputs,profile:el('profile').value,namespace:el('namespace').value.trim(),settings,...(enrollment?{enrollment}:{})});
   if (current !== generation) {await releasePlan(result);return;}
   plan = result;
   el('planResult').textContent = show(plan);
@@ -159,9 +178,21 @@ el('approve').onchange = buttons;
 el('engineReconnect').onclick = () => action(connect);
 el('jobID').oninput = () => { job = null; buttons(); };
 for(const id of ['kubeconfig','podCIDR','serviceCIDR','apiServerHost','apiServerPort','kubeProxyReplacement','provider','namespace']) el(id).addEventListener('input',invalidate);
-el('profile').onchange=()=>{invalidate();renderSettings();buttons();};
+el('profile').onchange=()=>{privateEnrollment=null;el('enrollmentFile').value='';invalidate();renderSettings();buttons();};
+el('enrollmentFile').onchange=async()=>{
+  privateEnrollment=null;invalidate();const current=generation;const file=el('enrollmentFile').files?.[0];if(!file)return;
+  el('enrollmentStatus').textContent='正在读取加入配置…';
+  const stale=()=>{if(current===generation)return false;if(el('enrollmentFile').files?.[0]===file){el('enrollmentFile').value='';el('enrollmentStatus').textContent='集群配置已变化，请重新导入加入配置。';}return true;};
+  if(file.size>65536){el('error').textContent='加入配置文件不能超过 64 KiB。';el('enrollmentStatus').textContent='未读入加入配置。';el('enrollmentFile').value='';return;}
+  try {
+    const text=await file.text();if(stale())return;
+    privateEnrollment=parseEnrollment(text);
+    el('enrollmentStatus').textContent='私密加入配置已读入本页内存。内容不会写入浏览器存储。';el('error').textContent='';buttons();
+  }catch(error){if(stale())return;privateEnrollment=null;el('enrollmentFile').value='';el('enrollmentStatus').textContent='未读入加入配置。';el('error').textContent=error.message;buttons();}
+};
 el('clear').onclick = async () => {
-  generation++; clearTimeout(timer); const old=plan;el('kubeconfig').value='';el('jobID').value=''; plan=null;job=null;el('approve').checked=false;
+  generation++; clearTimeout(timer); const old=plan;el('kubeconfig').value='';privateEnrollment=null;el('enrollmentFile').value='';el('jobID').value=''; plan=null;job=null;el('approve').checked=false;
+  el('enrollmentStatus').textContent='仅保留在当前页内存，清除凭据时一并清空。';
   el('planResult').textContent='凭据和计划已清除。';el('jobStatus').textContent='已清除当前界面中的任务引用。正在运行的服务端任务不会因此取消。';
   el('receipt').textContent='实际验证结果将在这里显示。';el('error').textContent='';el('progress').value=0;buttons();
   el('nodes').textContent='生成计划后读取真实节点信息。';
