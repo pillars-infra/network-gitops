@@ -1,0 +1,448 @@
+{
+  "schemaVersion": 1,
+  "componentId": "fabric-api",
+  "resources": [
+    {
+      "resourceId": "v1/ServiceAccount/pillars-system/fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {
+          "name": "fabric-api-fabric-api",
+          "namespace": "pillars-system"
+        },
+        "automountServiceAccountToken": false
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//pillars-system-fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+          "name": "pillars-system-fabric-api-fabric-api"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "networking.advfab.org"
+            ],
+            "resources": [
+              "advancedfabrics"
+            ],
+            "resourceNames": [
+              "pillars-fabric"
+            ],
+            "verbs": [
+              "get",
+              "patch"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//pillars-system-fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRoleBinding",
+        "metadata": {
+          "name": "pillars-system-fabric-api-fabric-api"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "ClusterRole",
+          "name": "pillars-system-fabric-api-fabric-api"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "fabric-api-fabric-api",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "Role",
+        "metadata": {
+          "name": "fabric-api-fabric-api",
+          "namespace": "pillars-system"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "services/proxy"
+            ],
+            "resourceNames": [
+              "advanced-fabric-observation-api",
+              "advanced-fabric-observation-api:8080"
+            ],
+            "verbs": [
+              "get"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {
+          "name": "fabric-api-fabric-api",
+          "namespace": "pillars-system"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Role",
+          "name": "fabric-api-fabric-api"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "fabric-api-fabric-api",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "fabric-api-fabric-api",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "type": "ClusterIP",
+          "selector": {
+            "app.kubernetes.io/name": "fabric-api-fabric-api"
+          },
+          "ports": [
+            {
+              "name": "https",
+              "port": 8443,
+              "targetPort": "https"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apps/v1/Deployment/pillars-system/fabric-api-fabric-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "fabric-api-fabric-api",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "replicas": 1,
+          "strategy": {
+            "type": "Recreate",
+            "rollingUpdate": null
+          },
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "fabric-api-fabric-api"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "fabric-api-fabric-api"
+              }
+            },
+            "spec": {
+              "serviceAccountName": "fabric-api-fabric-api",
+              "automountServiceAccountToken": false,
+              "securityContext": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "containers": [
+                {
+                  "name": "api",
+                  "image": "ghcr.io/pillars-infra/advanced-fabrics-core-api@sha256:16e924a995203d49ef7e9ffaa8cb04b7f29d29909364a718a54e77b47fdf362d",
+                  "imagePullPolicy": "IfNotPresent",
+                  "env": [
+                    {
+                      "name": "PRODUCT_LISTEN",
+                      "value": "0.0.0.0:8443"
+                    },
+                    {
+                      "name": "PRODUCT_KUBE_URL",
+                      "value": "https://kubernetes.default.svc:443"
+                    },
+                    {
+                      "name": "PRODUCT_KUBE_CA_FILE",
+                      "value": "/var/run/pillars-kubernetes/ca.crt"
+                    },
+                    {
+                      "name": "PRODUCT_SA_TOKEN_FILE",
+                      "value": "/var/run/pillars-kubernetes/token"
+                    },
+                    {
+                      "name": "PRODUCT_API_TOKEN_FILE",
+                      "value": "/auth/token"
+                    },
+                    {
+                      "name": "PRODUCT_TLS_CERT_FILE",
+                      "value": "/tls/tls.crt"
+                    },
+                    {
+                      "name": "PRODUCT_TLS_KEY_FILE",
+                      "value": "/tls/tls.key"
+                    },
+                    {
+                      "name": "PRODUCT_NAMESPACE",
+                      "value": "pillars-system"
+                    },
+                    {
+                      "name": "PRODUCT_INSTANCE",
+                      "value": "pillars-fabric"
+                    },
+                    {
+                      "name": "PRODUCT_OBSERVATION_SERVICE",
+                      "value": "advanced-fabric-observation-api"
+                    }
+                  ],
+                  "ports": [
+                    {
+                      "name": "https",
+                      "containerPort": 8443
+                    }
+                  ],
+                  "readinessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/openapi.json",
+                      "port": "https"
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/openapi.json",
+                      "port": "https"
+                    },
+                    "initialDelaySeconds": 5
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "500m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "25m",
+                      "memory": "48Mi"
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "identity",
+                      "mountPath": "/var/run/pillars-kubernetes",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "auth",
+                      "mountPath": "/auth",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "tls",
+                      "mountPath": "/tls",
+                      "readOnly": true
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "identity",
+                  "projected": {
+                    "defaultMode": 288,
+                    "sources": [
+                      {
+                        "serviceAccountToken": {
+                          "path": "token",
+                          "expirationSeconds": 3600
+                        }
+                      },
+                      {
+                        "configMap": {
+                          "name": "kube-root-ca.crt",
+                          "items": [
+                            {
+                              "key": "ca.crt",
+                              "path": "ca.crt"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "auth",
+                  "secret": {
+                    "secretName": "fabric-api-auth",
+                    "defaultMode": 288,
+                    "items": [
+                      {
+                        "key": "token",
+                        "path": "token"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "tls",
+                  "secret": {
+                    "secretName": "fabric-api-tls",
+                    "defaultMode": 288,
+                    "items": [
+                      {
+                        "key": "tls.crt",
+                        "path": "tls.crt"
+                      },
+                      {
+                        "key": "tls.key",
+                        "path": "tls.key"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ServiceAccount/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//pillars-system-fabric-api-fabric-api",
+      "jsonPointer": "/metadata/name",
+      "expectedBase": "pillars-system-fabric-api-fabric-api",
+      "template": "${installation.namespace}-fabric-api-fabric-api"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//pillars-system-fabric-api-fabric-api",
+      "jsonPointer": "/metadata/name",
+      "expectedBase": "pillars-system-fabric-api-fabric-api",
+      "template": "${installation.namespace}-fabric-api-fabric-api"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//pillars-system-fabric-api-fabric-api",
+      "jsonPointer": "/roleRef/name",
+      "expectedBase": "pillars-system-fabric-api-fabric-api",
+      "template": "${installation.namespace}-fabric-api-fabric-api"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//pillars-system-fabric-api-fabric-api",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/fabric-api-fabric-api",
+      "jsonPointer": "/spec/template/spec/containers/0/env/7/value",
+      "expectedBase": "pillars-system"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "deployment-ready",
+      "resourceId": "apps/v1/Deployment/pillars-system/fabric-api-fabric-api",
+      "timeoutSeconds": 240
+    }
+  ],
+  "excludedHelmResources": []
+}

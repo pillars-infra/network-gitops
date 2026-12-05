@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "candidate": "installer-v0.1.0-candidate.1",
+  "installerCoreCommit": "43f7dedae088e87a6ca6d8bbacc99dd9703c45aa",
+  "catalogProducerCommit": "76a4aa26ffd9935c35ed19b8789fc927636a4904",
+  "rendererSHA256": "686183aafdb18882d83c83911687686492c952e3da694b8c598d84c64ba3ae4c",
+  "componentSources": [
+    {
+      "repository": "https://github.com/pillars-infra/public-edge-manager",
+      "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda",
+      "release": "api-v0.1.0-candidate.1",
+      "manifestURL": "https://github.com/pillars-infra/public-edge-manager/releases/download/api-v0.1.0-candidate.1/delivery-manifest.json",
+      "manifestSHA256": "70af100d066c70eb8b59a6a9983749ffc94a5767059f0613edc8300d09f27d61",
+      "images": {
+        "api": "ghcr.io/pillars-infra/public-edge-manager-api@sha256:2a424c229649d74beb5841a32cc674b80e6623b6cc624f3916adcd9b57ed53f5",
+        "runtime": "ghcr.io/pillars-infra/public-edge-manager@sha256:cfb6378683439360293029e203007fee8c1f4a3266cedd3029e74395c331c41d"
+      }
+    },
+    {
+      "repository": "https://github.com/pillars-infra/advanced-fabrics-core",
+      "sourceCommit": "0b01baa149bd5b134498314c6c877ed9a7e14c78",
+      "release": "api-v0.1.0-candidate.1",
+      "manifestURL": "https://github.com/pillars-infra/advanced-fabrics-core/releases/download/api-v0.1.0-candidate.1/delivery-manifest.json",
+      "manifestSHA256": "bcfcce44cf949b503aae001265f67eb3d8759bdc922f62a3f5070c793b49462a",
+      "images": {
+        "api": "ghcr.io/pillars-infra/advanced-fabrics-core-api@sha256:16e924a995203d49ef7e9ffaa8cb04b7f29d29909364a718a54e77b47fdf362d"
+      }
+    },
+    {
+      "repository": "https://github.com/pillars-infra/among-clusters",
+      "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+      "release": "api-v0.1.0-candidate.1",
+      "manifestURL": "https://github.com/pillars-infra/among-clusters/releases/download/api-v0.1.0-candidate.1/delivery-manifest.json",
+      "manifestSHA256": "0b00f468ea01a47e0627b9763c79d46aacc8d732c12e2687cf1046ad04465125",
+      "images": {
+        "api": "ghcr.io/pillars-infra/among-clusters-api@sha256:8d9d7f51a4b97f1145cc92c7c32568eae01d0311ed40102943a29b163b07d582",
+        "runtime": "ghcr.io/pillars-infra/among-clusters@sha256:a82d2dd6dedfc39ddd9859dcf09292b41510189fbc80ea85aecc9a3202898428"
+      }
+    }
+  ],
+  "taskImageBinding": "same tagged source; workflow replaces ${PILLARS_TASK_IMAGE} with published multiarch digest",
+  "acceptanceScope": "public component provenance verified separately; synthesized public full catalog has not yet completed a fresh full installation"
+}

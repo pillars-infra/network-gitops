@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 1,
+  "componentId": "among-agent",
+  "resources": [
+    {
+      "resourceId": "v1/ServiceAccount/pillars-system/among-clusters-agent",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {
+          "name": "among-clusters-agent",
+          "namespace": "pillars-system"
+        }
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//among-clusters-agent-observer",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+          "name": "among-clusters-agent-observer"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "services"
+            ],
+            "verbs": [
+              "get",
+              "list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//among-clusters-agent-observer",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRoleBinding",
+        "metadata": {
+          "name": "among-clusters-agent-observer"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "ClusterRole",
+          "name": "among-clusters-agent-observer"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "among-clusters-agent",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/among-clusters-agent-identity",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "Role",
+        "metadata": {
+          "name": "among-clusters-agent-identity",
+          "namespace": "pillars-system"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "secrets"
+            ],
+            "resourceNames": [
+              "among-clusters-agent-identity"
+            ],
+            "verbs": [
+              "get",
+              "update"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "secrets"
+            ],
+            "verbs": [
+              "create"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "configmaps"
+            ],
+            "resourceNames": [
+              "among-clusters-service-routes"
+            ],
+            "verbs": [
+              "get",
+              "update"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "configmaps"
+            ],
+            "verbs": [
+              "create"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/among-clusters-agent-identity",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {
+          "name": "among-clusters-agent-identity",
+          "namespace": "pillars-system"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Role",
+          "name": "among-clusters-agent-identity"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "among-clusters-agent"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "among-clusters-agent",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "strategy": {
+            "type": "Recreate",
+            "rollingUpdate": null
+          },
+          "replicas": 1,
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "among-clusters-agent"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "among-clusters-agent"
+              }
+            },
+            "spec": {
+              "serviceAccountName": "among-clusters-agent",
+              "automountServiceAccountToken": false,
+              "securityContext": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "containers": [
+                {
+                  "name": "agent",
+                  "image": "ghcr.io/pillars-infra/among-clusters@sha256:a82d2dd6dedfc39ddd9859dcf09292b41510189fbc80ea85aecc9a3202898428",
+                  "command": [
+                    "/agent"
+                  ],
+                  "env": [
+                    {
+                      "name": "CLUSTER_ID",
+                      "value": "pillars-cluster-placeholder"
+                    },
+                    {
+                      "name": "TENANT",
+                      "value": "pillars-tenant-placeholder"
+                    },
+                    {
+                      "name": "TRUST_DOMAIN",
+                      "value": "pillars-trust-placeholder.invalid"
+                    },
+                    {
+                      "name": "HUB_CA_FILE",
+                      "value": "/hub-ca/ca.crt"
+                    },
+                    {
+                      "name": "HUB_ENDPOINT",
+                      "value": "https://among-clusters-hub.pillars-system.svc:443"
+                    },
+                    {
+                      "name": "SYNC_INTERVAL",
+                      "value": "15s"
+                    },
+                    {
+                      "name": "IDENTITY_SECRET",
+                      "value": "among-clusters-agent-identity"
+                    },
+                    {
+                      "name": "POD_NAMESPACE",
+                      "valueFrom": {
+                        "fieldRef": {
+                          "fieldPath": "metadata.namespace"
+                        }
+                      }
+                    },
+                    {
+                      "name": "INVITATION_TOKEN",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "name": "among-clusters-invitation",
+                          "key": "token",
+                          "optional": true
+                        }
+                      }
+                    },
+                    {
+                      "name": "INVITATION_ID",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "name": "among-clusters-invitation",
+                          "key": "invitation-id",
+                          "optional": true
+                        }
+                      }
+                    },
+                    {
+                      "name": "GATEWAY_ENDPOINT",
+                      "value": ""
+                    },
+                    {
+                      "name": "PEER_CONFIRMATIONS",
+                      "value": "[]"
+                    },
+                    {
+                      "name": "LINK_OBSERVATIONS",
+                      "value": "[]"
+                    },
+                    {
+                      "name": "PEER_BUNDLE_FILE",
+                      "value": "/peer-bundles/ca.crt"
+                    },
+                    {
+                      "name": "KUBERNETES_TLS_SERVER_NAME",
+                      "value": "kubernetes.default.svc"
+                    }
+                  ],
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "250m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "25m",
+                      "memory": "32Mi"
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "hub-ca",
+                      "mountPath": "/hub-ca",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "kubernetes-api",
+                      "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                      "readOnly": true
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "hub-ca",
+                  "secret": {
+                    "secretName": "among-hub-ca",
+                    "defaultMode": 288,
+                    "items": [
+                      {
+                        "key": "ca.crt",
+                        "path": "ca.crt"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "kubernetes-api",
+                  "projected": {
+                    "sources": [
+                      {
+                        "serviceAccountToken": {
+                          "path": "token",
+                          "expirationSeconds": 3600
+                        }
+                      },
+                      {
+                        "configMap": {
+                          "name": "kube-root-ca.crt",
+                          "items": [
+                            {
+                              "key": "ca.crt",
+                              "path": "ca.crt"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "downwardAPI": {
+                          "items": [
+                            {
+                              "path": "namespace",
+                              "fieldRef": {
+                                "fieldPath": "metadata.namespace"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ServiceAccount/pillars-system/among-clusters-agent",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//among-clusters-agent-observer",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/among-clusters-agent-identity",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/among-clusters-agent-identity",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "cluster.id",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "jsonPointer": "/spec/template/spec/containers/0/env/0/value",
+      "expectedBase": "pillars-cluster-placeholder"
+    },
+    {
+      "input": "among.tenant",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "jsonPointer": "/spec/template/spec/containers/0/env/1/value",
+      "expectedBase": "pillars-tenant-placeholder"
+    },
+    {
+      "input": "among.trustDomain",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "jsonPointer": "/spec/template/spec/containers/0/env/2/value",
+      "expectedBase": "pillars-trust-placeholder.invalid"
+    },
+    {
+      "input": "among.hubURL",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "jsonPointer": "/spec/template/spec/containers/0/env/4/value",
+      "expectedBase": "https://among-clusters-hub.pillars-system.svc:443"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "deployment-ready",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-agent",
+      "timeoutSeconds": 240
+    }
+  ],
+  "excludedHelmResources": []
+}

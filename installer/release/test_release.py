@@ -7,9 +7,11 @@ class Release(unittest.TestCase):
   with tempfile.TemporaryDirectory() as t:
    root=pathlib.Path(t);src=root/'src';src.mkdir();bundle=b'{"schemaVersion":1,"resources":[{"document":{"image":"ghcr.io/pillars-infra/example@sha256:'+b'a'*64+b'"}}]}'
    (src/'x.bundle.json').write_bytes(bundle)
-   lock={'schemaVersion':1,'localOnly':False,'taskImage':'${PILLARS_TASK_IMAGE}','profiles':[{'profileId':'management'},{'profileId':'edge'}],'components':[{'bundleFile':'x.bundle.json','bundleSha256':'sha256:'+hashlib.sha256(bundle).hexdigest()}]}
-   def call(name):return subprocess.run(['python3',str(HERE/'prepare_catalog.py'),'--source',str(src),'--output',str(root/name),'--task-image','ghcr.io/pillars-infra/pillars-task@sha256:'+'b'*64],capture_output=True)
+   lock={'schemaVersion':1,'localOnly':False,'taskImage':'${PILLARS_TASK_IMAGE}','profiles':[{'profileId':'management'},{'profileId':'edge'}],'components':[{'bundleUrl':'https://github.com/pillars-infra/network-gitops/releases/download/installer-vtest/x.bundle.json','bundleSha256':'sha256:'+hashlib.sha256(bundle).hexdigest()}]}
+   def call(name):return subprocess.run(['python3',str(HERE/'prepare_catalog.py'),'--release','installer-vtest','--source',str(src),'--output',str(root/name),'--task-image','ghcr.io/pillars-infra/pillars-task@sha256:'+'b'*64],capture_output=True)
    (src/'lock.json').write_text(json.dumps(lock));self.assertEqual(call('good').returncode,0)
+   original_url=lock['components'][0]['bundleUrl'];lock['components'][0]['bundleUrl']='https://example.invalid/x.bundle.json';(src/'lock.json').write_text(json.dumps(lock));self.assertNotEqual(call('wrong-url').returncode,0)
+   lock['components'][0]['bundleUrl']=original_url;(src/'lock.json').write_text(json.dumps(lock));(src/'x.bundle.json').write_bytes(b'tampered');self.assertNotEqual(call('wrong-bytes').returncode,0);(src/'x.bundle.json').write_bytes(bundle)
    lock['localOnly']=True;(src/'lock.json').write_text(json.dumps(lock));self.assertNotEqual(call('bad').returncode,0);self.assertFalse((root/'bad').exists())
  def test_bootstrap_verified_download_and_tamper_rejection(self):
   with tempfile.TemporaryDirectory() as t:

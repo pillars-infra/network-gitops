@@ -99,14 +99,16 @@ jobs:
       - name: Complete public catalog gate
         run: |
           task_digest=$(cat dist/task.digest)
-          python3 installer/release/prepare_catalog.py --source installer/release/catalog-source --output dist/profiles --task-image "ghcr.io/pillars-infra/pillars-task@$task_digest"
+          python3 installer/release/prepare_catalog.py --source installer/release/catalog-source --release "$GITHUB_REF_NAME" --output dist/profiles --task-image "ghcr.io/pillars-infra/pillars-task@$task_digest"
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist -czf dist/profiles.tar.gz profiles
           cp installer/release/bootstrap.sh dist/bootstrap.sh
           cp installer/openapi.json dist/installer.openapi.json
           cp installer/LICENSE dist/LICENSE
+          cp installer/release/catalog-source/source-lock.json dist/catalog-source.json
           python3 -c 'import json,os,pathlib; p=pathlib.Path("dist"); print(json.dumps({"schemaVersion":1,"sourceCommit":os.environ["GITHUB_SHA"],"release":os.environ["GITHUB_REF_NAME"],"installerImage":"ghcr.io/pillars-infra/pillars-installer@"+(p/"installer.digest").read_text().strip(),"taskImage":"ghcr.io/pillars-infra/pillars-task@"+(p/"task.digest").read_text().strip(),"scope":"complete management and edge candidates; acceptance evidence remains separately scoped"},indent=2))' > dist/release.json
           cd dist
-          sha256sum pillars-installer-linux-amd64.tar.gz pillars-installer-linux-arm64.tar.gz pillars-task-linux-amd64.tar.gz pillars-task-linux-arm64.tar.gz profiles.tar.gz bootstrap.sh installer.openapi.json LICENSE release.json profiles/lock.json > SHA256SUMS
+          sha256sum pillars-installer-linux-amd64.tar.gz pillars-installer-linux-arm64.tar.gz pillars-task-linux-amd64.tar.gz pillars-task-linux-arm64.tar.gz profiles.tar.gz bootstrap.sh installer.openapi.json LICENSE release.json catalog-source.json profiles/lock.json > SHA256SUMS
+          (cd profiles && sha256sum ./*.bundle.json | sed 's|  ./|  |') >> SHA256SUMS
           cd ..
           python3 installer/release/install_command.py dist "$GITHUB_REF_NAME" > dist/INSTALL.txt
       - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
@@ -117,11 +119,12 @@ jobs:
             dist/SHA256SUMS
             dist/release.json
             dist/INSTALL.txt
+            dist/catalog-source.json
       - name: Publish explicit candidate assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Full catalog required; customer supplies kubeconfig/config and explicit approval. No public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Full catalog required; customer supplies kubeconfig/config and explicit approval. No public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt dist/catalog-source.json dist/profiles/*.bundle.json
       - name: Preserve workflow failure evidence
         if: failure()
         run: |

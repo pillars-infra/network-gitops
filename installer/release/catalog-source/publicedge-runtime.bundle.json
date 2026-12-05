@@ -1,0 +1,893 @@
+{
+  "schemaVersion": 1,
+  "componentId": "publicedge-runtime",
+  "resources": [
+    {
+      "resourceId": "v1/ServiceAccount/pillars-system/public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {
+          "name": "public-edge-manager",
+          "namespace": "pillars-system"
+        }
+      }
+    },
+    {
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "public-edge-manager",
+          "namespace": "pillars-system"
+        },
+        "data": {
+          "API_GROUP": "networking.re8ch.com",
+          "NAMESERVERS": "pillars-authority-placeholder.invalid.",
+          "SOA_RNAME": "hostmaster.invalid.",
+          "AXFR_ZONES_JSON": "[]",
+          "AXFR_ALLOWED_CIDRS_JSON": "[]",
+          "DNS_TRANSFER_ROLE": "disabled",
+          "XOT_LISTEN_ADDRESS": "0.0.0.0:853",
+          "XOT_SERVER_NAME": "",
+          "XOT_SECONDARIES_JSON": "[]",
+          "ROUTING_POLICY_JSON": "{\"defaultRegion\":\"default\",\"regions\":{},\"trustedEcsPrefixes\":[]}",
+          "TRUSTED_ECS_PREFIXES_JSON": "[]",
+          "ROUTE_SNAPSHOT_ENDPOINT": "",
+          "ROUTE_SNAPSHOT_LISTEN_ADDRESS": "0.0.0.0:8443",
+          "ROUTE_SNAPSHOT_STATE_PATH": "/var/lib/public-edge/route-snapshot.json",
+          "ROUTE_SNAPSHOT_REFRESH_SECONDS": "15",
+          "ROUTE_SNAPSHOT_MAX_STALE_SECONDS": "900",
+          "SECONDARY_NAMESERVERS_BY_ZONE_JSON": "{}",
+          "PROBE_USER_AGENT": "public-edge-manager/0.4",
+          "PUBLICATION_ENABLED": "false",
+          "PUBLICATION_REFS_JSON": "{}",
+          "PUBLICATION_ADAPTERS_JSON": "{}",
+          "READINESS_GATES_JSON": "{}",
+          "CANDIDATE_CAPACITY_WEIGHT": "10",
+          "CANDIDATE_LOCAL_AREA_BONUS": "100000",
+          "CANDIDATE_PRIORITY_WEIGHT": "1",
+          "CANDIDATE_LATENCY_DIVISOR_MS": "20",
+          "CANDIDATE_LATENCY_PENALTY_CAP": "50",
+          "CANDIDATE_LOCAL_NODE_BONUS": "5",
+          "CANDIDATE_FAILOVER_GRACE_SECONDS": "300",
+          "CANDIDATE_MIN_READY_SECONDS": "120",
+          "CANDIDATE_MIN_HOLD_SECONDS": "600",
+          "GLOBALPING_QUALITY_MODE": "Shadow",
+          "GLOBALPING_QUALITY_MAX_AGE_SECONDS": "900",
+          "CLIENT_AREA_CIDRS_JSON": "{}",
+          "FABRIC_REQUIRE_DNS_DEPENDENCIES": "false",
+          "FABRIC_EVIDENCE_MODE": "Disabled",
+          "FABRIC_EVIDENCE_API_GROUP": "networking.re8ch.com",
+          "FABRIC_EVIDENCE_API_VERSION": "v1alpha2",
+          "FABRIC_EVIDENCE_RESOURCE": "networkpathassessments",
+          "FABRIC_EVIDENCE_ALLOWED_STATES_JSON": "[\"Ready\",\"Partial\"]",
+          "FABRIC_REQUIRE_NODE_READY": "true"
+        }
+      }
+    },
+    {
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-manager-records",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "public-edge-manager-records",
+          "namespace": "pillars-system"
+        },
+        "data": {
+          "records.json": "{\"externalRecords\":{},\"managedEmpty\":true,\"services\":{},\"zones\":[]}"
+        }
+      }
+    },
+    {
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-runtime",
+      "ownership": "init-once",
+      "stage": "apply",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "public-edge-runtime",
+          "annotations": {},
+          "namespace": "pillars-system"
+        },
+        "data": {
+          "runtime.json": "{\"model\":{},\"routes\":{},\"services\":{}}"
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//publicedges.networking.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "publicedges.networking.re8ch.com"
+        },
+        "spec": {
+          "group": "networking.re8ch.com",
+          "scope": "Cluster",
+          "names": {
+            "plural": "publicedges",
+            "singular": "publicedge",
+            "kind": "PublicEdge",
+            "shortNames": [
+              "pedge"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "additionalPrinterColumns": [
+                {
+                  "name": "Area",
+                  "type": "string",
+                  "jsonPath": ".spec.area"
+                },
+                {
+                  "name": "Region",
+                  "type": "string",
+                  "jsonPath": ".spec.region"
+                },
+                {
+                  "name": "Capacity",
+                  "type": "integer",
+                  "jsonPath": ".spec.capacityMbps"
+                },
+                {
+                  "name": "Published",
+                  "type": "string",
+                  "jsonPath": ".spec.endpoint.value"
+                },
+                {
+                  "name": "Ready",
+                  "type": "string",
+                  "jsonPath": ".status.conditions[?(@.type==\"Ready\")].status"
+                }
+              ],
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "area",
+                        "region",
+                        "endpoint",
+                        "gatewayVIP",
+                        "enabled",
+                        "draining",
+                        "capacityMbps",
+                        "protocols"
+                      ],
+                      "properties": {
+                        "area": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "region": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "nodeName": {
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "draining": {
+                          "type": "boolean"
+                        },
+                        "gatewayVIP": {
+                          "type": "string",
+                          "format": "ipv4"
+                        },
+                        "capacityMbps": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "priority": {
+                          "type": "integer",
+                          "minimum": -1000,
+                          "maximum": 1000
+                        },
+                        "endpoint": {
+                          "type": "object",
+                          "required": [
+                            "type",
+                            "value"
+                          ],
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "PublicIP",
+                                "AnycastIP",
+                                "HostnameTunnel"
+                              ]
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "probeAddress": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "protocols": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "dns-udp",
+                              "dns-tcp",
+                              "http",
+                              "https",
+                              "tls-passthrough",
+                              "grpc",
+                              "tcp",
+                              "udp"
+                            ]
+                          }
+                        },
+                        "ports": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 65535
+                          }
+                        },
+                        "serviceClasses": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "priorityByRegion": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          }
+                        },
+                        "forwarding": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "DirectGateway",
+                                "RegionalRelay"
+                              ]
+                            },
+                            "originArea": {
+                              "type": "string"
+                            },
+                            "originGatewayVIP": {
+                              "type": "string",
+                              "format": "ipv4"
+                            }
+                          }
+                        },
+                        "gatewayRef": {
+                          "type": "object",
+                          "properties": {
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "discovery": {
+                          "type": "object",
+                          "x-kubernetes-preserve-unknown-fields": true
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "x-kubernetes-preserve-unknown-fields": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+          "name": "public-edge-manager"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "networking.re8ch.com"
+            ],
+            "resources": [
+              "publicedges"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch",
+              "create",
+              "patch",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "apiGroups": [
+              "networking.re8ch.com"
+            ],
+            "resources": [
+              "publicedges/status"
+            ],
+            "verbs": [
+              "get",
+              "patch",
+              "update"
+            ]
+          },
+          {
+            "apiGroups": [
+              "gateway.networking.k8s.io"
+            ],
+            "resources": [
+              "gateways",
+              "httproutes",
+              "tlsroutes"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch"
+            ]
+          },
+          {
+            "apiGroups": [
+              "coordination.k8s.io"
+            ],
+            "resources": [
+              "leases"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch",
+              "create",
+              "patch",
+              "update"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "configmaps"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch",
+              "create",
+              "patch",
+              "update"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "services",
+              "endpoints"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch"
+            ]
+          },
+          {
+            "apiGroups": [
+              "discovery.k8s.io"
+            ],
+            "resources": [
+              "endpointslices"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch"
+            ]
+          },
+          {
+            "apiGroups": [
+              "networking.k8s.io"
+            ],
+            "resources": [
+              "ingresses"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRoleBinding",
+        "metadata": {
+          "name": "public-edge-manager"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "ClusterRole",
+          "name": "public-edge-manager"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "public-edge-manager",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "public-edge-manager",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "type": "ClusterIP",
+          "selector": {
+            "app.kubernetes.io/name": "public-edge-manager"
+          },
+          "ports": [
+            {
+              "name": "http",
+              "port": 8080,
+              "targetPort": 8080,
+              "protocol": "TCP"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/public-edge-manager-dns",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "public-edge-manager-dns",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "type": "ClusterIP",
+          "selector": {
+            "app.kubernetes.io/name": "public-edge-manager"
+          },
+          "ports": [
+            {
+              "name": "dns-udp",
+              "port": 53,
+              "targetPort": 53,
+              "protocol": "UDP"
+            },
+            {
+              "name": "dns-tcp",
+              "port": 53,
+              "targetPort": 53,
+              "protocol": "TCP"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apps/v1/DaemonSet/pillars-system/public-edge-manager",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "DaemonSet",
+        "metadata": {
+          "name": "public-edge-manager",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "public-edge-manager"
+            }
+          },
+          "updateStrategy": {
+            "type": "RollingUpdate",
+            "rollingUpdate": {
+              "maxUnavailable": 1
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "public-edge-manager"
+              },
+              "annotations": {
+                "checksum/config": "7f3c2f5b7ea0767cdef5fdc137fba97d369b87914f5d1356006a3836cfb7b064"
+              }
+            },
+            "spec": {
+              "serviceAccountName": "public-edge-manager",
+              "securityContext": {
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "hostNetwork": false,
+              "dnsPolicy": "ClusterFirst",
+              "affinity": {
+                "nodeAffinity": {
+                  "requiredDuringSchedulingIgnoredDuringExecution": {
+                    "nodeSelectorTerms": [
+                      {
+                        "matchFields": [
+                          {
+                            "key": "metadata.name",
+                            "operator": "In",
+                            "values": [
+                              "pillars-node-placeholder"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              "containers": [
+                {
+                  "name": "manager",
+                  "image": "ghcr.io/pillars-infra/public-edge-manager@sha256:cfb6378683439360293029e203007fee8c1f4a3266cedd3029e74395c331c41d",
+                  "imagePullPolicy": "IfNotPresent",
+                  "envFrom": [
+                    {
+                      "configMapRef": {
+                        "name": "public-edge-manager"
+                      }
+                    }
+                  ],
+                  "env": [
+                    {
+                      "name": "RECORDS_FILE",
+                      "value": "/etc/public-edge-records/records.json"
+                    },
+                    {
+                      "name": "RUNTIME_FILE",
+                      "value": "/etc/public-edge-runtime/runtime.json"
+                    },
+                    {
+                      "name": "NODE_NAME",
+                      "valueFrom": {
+                        "fieldRef": {
+                          "fieldPath": "spec.nodeName"
+                        }
+                      }
+                    },
+                    {
+                      "name": "KUBERNETES_API_FALLBACK_URLS_JSON",
+                      "value": "[]"
+                    },
+                    {
+                      "name": "HTTP_PORT",
+                      "value": "8080"
+                    },
+                    {
+                      "name": "DNS_PORT",
+                      "value": "53"
+                    },
+                    {
+                      "name": "PROBE_CONNECT_TIMEOUT_SECONDS",
+                      "value": "5"
+                    },
+                    {
+                      "name": "PROBE_RESPONSE_TIMEOUT_SECONDS",
+                      "value": "12"
+                    },
+                    {
+                      "name": "PROBE_INTERVAL_SECONDS",
+                      "value": "3"
+                    },
+                    {
+                      "name": "PROBE_MAX_WORKERS",
+                      "value": "8"
+                    }
+                  ],
+                  "volumeMounts": [
+                    {
+                      "name": "records",
+                      "mountPath": "/etc/public-edge-records",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "runtime",
+                      "mountPath": "/etc/public-edge-runtime",
+                      "readOnly": true
+                    }
+                  ],
+                  "readinessProbe": {
+                    "exec": {
+                      "command": [
+                        "test",
+                        "-f",
+                        "/dev/shm/public-edge-dns-ready"
+                      ]
+                    },
+                    "periodSeconds": 5
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "250m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "20m",
+                      "memory": "32Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                      "add": [
+                        "NET_BIND_SERVICE"
+                      ],
+                      "drop": [
+                        "ALL"
+                      ]
+                    },
+                    "readOnlyRootFilesystem": true,
+                    "runAsGroup": 65532,
+                    "runAsNonRoot": true,
+                    "runAsUser": 65532
+                  }
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "records",
+                  "configMap": {
+                    "name": "public-edge-manager-records"
+                  }
+                },
+                {
+                  "name": "runtime",
+                  "configMap": {
+                    "name": "public-edge-runtime"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/publicedge-runtime",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "publicedge-runtime",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "selector": {
+            "app.kubernetes.io/name": "public-edge-manager"
+          },
+          "ports": [
+            {
+              "name": "dns-udp",
+              "protocol": "UDP",
+              "port": 53,
+              "targetPort": 53
+            },
+            {
+              "name": "dns-tcp",
+              "protocol": "TCP",
+              "port": 53,
+              "targetPort": 53
+            },
+            {
+              "name": "http",
+              "port": 8080,
+              "targetPort": 8080
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ServiceAccount/pillars-system/public-edge-manager",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-manager",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "publicedge.nameserver",
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-manager",
+      "jsonPointer": "/data/NAMESERVERS",
+      "expectedBase": "pillars-authority-placeholder.invalid."
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-manager-records",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ConfigMap/pillars-system/public-edge-runtime",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//public-edge-manager",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/public-edge-manager",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/public-edge-manager-dns",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/DaemonSet/pillars-system/public-edge-manager",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "cluster.publicEdgeAffinity",
+      "resourceId": "apps/v1/DaemonSet/pillars-system/public-edge-manager",
+      "jsonPointer": "/spec/template/spec/affinity",
+      "expectedBase": {
+        "nodeAffinity": {
+          "requiredDuringSchedulingIgnoredDuringExecution": {
+            "nodeSelectorTerms": [
+              {
+                "matchFields": [
+                  {
+                    "key": "metadata.name",
+                    "operator": "In",
+                    "values": [
+                      "pillars-node-placeholder"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/publicedge-runtime",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "daemonset-ready",
+      "resourceId": "apps/v1/DaemonSet/pillars-system/public-edge-manager",
+      "timeoutSeconds": 240
+    }
+  ],
+  "excludedHelmResources": [
+    {
+      "kind": "ServiceAccount",
+      "name": "public-edge-manager-cli",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    },
+    {
+      "kind": "ClusterRole",
+      "name": "public-edge-manager-cli-read",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    },
+    {
+      "kind": "ClusterRoleBinding",
+      "name": "public-edge-manager-cli-read",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    },
+    {
+      "kind": "Role",
+      "name": "public-edge-manager-cli",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    },
+    {
+      "kind": "RoleBinding",
+      "name": "public-edge-manager-cli",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    },
+    {
+      "kind": "Deployment",
+      "name": "public-edge-manager-cli",
+      "reason": "legacy CLI excluded; native Rust API/HTTP CLI used"
+    }
+  ]
+}
