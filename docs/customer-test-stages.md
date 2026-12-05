@@ -78,3 +78,31 @@ export/import contract. AmongCluster or another selected product must bootstrap
 its own required identity and trust material without the RE8CH backend. Test
 local function, remote function and control reachability separately. A Ready
 connection alone is not functional acceptance.
+
+## Current qualification
+
+The Stage 1 Cilium baseline passed on an independent Ubuntu single-node host
+using K3s v1.36.4+k3s1, Helm v4.2.3 and the profile's locked Chart/images. Pod
+and Service DNS/HTTP, external NodePort requests, Internet egress, deny/selective
+allow/open policy, immutable replay, configuration update/restoration and
+negative authorization cases passed with real consumers.
+
+Host and Pod access to the selected RE8CH control/service destinations was
+reachable before isolation and denied afterward. Chart replay and functional
+probes passed during that restriction. K3s restarted under isolation; all 25
+sampled external HTTP requests succeeded, and network components, DNS and node
+readiness recovered. This is a bounded observation, not an availability SLA or
+a host-reboot test. The temporary isolation was removed and both host and Pod
+reachability were checked again.
+
+Local Chrome verified the baseline response, updated response and restored
+response with no captured console errors. Fresh installation under isolation
+also passed after fixing numeric resource quantities and bounded same-UID
+resourceVersion refresh. Initial failures and the corrected test isolation
+fixture remain in private evidence.
+
+The host has one CPU and 2 GB RAM, below the K3s server CPU minimum. These
+results qualify this small functional baseline only; they do not establish a
+supported capacity or performance envelope. Public authoritative DNS/TLS,
+Gateway API, PublicEdge, Advanced Fabric, AmongCluster and multi-node/cluster
+behavior are not qualified by Stage 1. Stages 2 and 3 remain unexecuted.

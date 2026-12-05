@@ -77,8 +77,12 @@ python operations/releases/customer_install.py apply \
 Apply never renders or fetches charts. It rechecks the target UID and rejects
 foreign ownership. New resources use create-only requests, followed by native
 kubectl client-side-to-server-side ownership migration. Updates bind the current
-UID and resourceVersion and use SSA without force. A concurrent replacement or
-update stops delivery instead of silently overriding it.
+UID and resourceVersion and use SSA without force. Numeric resource quantities
+are normalized before plans are saved. Controller-induced version races permit
+at most three attempts, always retaining the first observed UID and refreshing
+the version before execution. Replacement and SSA field conflicts still stop
+delivery. Private receipts report version retries; failed command diagnostics
+are written beside the receipt with owner-only permissions.
 
 Bootstrap resources (including CRDs, namespace, RBAC and other cluster-scoped
 objects) additionally require `--bootstrap` and sufficient native Kubernetes

@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "operations/releases"))
 from chart_inputs import fetch_chart
-from customer_install import OWNER, Target, deliver, normalize, private_json
+from customer_install import OWNER, Target, InstallationError, ResourceVersionConflict, apply_owned, deliver, normalize, private_json
 
 
 def configmap():
@@ -80,7 +80,7 @@ def test_update_binds_uid_and_resource_version_and_does_not_force():
         return json.dumps(live)
     result = deliver(plan(), Target("connection", "customer", run))
     writes = [(a, d) for a, d in calls if "apply" in a]
-    assert len(writes) == 2
+    assert writes
     assert all(d["metadata"]["uid"] == "owned-object" and d["metadata"]["resourceVersion"] == "42" for a, d in writes)
     assert all("--force-conflicts" not in a for a, d in writes)
     assert result["functionalVerification"] == "unverified"
@@ -90,3 +90,41 @@ def test_private_artifacts_are_not_world_readable(tmp_path):
     path = tmp_path / "plan.json"
     private_json(path, plan())
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_quantities_are_normalized_before_create_and_immutable_replay():
+    obj = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "client"}, "spec": {
+        "containers": [{"name": "client", "resources": {"limits": {"cpu": 1, "memory": "32Mi"}}}]}}
+    objects = normalize([obj], "default", "customer-a")
+    assert objects[0]["spec"]["containers"][0]["resources"]["limits"]["cpu"] == "1"
+    assert normalize(objects, "default", "customer-a") == objects
+
+
+def test_controller_version_race_retries_without_changing_uid_or_forcing():
+    calls = []
+    version = 0
+    failures = 0
+    def run(argv, data):
+        nonlocal version, failures
+        obj = json.loads(data) if data else None
+        calls.append((argv, obj))
+        if "get" in argv:
+            version += 1
+            return json.dumps({"metadata": {"uid": "fixed-uid", "resourceVersion": str(version), "labels": {OWNER: "customer-a"}}})
+        if "--dry-run=server" not in argv and failures == 0:
+            failures += 1
+            raise ResourceVersionConflict("changed")
+        return "{}"
+    target = Target("connection", "customer", run)
+    retries = apply_owned(target, plan()["objects"][0], "customer-a", "test-manager", "fixed-uid")
+    assert retries == 1
+    writes = [(a, o) for a, o in calls if "apply" in a]
+    assert all(o["metadata"]["uid"] == "fixed-uid" and "--force-conflicts" not in a for a, o in writes)
+    assert len({o["metadata"]["resourceVersion"] for a, o in writes}) > 1
+
+
+def test_version_refresh_rejects_resource_replacement():
+    def run(argv, data):
+        return json.dumps({"metadata": {"uid": "replaced-uid", "resourceVersion": "2", "labels": {OWNER: "customer-a"}}})
+    with pytest.raises(InstallationError, match="replaced"):
+        apply_owned(Target("connection", "customer", run), plan()["objects"][0], "customer-a", "test-manager", "original-uid")

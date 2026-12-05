@@ -29,6 +29,12 @@ READY = {"Deployment", "DaemonSet", "StatefulSet"}
 
 
 class InstallationError(ValueError):
+    def __init__(self, message, diagnostic=""):
+        super().__init__(message)
+        self.diagnostic = diagnostic
+
+
+class ResourceVersionConflict(InstallationError):
     pass
 
 
@@ -47,11 +53,29 @@ def pinned_images(value):
             pinned_images(child)
 
 
+def normalize_quantities(value):
+    """Kubernetes Quantity fields are strings, even if YAML parsed CPU as 1."""
+    if isinstance(value, dict):
+        resources = value.get("resources")
+        if isinstance(resources, dict):
+            for group in ("requests", "limits"):
+                for name, quantity in (resources.get(group) or {}).items():
+                    if isinstance(quantity, (int, float)) and not isinstance(quantity, bool):
+                        resources[group][name] = str(quantity)
+        for child in value.values():
+            normalize_quantities(child)
+    elif isinstance(value, list):
+        for child in value:
+            normalize_quantities(child)
+
+
 def command(argv, data=None):
     result = subprocess.run(argv, input=data, capture_output=True, text=True, timeout=600)
     if result.returncode:
         # Helm and admission errors may contain values, endpoints or Secrets.
-        raise InstallationError("command failed; inspect privately with the cluster owner")
+        if "the object has been modified" in result.stderr.lower():
+            raise ResourceVersionConflict("resource changed during delivery", result.stderr)
+        raise InstallationError("command failed; inspect the private diagnostic", result.stderr)
     return result.stdout
 
 
@@ -72,6 +96,7 @@ class Target:
 
 def normalize(documents, namespace, installation):
     documents = copy.deepcopy(documents)
+    normalize_quantities(documents)
     scopes = {o["spec"]["names"]["kind"]: o["spec"]["scope"]
               for o in documents if o.get("kind") == "CustomResourceDefinition"}
     identities = set()
@@ -141,19 +166,39 @@ def resource(obj):
     return obj["kind"] + ("." + group if group else "")
 
 
-def existing(target, obj, installation):
+def existing(target, obj, installation, expected_uid=None):
     meta = obj["metadata"]
     ns = ["-n", meta["namespace"]] if meta.get("namespace") else []
     output = target.call("get", resource(obj), meta["name"], *ns, "--ignore-not-found", "-o", "json")
     if not output.strip():
+        if expected_uid is not None:
+            raise InstallationError("owned resource disappeared during delivery")
         return None
     live = json.loads(output)
+    if expected_uid is not None and live["metadata"]["uid"] != expected_uid:
+        raise InstallationError("owned resource was replaced during delivery")
     if live["metadata"].get("labels", {}).get(OWNER) != installation:
         raise InstallationError("resource already belongs to another installation or writer")
     bound = copy.deepcopy(obj)
     # Prevent delete/recreate and concurrent updates between preflight and apply.
     bound["metadata"].update({k: live["metadata"][k] for k in ("uid", "resourceVersion")})
     return bound
+
+
+def apply_owned(target, obj, installation, manager, uid):
+    for attempt in range(3):
+        try:
+            bound = existing(target, obj, installation, uid)
+            target.call("apply", "--server-side", "--field-manager", manager, "--dry-run=server", "-f", "-", obj=bound)
+            # Native ownership migration and workload controllers may update
+            # resourceVersion during preflight. Keep the original UID, refresh
+            # only the version, and still reject every SSA field conflict.
+            bound = existing(target, obj, installation, uid)
+            target.call("apply", "--server-side", "--field-manager", manager, "-f", "-", obj=bound)
+            return attempt
+        except ResourceVersionConflict:
+            if attempt == 2:
+                raise
 
 
 def deliver(plan, target, bootstrap=False):
@@ -165,6 +210,7 @@ def deliver(plan, target, bootstrap=False):
     if any(o["kind"] in BOOTSTRAP or not o["metadata"].get("namespace") for o in objects) and not bootstrap:
         raise InstallationError("plan requires explicit --bootstrap authorization")
     manager = "network-customer/" + plan["installation"]
+    version_retries = 0
     stages = [[o for o in objects if o["kind"] == "Namespace"],
               [o for o in objects if o["kind"] == "CustomResourceDefinition"],
               [o for o in objects if o["kind"] in BOOTSTRAP - {"Namespace", "CustomResourceDefinition"}],
@@ -177,16 +223,15 @@ def deliver(plan, target, bootstrap=False):
             payload = bound or obj
             initial_manager = manager if bound else "kubectl-client-side-apply"
             target.call(*operation, "--field-manager", initial_manager, "--dry-run=server", "-f", "-", obj=payload)
-            prepared.append((operation, payload))
-        for operation, payload in prepared:
+            prepared.append((operation, payload, bound["metadata"]["uid"] if bound else None))
+        for operation, payload, uid in prepared:
             if operation[0] == "create":
                 # POST is create-only, so a racing foreign object rejects.
                 # Native kubectl CSA->SSA migration then transfers our own
                 # creation fields without force or manual managedFields edits.
-                target.call(*operation, "--field-manager", "kubectl-client-side-apply", "-f", "-", obj=payload)
-                payload = existing(target, payload, plan["installation"])
-                target.call("apply", "--server-side", "--field-manager", manager, "--dry-run=server", "-f", "-", obj=payload)
-            target.call("apply", "--server-side", "--field-manager", manager, "-f", "-", obj=payload)
+                created = json.loads(target.call(*operation, "--field-manager", "kubectl-client-side-apply", "-f", "-", "-o", "json", obj=payload))
+                uid = created["metadata"]["uid"]
+            version_retries += apply_owned(target, payload, plan["installation"], manager, uid)
             if payload["kind"] == "CustomResourceDefinition":
                 target.call("wait", "--for=condition=Established", "crd/" + payload["metadata"]["name"], "--timeout=120s")
     observed = 0
@@ -200,7 +245,7 @@ def deliver(plan, target, bootstrap=False):
             target.call("rollout", "status", resource(obj) + "/" + meta["name"], *ns, "--timeout=180s")
             observed += 1
     return {"version": 1, "delivery": "applied", "workloadRollouts": observed,
-            "functionalVerification": "unverified", "prune": False}
+            "functionalVerification": "unverified", "prune": False, "resourceVersionRetries": version_retries}
 
 
 def private_json(path, value):
@@ -254,6 +299,8 @@ def main():
                 private_json(args.receipt, receipt)
                 print(json.dumps(receipt))
     except InstallationError as error:
+        if args.receipt and error.diagnostic:
+            private_json(args.receipt.with_suffix(".diagnostic.json"), {"error": str(error), "details": error.diagnostic})
         p.exit(1, str(error) + "\n")
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         p.exit(1, "Installation stopped; details and rendered values remain private. Check configuration, target, ownership and permissions.\n")
