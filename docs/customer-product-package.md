@@ -55,11 +55,12 @@ Optionally vendor separately reviewed Python product CLIs in that same package:
 ```sh
 python operations/customer/network_product.py pack \
   --config /private/customer/network.yaml --output /private/customer/network.tgz \
-  --tool amongctl=<accepted-script-sha256>=/private/source/amongctl.py \
-  --tool advfab=<accepted-script-sha256>=/private/source/advfab.py
+  --tool amongctl=<accepted-binary-sha256>=/private/bin/amongctl \
+  --tool fabricctl=<accepted-binary-sha256>=/private/bin/fabricctl \
+  --tool edgectl=<accepted-binary-sha256>=/private/bin/edgectl
 ```
 
-Each supplied script must match the caller's accepted SHA-256; unsupported names,
+Each supplied binary or reference script must match the caller's accepted SHA-256; unsupported names,
 duplicates and changed bytes reject. Scripts are versioned independently of the
 installer. Review their source and test the selected versions together; a hash
 pins bytes without granting provenance or product qualification.
@@ -122,22 +123,33 @@ product CLIs retain their own authorization, UID fences and read/write semantics
 
 ```sh
 ./network-product among --kubeconfig /private/customer/kubeconfig --context customer --namespace default status
-./network-product advfab --help
+./network-product fabricctl --help
+./network-product edgectl --help
 ./network-product edge --kubeconfig /private/customer/kubeconfig --context customer \
   --namespace public-edge-system --deployment public-edge-manager-cli -- status
 ```
 
-`among` and `advfab` prefer the digest-checked scripts explicitly included by
-`--tool`, running them with the selected package Python. Without bundled scripts,
-they use separately installed, reviewed `amongctl` and `advfab` executables on
-PATH. Candidate scripts are not claimed as published binaries or silently
-downloaded. Run `./network-product among --version` and
-`./network-product advfab --version` to inspect the actual CLI versions. `doctor` reports availability without claiming product
-compatibility. The PublicEdge CLI currently expects in-cluster service-account
-credentials; `edge` therefore uses explicit kubectl target/namespace/Deployment
-and executes `python3 -m public_edge_manager.edgectl` there (also compatible with
-the released image that lacks the console entry point), without copying its token. It does not pretend a
-local edgectl supports kubeconfig. A Deployment may have multiple containers;
+`among`, `fabricctl`, and `edgectl` prefer digest-checked native binaries explicitly
+included with `--tool`. `advfab` remains an alias for `fabricctl`. The package
+manifest records native Linux amd64 targeting and dynamic-libc compatibility
+limitations. A mismatched host platform fails explicitly; it does not silently
+select a Python fallback. Current native candidates were tested on Ubuntu 26.04;
+matching `kubectl` remains required. The package/install entry itself still uses
+Python and PyYAML; the three daily-operation binaries do not.
+
+Without bundled tools, selectors use reviewed executables on PATH (`fabricctl`
+may fall back to the legacy `advfab` name). Old approved monolithic Python tools
+remain supported as reference packages; the new thin `advfab.py` compatibility
+wrapper cannot be vendored alone. Vendor the primary `fabricctl` instead.
+Duplicate canonical/alias vendoring is rejected. Bundled code must be present in
+the hash manifest before execution; an unlisted file cannot shadow the reviewed
+entry. `doctor` reports the resolved runtime source without contacting a cluster.
+
+Use `network-product edgectl` for the native PublicEdge owner CLI. The existing
+`edge` command is a legacy explicit-Deployment compatibility path executing the
+in-cluster Python module with that Deployment's service account. It is retained
+for released images and does not describe the native binary's auth model.
+A Deployment may have multiple containers;
 qualify its default CLI container before use. Installation, product migrations
 and daily state mutations remain independently reviewable operations.
 

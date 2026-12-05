@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Package and operate customer-owned network installations without platform APIs."""
 import argparse
+import ast
 import gzip
 import hashlib
 import io
 import json
 import os
+import platform
 import re
 from pathlib import Path
 import shutil
@@ -19,7 +21,12 @@ sys.path.insert(0, str(ROOT / 'operations/releases'))
 from chart_inputs import fetch_chart
 import yaml
 
-PRODUCT_TOOLS = {'among': 'amongctl', 'advfab': 'advfab'}
+PRODUCT_TOOLS = {'among': 'amongctl', 'fabricctl': 'fabricctl', 'advfab': 'fabricctl', 'edgectl': 'edgectl'}
+TOOL_NAMES = {'amongctl', 'fabricctl', 'advfab', 'edgectl'}
+class UnsupportedPlatform(ValueError):
+    pass
+
+
 RUNTIME = ('chart_inputs.py', 'customer_install.py', 'customer_helm.py', 'unified_bundle.py')
 LAUNCHER = '''#!/bin/sh
 set -eu
@@ -60,16 +67,37 @@ def pack(config, output, tools=None):
              'operations/customer/network_product.py': Path(__file__).read_bytes()}
     for name in RUNTIME:
         files['operations/releases/' + name] = (ROOT / 'operations/releases' / name).read_bytes()
+    vendored = set()
+    tool_metadata = {}
     for declaration in tools or []:
         name, expected, source = declaration.split('=', 2)
-        if name not in PRODUCT_TOOLS.values() or len(expected) != 64:
+        if name not in TOOL_NAMES or len(expected) != 64:
             raise ValueError('unsupported product CLI or digest')
         data = Path(source).read_bytes()
-        destination = 'bin/' + name + '.py'
+        family = 'fabricctl' if name == 'advfab' else name
+        if family in vendored:
+            raise ValueError('duplicate product CLI or compatibility alias')
+        vendored.add(family)
+        native = data.startswith(b'\x7fELF')
+        if native and (len(data) < 20 or data[4:6] != b'\x02\x01' or int.from_bytes(data[18:20], 'little') != 62):
+            raise ValueError('only Linux amd64 ELF product CLIs are currently supported')
+        if not native:
+            try:
+                tree = ast.parse(data)
+            except (SyntaxError, UnicodeError, ValueError) as exc:
+                raise ValueError('product CLI must be Linux amd64 ELF or a valid Python reference') from exc
+        if name == 'advfab' and not native:
+            if any(isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__network_product_delegate__' for t in node.targets) for node in tree.body):
+                raise ValueError('vendor cli/fabricctl.py using --tool fabricctl=SHA256=PATH; advfab is a compatibility wrapper')
+        destination = 'bin/' + name + ('' if native else '.py')
+        tool_metadata[name] = {'path': destination, 'runtime': 'native' if native else 'python-reference',
+                               'platform': 'linux-amd64' if native else 'python3',
+                               'libc': 'dynamic; customer must verify host compatibility' if native else None}
         if destination in files or digest(data) != expected:
             raise ValueError('product CLI digest mismatch or duplicate')
         files[destination] = data
     manifest = {'version': 1, 'kind': 'CustomerNetworkPackage',
+                'productTools': tool_metadata,
                 'files': {name: 'sha256:' + digest(data) for name, data in sorted(files.items())},
                 'functionalVerification': 'unverified'}
     files['package-manifest.json'] = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()
@@ -79,7 +107,7 @@ def pack(config, output, tools=None):
             for name, data in sorted(files.items()):
                 entry = tarfile.TarInfo(name)
                 entry.size = len(data)
-                entry.mode = 0o700 if name == 'network-product' else 0o600
+                entry.mode = 0o700 if name == 'network-product' or (name.startswith('bin/') and not name.endswith('.py')) else 0o600
                 entry.mtime = 0
                 tar.addfile(entry, io.BytesIO(data))
     payload = archive.getvalue()
@@ -100,6 +128,31 @@ def package_check():
     return 'verified'
 
 
+def product_tool(binary):
+    package_check()
+    names = ('fabricctl', 'advfab') if binary == 'fabricctl' else (binary,)
+    manifest_path = ROOT / 'package-manifest.json'
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else None
+    for candidate in names:
+        for suffix in ('', '.py'):
+            relative = 'bin/' + candidate + suffix
+            bundled = ROOT / relative
+            if not bundled.exists():
+                continue
+            if manifest is not None and relative not in manifest['files']:
+                raise ValueError('bundled product CLI is absent from package manifest')
+            if not suffix:
+                if platform.system() != 'Linux' or platform.machine() not in ('x86_64', 'amd64'):
+                    raise UnsupportedPlatform('Unsupported platform: this bundled product CLI requires Linux amd64 and compatible glibc; select a matching package')
+                return [str(bundled)], 'verified-package' if manifest else 'source-checkout'
+            return [sys.executable, str(bundled)], 'verified-package' if manifest else 'source-checkout'
+    for candidate in names:
+        location = shutil.which(candidate)
+        if location:
+            return [location], 'PATH'
+    return None, None
+
+
 def doctor():
     result = {'version': 1, 'package': package_check(), 'pythonSupported': sys.version_info >= (3, 10),
               'yamlVersion': yaml.__version__, 'tools': {}, 'clusterContacted': False,
@@ -107,9 +160,13 @@ def doctor():
               'productTools': {name: {'binary': binary, 'available': bool(shutil.which(binary))}
                                for name, binary in PRODUCT_TOOLS.items()}}
     for name, binary in PRODUCT_TOOLS.items():
-        bundled = ROOT / 'bin' / (binary + '.py')
-        if bundled.is_file():
-            result['productTools'][name] = {'binary': binary, 'available': True, 'source': 'verified-package'}
+        command, source = product_tool(binary)
+        manifest_path = ROOT / 'package-manifest.json'
+        metadata = json.loads(manifest_path.read_text()).get('productTools', {}) if manifest_path.exists() else {}
+        selected = next((v for v in metadata.values() if command and str(ROOT / v['path']) == command[-1]),
+                        {'platform': 'unknown', 'runtime': 'unknown'})
+        result['productTools'][name] = {'binary': binary, 'available': command is not None, 'source': source,
+                                        'resolved': command[-1] if command else None, 'runtimeMetadata': selected}
     for name, args in [('kubectl', ['version', '--client', '-o', 'json']), ('helm', ['version', '--short'])]:
         location = shutil.which(name)
         if not location:
@@ -209,7 +266,7 @@ def main():
     packer.add_argument('--config', type=Path, required=True)
     packer.add_argument('--output', type=Path, required=True)
     packer.add_argument('--tool', action='append', default=[], metavar='NAME=SHA256=PATH',
-                        help='vendor a separately reviewed amongctl or advfab Python script with its accepted digest')
+                        help='vendor a reviewed amongctl, fabricctl or edgectl Linux amd64 binary (or Python reference) with its accepted digest')
     installer = sub.add_parser('install', help='prepare and optionally apply in one invocation; retain exact plan for replay')
     installer.add_argument('--config', type=Path, required=True)
     installer.add_argument('--kubeconfig', type=Path, required=True)
@@ -239,17 +296,15 @@ def main():
     # Product binaries own their auth, policy, flags and versioned lifecycle.
     if len(sys.argv) > 1 and sys.argv[1] in PRODUCT_TOOLS:
         binary = PRODUCT_TOOLS[sys.argv[1]]
-        bundled = ROOT / 'bin' / (binary + '.py')
-        if bundled.is_file():
-            try:
-                package_check()
-            except (ValueError, OSError, KeyError):
-                p.exit(1, 'Package integrity check failed.\n')
-            os.execv(sys.executable, [sys.executable, str(bundled), *sys.argv[2:]])
-        location = shutil.which(binary)
-        if not location:
+        try:
+            command, _ = product_tool(binary)
+        except UnsupportedPlatform as exc:
+            p.exit(1, str(exc) + '\n')
+        except (ValueError, OSError, KeyError):
+            p.exit(1, 'Package integrity check failed.\n')
+        if command is None:
             p.exit(1, binary + ' is not installed; install a reviewed pinned product CLI separately.\n')
-        os.execv(location, [location, *sys.argv[2:]])
+        os.execv(command[0], [*command, *sys.argv[2:]])
     # Preserve the installer's own parser/help for all delegated options.
     if len(sys.argv) > 1 and sys.argv[1] in ('prepare', 'apply'):
         try:
