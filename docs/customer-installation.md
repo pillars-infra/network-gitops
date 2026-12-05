@@ -149,8 +149,9 @@ component. Cluster-scoped objects and RBAC require `--bootstrap`. A missing
 release namespace also requires bootstrap. Chart-generated Secrets are refused;
 provision credentials and certificates separately and pass existing Secret refs.
 
-Apply runs native Helm server dry-run followed by install/upgrade with bounded
-waiting. Native Helm necessarily renders the pinned archive again against the
+Apply runs Helm's API-connected dry-run followed by install/upgrade with bounded
+waiting. That dry-run does not submit every object to Kubernetes admission.
+Product prerequisites and migrations need their own API-server preflight. Native Helm necessarily renders the pinned archive again against the
 live API; charts with `lookup`, random/time-dependent templates or external
 render-time inputs require separate qualification. CRDs needed by runtime
 custom resources must first be bootstrapped in a separate reviewed CRD release;
@@ -176,3 +177,37 @@ edge fixture measures real HTTP and TLS transport before publishing its status;
 it does not qualify Gateway API discovery. The egress fixture is a restricted
 CONNECT endpoint inside the cluster; it cannot establish geographic diversity
 or an independent physical WAN.
+
+## Independent-cluster service peering qualification
+
+Two separately bootstrapped single-node customer clusters have exercised the
+same customer installer with independent Kubernetes CAs, owner identity roots,
+configuration and private chart archives. No service-backend is installed.
+AmongClusters uses a customer-owned Hub for signed enrollment, discovery and
+export lease renewal; the QUIC mTLS data path runs directly between Gateways.
+The Hub is therefore a customer runtime dependency for dynamic authorization,
+even though it is not on the packet path. New streams fail closed after export
+leases expire while the Hub is unavailable.
+
+This profile requires customer-owned HTTPS publication, separate existing TLS
+and identity Secret references, reviewed native CRD admission, consumer and
+backend NetworkPolicy rules, and functioning UDP HostPort mapping. With
+kube-proxy replacement disabled, the tested Cilium profile uses the `portmap`
+CNI chain. A declared HostPort alone did not establish external reachability.
+Older Agent Deployments require the ownership- and UID-fenced strategy migration
+before adopting a single-writer Recreate strategy; Helm server dry-run did not
+catch that API-defaulted RollingUpdate fields would invalidate the upgrade.
+See the candidate product changes and migration in
+[AmongClusters PR 113](https://github.com/among-clusters/among-clusters/pull/113).
+Use digest-pinned candidate archives until these changes have a qualified release.
+
+Live acceptance covers bidirectional service requests, distinct owner roots,
+wrong-target plan rejection, wrong SPIFFE and untrusted/missing client certificate
+rejection, unexported-service rejection, transport interruption and recovery,
+Hub outage and lease expiration, platform destination isolation, and application
+update/restoration observed in local Chrome. Delivery receipts alone do not
+establish any of these functional outcomes. This profile does not qualify
+multi-node HA, cross-cluster PodCIDR routing, BGP, or simultaneous full-stack
+capacity. A memory-constrained first node needed its earlier edge, DNS and egress
+acceptance workloads paused while running this profile; retained configuration
+is not evidence that those workloads remain active.

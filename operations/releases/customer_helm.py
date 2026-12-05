@@ -125,6 +125,8 @@ def apply(plan, plan_digest, target, temporary, bootstrap=False):
             common.append("--create-namespace")
         # Helm owns CRD ordering, release history and hook semantics. Never add
         # take-ownership, force, insecure TLS or a platform credential exchange.
+        # Helm connects to the API for rendering/ownership checks here; this
+        # is not a per-object Kubernetes admission dry-run or a transaction.
         helm(target, operation, *common, "--dry-run=server", "--hide-secret")
         helm(target, operation, *common)
         current = release(target, name, namespace)
