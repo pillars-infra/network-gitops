@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build-time Helm renderer. Product runtime consumes pinned JSON with Rust only."""
-import argparse,hashlib,json,pathlib,subprocess,tarfile
+import argparse,hashlib,json,pathlib,subprocess,tarfile,re
 import yaml
 p=argparse.ArgumentParser();p.add_argument('--sources',required=True);p.add_argument('--output',required=True);p.add_argument('--cilium-bundle',required=True);p.add_argument('--task-image',default='');p.add_argument('--image-lock');p.add_argument('--public',action='store_true');p.add_argument('--bundle-base-url');a=p.parse_args();src=pathlib.Path(a.sources);out=pathlib.Path(a.output);out.mkdir(parents=True,exist_ok=True)
 NS='pillars-system';components=[];helm=pathlib.Path(subprocess.check_output(['which','helm'],text=True).strip()).resolve();renderer={'version':subprocess.check_output(['helm','version','--short'],text=True).strip(),'sha256':'sha256:'+hashlib.sha256(helm.read_bytes()).hexdigest()}
@@ -11,7 +11,7 @@ if a.public:
  from urllib.parse import urlparse
  u=urlparse(a.bundle_base_url or '');assert u.scheme=='https' and u.netloc and not u.username and not u.password and not u.query and not u.fragment,'public immutable bundle HTTPS base URL required'
  assert a.image_lock,'public image lock required'
- assert all(v.startswith('ghcr.io/pillars-infra/') and '@sha256:' in v and len(v.rsplit('@sha256:',1)[1])==64 for v in images.values()),'public products require pinned public product image digests'
+ assert all(isinstance(v,str) and re.fullmatch(r'ghcr\.io/pillars-infra/[a-z0-9._/-]+@sha256:[0-9a-f]{64}',v) for v in images.values()),'public products require pinned public product image digests'
  assert a.task_image=='${PILLARS_TASK_IMAGE}' or (a.task_image.startswith('ghcr.io/pillars-infra/') and '@sha256:' in a.task_image),'public task must use workflow placeholder or public digest'
 MARKERS={'pillars-authority-placeholder.invalid.':'publicedge.nameserver',NS:'installation.namespace','pillars-cluster-placeholder':'cluster.id','pillars-tenant-placeholder':'among.tenant','pillars-trust-placeholder.invalid':'among.trustDomain','https://among-clusters-hub.pillars-system.svc:443':'among.hubURL'}
 cluster_kinds={'Namespace','Node','ClusterRole','ClusterRoleBinding','CustomResourceDefinition','AdvancedFabric','NetworkPathAssessment','NetworkIntervention','NetworkObservationEpisode','NetworkTradeoffEstimate','TradeoffTriangle','StorageClass','PersistentVolume'}
