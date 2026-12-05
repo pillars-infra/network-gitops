@@ -105,7 +105,7 @@ The host has one CPU and 2 GB RAM, below the K3s server CPU minimum. These
 results qualify this small functional baseline only; they do not establish a
 supported capacity or performance envelope. Public authoritative DNS/TLS,
 Gateway API, PublicEdge, Advanced Fabric, AmongCluster and multi-node/cluster
-behavior are not qualified by Stage 1. Stages 2 and 3 remain unexecuted.
+behavior are not qualified by Stage 1. At that baseline checkpoint, Stages 2 and 3 had not run. See the later Stage 3 qualification below.
 
 ## Extended single-node capability acceptance
 
@@ -150,9 +150,56 @@ preserved local-node traffic.
 Advanced Fabric produced a fresh real-node snapshot and host route/tunnel
 observations in observe-only mode; incomplete topology/measurement evidence
 remained Partial. The observer phase ran separately from the complete egress
-fixture. The final constrained-host profile disables observation collectors and
-retains DNS independently, with PublicEdge and egress restored. This is not a
+fixture. At that extended-stage checkpoint the constrained-host profile disabled
+observation collectors and retained independent DNS, PublicEdge and egress.
+The subsequent Stage 3 profile paused those earlier acceptance workloads to
+fit the additional peering components; their configuration was retained. This is not a
 simultaneous full-stack stability qualification: API timeouts, memory pressure,
 operator lease loss and probe restarts occurred during combined operations and
 remain in private evidence. The source chart changes are tracked separately in
 advanced-fabrics/core#126; they are a candidate, not a published product release.
+
+
+## Stage 3: independent customer service peering
+
+Two independently bootstrapped single-node clusters have now passed the bounded
+service-peering profile with distinct cluster identities and trust roots. A
+customer-owned Hub runs on the larger host, and each cluster runs its own Agent
+and Gateway. Local workload consumers exchanged real service requests over QUIC
+mTLS. No service-backend or managed Kubernetes access was deployed.
+
+Acceptance includes wrong-target plan refusal, wrong identity and untrusted or
+missing client-certificate rejection, non-exported service refusal, temporary
+transport cuts with local Service continuity, recovery, and verified host/Pod
+isolation from known platform destinations. Application update and restoration
+were observed in local Chrome. Service withdrawal and republication, sequential
+Agent/Gateway restarts, unchanged identities and accepted native-plan replay
+also passed. Private records retain initial failures and corrective work.
+
+Stopping the customer Hub initially leaves the direct data path operational.
+After dynamic export leases expire, new streams are rejected; restoration of
+the Hub renews authorization and restores requests. This is a control-plane
+dependency owned by the customer. Long-lived stream draining remains untested.
+
+The smaller node's prior edge, independent DNS, egress and observer acceptance
+workloads are paused for memory. Keep the larger host as the management profile
+and the smaller host as a lightweight target for subsequent CLI tests, without
+moving cluster-specific identity keys. PublicEdge runtime state is currently
+cluster-local: hosting its control components on another cluster does not by
+itself make remote discovery or configuration work.
+
+Stage 2 remains unexecuted. Stage 3 qualifies neither multi-node HA nor
+cross-cluster PodCIDR routing, BGP, host reboot, supported production capacity or
+simultaneous operation of every product. Candidate deployment fixes remain in
+[AmongClusters PR 113](https://github.com/among-clusters/among-clusters/pull/113).
+
+## Maintenance evidence
+
+Preserve the private accepted plans, source and artifact pins, initial failures,
+consumer checks, restoration receipts, final running/paused inventory, and known
+unverified behavior. Index each run by product, source revision, operation and
+result. Installation acceptance and recurring CLI operation acceptance are
+separate records; a successful Chart rollout cannot substitute for a real CLI
+change and consumer readback. Keep credentials and identity private keys out of
+archives. Raw topology and telemetry remain restricted; Git holds reusable
+procedures and sanitized claims only.
