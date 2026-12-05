@@ -263,6 +263,7 @@ def private_json(path, value):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=["prepare", "apply"])
+    p.add_argument("--driver", choices=["ssa", "helm"], default="ssa")
     p.add_argument("--kubeconfig", required=True, type=Path)
     p.add_argument("--context", required=True)
     p.add_argument("--config", type=Path)
@@ -281,6 +282,13 @@ def main():
             config.write_text(snapshot)
             config.chmod(0o600)
             target = Target(config, args.context)
+            if args.driver == "helm":
+                from customer_helm import execute, HelmRejected
+                try:
+                    execute(args, target, Path(td))
+                except HelmRejected as error:
+                    raise InstallationError(str(error)) from None
+                return
             if args.action == "prepare":
                 if args.config is None:
                     p.error("prepare requires --config")
@@ -299,8 +307,8 @@ def main():
                 private_json(args.receipt, receipt)
                 print(json.dumps(receipt))
     except InstallationError as error:
-        if args.receipt and error.diagnostic:
-            private_json(args.receipt.with_suffix(".diagnostic.json"), {"error": str(error), "details": error.diagnostic})
+        if error.diagnostic:
+            private_json((args.receipt or args.plan).with_suffix(".diagnostic.json"), {"error": str(error), "details": error.diagnostic})
         p.exit(1, str(error) + "\n")
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
         p.exit(1, "Installation stopped; details and rendered values remain private. Check configuration, target, ownership and permissions.\n")

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: customer-public-edge
+version: 0.1.1
+type: application

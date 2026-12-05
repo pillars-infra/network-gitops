@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+data:
+  nginx.conf: |
+    user root;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr;
+    events { worker_connections 64; }
+    http {
+      access_log /dev/stdout;
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path /tmp/proxy_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+      server {
+        listen 80;
+        server_name {{ .Values.hostname }};
+        location = /ready { return 200 "ready"; }
+        location / { return {{ .Values.healthStatus }} "{{ .Values.response }}"; }
+      }
+      server {
+        listen 443 ssl;
+        server_name {{ .Values.hostname }};
+        ssl_certificate /tls/tls.crt;
+        ssl_certificate_key /tls/tls.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        location = /ready { return 200 "ready"; }
+        location / { return {{ .Values.healthStatus }} "{{ .Values.response }}"; }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app: {{ .Release.Name }}}
+      annotations:
+        configuration: {{ printf "%s-%v" .Values.response .Values.healthStatus | sha256sum | quote }}
+        chart-version: {{ .Chart.Version | quote }}
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: origin
+          image: {{ .Values.image | quote }}
+          command: [nginx, -c, /config/nginx.conf, -g, 'daemon off;']
+          readinessProbe:
+            httpGet: {path: /ready, port: 80}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: {{ .Release.Name }}}
+        - name: tls
+          secret: {secretName: {{ .Values.existingTLSSecret }}}
+        - name: tmp
+          emptyDir: {}

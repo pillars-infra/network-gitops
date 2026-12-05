@@ -106,3 +106,33 @@ results qualify this small functional baseline only; they do not establish a
 supported capacity or performance envelope. Public authoritative DNS/TLS,
 Gateway API, PublicEdge, Advanced Fabric, AmongCluster and multi-node/cluster
 behavior are not qualified by Stage 1. Stages 2 and 3 remain unexecuted.
+
+## Extended single-node capability acceptance
+
+The baseline does not cap Stage 1 at Cilium. Qualify independent modules using
+native Helm when their CRDs or hooks require it, with the customer's own
+certificates, DNS delegation, path configuration and artifact storage.
+
+- PublicEdge: public UDP/TCP authority and out-of-zone refusal; a delegated test
+  hostname with trusted HTTPS; actual transport observations for a customer
+  ingress; backend failure, edge disable and recovery. Preserve the distinction
+  between transport readiness, service health and DNS selection. The test
+  adapter qualifies a customer-managed ingress, not Gateway API auto-discovery.
+- DNS: Service and external queries over UDP/TCP/DoH GET/POST, negative Service
+  answers, invalid CA rejection, and operation after all CoreDNS Pods are gone.
+  Restore CoreDNS afterward. Existing TLS Secret mode must render no
+  cert-manager objects and DNS must work with the observation controller stopped.
+- Egress: customer-owned file-provider Secret, real TLS through a selected path,
+  private-network direct routing, path failure without silent direct fallback,
+  and recovery. A restricted in-cluster CONNECT fixture proves selection and
+  forwarding only; it cannot prove another WAN or region.
+- Advanced Fabric: actual declared node inventory, nonempty live observations,
+  observe-only enforcement, truthful unknown evidence, and no backend dependency.
+  Unused collectors may be disabled explicitly; never label absent measurements
+  healthy or claim multi-node/BGP/RouterOS/cross-cluster behavior from one host.
+
+Repeat positive probes with verified host/Pod denial of the known platform
+control destinations. Keep the initial failures and resource-pressure snapshots.
+On a constrained host, record which modules ran simultaneously and which ran
+sequentially; individual functional success does not establish whole-stack
+stability or supported capacity.

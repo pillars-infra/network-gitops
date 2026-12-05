@@ -133,3 +133,46 @@ wrong cluster identity, foreign ownership and conflicting external field edits. 
 delivery mechanism; it does not qualify Cilium replacement, RouterOS, public
 DNS, PublicEdge or AmongCluster production compatibility. Those product presets
 need their own prerequisites and functional acceptance before live migration.
+
+## Native Helm products
+
+Select `--driver helm` on **both** commands for products that need the native
+Helm lifecycle. This uses the same pinned chart inputs and explicit customer
+connection, while Helm owns release metadata, hooks and upgrades. It does not
+change the RE8CH Cloud SSA writer or adopt its resources.
+
+A native plan binds the target UID, compiler Helm version, chart archive bytes,
+values, allowed namespaces and observed release revision/status/description.
+Review the private rendered manifest beside it as well as the chart's hooks.
+`allowedNamespaces` may explicitly extend the release namespace for a reviewed
+component. Cluster-scoped objects and RBAC require `--bootstrap`. A missing
+release namespace also requires bootstrap. Chart-generated Secrets are refused;
+provision credentials and certificates separately and pass existing Secret refs.
+
+Apply runs native Helm server dry-run followed by install/upgrade with bounded
+waiting. Native Helm necessarily renders the pinned archive again against the
+live API; charts with `lookup`, random/time-dependent templates or external
+render-time inputs require separate qualification. CRDs needed by runtime
+custom resources must first be bootstrapped in a separate reviewed CRD release;
+Helm's server dry-run does not install CRDs. Helm does not automatically upgrade
+or delete existing CRDs.
+
+The accepted plan digest is recorded as the release description. Replaying that
+same deployed revision observes workloads without creating a new revision or
+rerunning hooks. A fresh preparation is required after an external release
+change, for an upgrade, or to reconcile drift. Historical plans are revision
+fenced: restore old settings by preparing a **new** plan. Helm's ordinary
+ownership checks remain active, with no take-ownership or force flags. Rollout
+readback additionally rejects a DaemonSet with no scheduled/ready placements.
+Failure can leave partial changes; there is no automatic rollback or prune.
+Functional probes remain a separate requirement from the delivery receipt.
+
+`tests/test_customer_helm_integration.py` exercises real install, a completed
+post-install hook, replay without hook replacement or revision increment,
+consumer HTTP response updates, and stale-plan rejection on disposable kind.
+The `customer-origin`, `customer-public-edge` and `customer-egress` fixture charts
+are acceptance infrastructure, not production product presets. The external
+edge fixture measures real HTTP and TLS transport before publishing its status;
+it does not qualify Gateway API discovery. The egress fixture is a restricted
+CONNECT endpoint inside the cluster; it cannot establish geographic diversity
+or an independent physical WAN.

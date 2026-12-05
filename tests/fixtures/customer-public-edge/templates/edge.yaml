@@ -1,0 +1,18 @@
+apiVersion: networking.re8ch.com/v1alpha1
+kind: PublicEdge
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  enabled: {{ .Values.enabled }}
+  draining: false
+  nodeName: {{ .Values.nodeName }}
+  region: customer-single-node
+  area: LAB
+  endpoint: {type: PublicIP, value: {{ .Values.address | quote }}}
+  gatewayVIP: {{ .Values.address | quote }}
+  capacityMbps: 1
+  priority: 0
+  protocols: [http, https]
+  ports: [80, 443]
+  serviceClasses: [web]
+  forwarding: {mode: DirectGateway}
