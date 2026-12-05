@@ -1,0 +1,23 @@
+# Local installation commands
+
+The CLI calls the same Rust engine as the embedded interface. It does not need a running management HTTP service, kubectl, Helm, or Python. Supported profiles and the pinned artifacts are determined by the engine; this command does not turn an experimental profile into a released product.
+
+Inspect an installation without applying resources:
+
+```sh
+pillars-installer plan --kubeconfig ./customer.kubeconfig --config ./installation.json --state-dir ./private-state
+```
+
+Approve and execute, then wait for workload readiness:
+
+```sh
+pillars-installer install --kubeconfig ./customer.kubeconfig --config ./installation.json --state-dir ./private-state --receipt ./installation.receipt.json --approve --timeout 600
+```
+
+The configuration is JSON with the engine's `inputs`, and supported profile settings. Keep Kubernetes credentials in the kubeconfig file, not in configuration. External credential plugins and insecure TLS are unsupported. Use the cluster's own CA and identity.
+
+Planning prints the target identity, digest and resource count. Pass `--expect-digest SHA256` when installing to require the exact previously reviewed plan; a mismatch fails before any resources are applied. Installation prints the plan followed by the verified job. A successful exit establishes workload readiness; it does not establish customer DNS, HTTP, cross-cluster traffic, or recovery acceptance. Those require consumer tests.
+
+The receipt is atomically replaced with mode 0600 and synced to disk. Its parent directory must already exist. Credentials remain in process memory and are not written into the receipt. Protect the state directory and receipts as customer operational records.
+
+On timeout or failure, partial resources remain. Repeat with the same kubeconfig, configuration and state directory to replan and recover the existing checkpoint. Do not delete the state directory to bypass an ownership or target-identity error. No automatic destructive rollback or uninstall is implied.
