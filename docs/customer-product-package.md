@@ -60,7 +60,7 @@ python operations/customer/network_product.py pack \
   --tool edgectl=<accepted-binary-sha256>=/private/bin/edgectl
 ```
 
-Each supplied script must match the caller's accepted SHA-256; unsupported names,
+Each supplied binary or reference script must match the caller's accepted SHA-256; unsupported names,
 duplicates and changed bytes reject. Scripts are versioned independently of the
 installer. Review their source and test the selected versions together; a hash
 pins bytes without granting provenance or product qualification.

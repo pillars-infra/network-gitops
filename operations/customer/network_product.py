@@ -266,7 +266,7 @@ def main():
     packer.add_argument('--config', type=Path, required=True)
     packer.add_argument('--output', type=Path, required=True)
     packer.add_argument('--tool', action='append', default=[], metavar='NAME=SHA256=PATH',
-                        help='vendor a separately reviewed amongctl or advfab Python script with its accepted digest')
+                        help='vendor a reviewed amongctl, fabricctl or edgectl Linux amd64 binary (or Python reference) with its accepted digest')
     installer = sub.add_parser('install', help='prepare and optionally apply in one invocation; retain exact plan for replay')
     installer.add_argument('--config', type=Path, required=True)
     installer.add_argument('--kubeconfig', type=Path, required=True)
