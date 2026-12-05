@@ -1,4 +1,19 @@
-# RE8CH Network GitOps
+# Pillars Network
+
+[Open the product installation center](https://pillars-infra.github.io/network-gitops/#start) · [Configuration example](https://pillars-infra.github.io/network-gitops/#configure) · [Tools and OpenAPI contracts](https://pillars-infra.github.io/network-gitops/#components)
+
+Install independently with your own cluster identity and pinned artifacts. The
+[verified candidate instructions](https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/INSTALL.txt)
+provide the release-specific, checksum-verified Linux installation command.
+The product site also provides a verified native local-console launcher and a
+non-secret configuration example. Kubeconfig, SSH keys and private enrollment
+files stay on your own machine. The static site never manages a cluster directly.
+
+Daily clients and API artifacts remain in their owning repositories:
+[edgectl / PublicEdge](https://github.com/pillars-infra/public-edge-manager/releases),
+[fabricctl / Advanced Fabric](https://github.com/pillars-infra/advanced-fabrics-core/releases),
+and [among / Among Clusters](https://github.com/pillars-infra/among-clusters/releases).
+RE8CH integrates with the same independent product.
 
 <!-- gitops-status:start -->
 [![Reconcile](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml/badge.svg?branch=main)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain)
@@ -8,18 +23,20 @@ A badge reports its latest workflow, not whole-domain health. Inspect the run's
 declared scope, accepted digest, SSA result and separate runtime observation.
 <!-- gitops-status:end -->
 
-This repository is the public intent authority for RE8CH Gateway, DNS, Cilium
-and cross-cluster network configuration. Open-source product source remains in
-its owning organization.
+Alongside the standalone product entry point, this repository is the public
+intent authority for the RE8CH network integration. Component product source
+and release assets remain in their owning repositories.
 
-## Authority
+## RE8CH integration authority
+
+These production integration rules do not require standalone customers to deploy RE8CH.
 
 - `clusters/re8ch` is the production root.
 - GitHub Actions and the bounded cloud SSA executor are the only delivery path.
 - Public Git contains schemas, abstract intent and encrypted bindings. Exact
   topology, endpoints, identity mappings and raw runtime evidence remain private.
 
-## Delivery
+## RE8CH production delivery
 
 Reviewed changes compile deterministic, signed artifacts. `publish` creates a
 new artifact; `reconcile` verifies and replays an accepted digest without
