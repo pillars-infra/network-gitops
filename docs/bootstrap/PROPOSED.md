@@ -130,3 +130,18 @@ are never serialized in a plan, receipt, HTTP query string or job log.
    the real operations, cleared values, combination errors and recovery states.
 4. Only then evaluate a new authorized disposable bare-metal target and outbound
    enrollment. Existing experimental hosts remain read-only for this draft.
+
+## MCP entry point
+
+An MCP adapter is a peer of the CLI and web UI, forwarding the same authenticated
+Job/Plan/Receipt API. It is not a second SSH runner or remote-execution engine.
+Read-only planning and status can be MCP tools; execution still requires the
+accepted plan digest, idempotency and identity safeguards of the shared engine.
+MCP transport does not bypass profile prerequisites or create an installation
+capability that the engine has not implemented.
+
+Scalar's hosted MCP integration may be offered as an optional client integration.
+The independent product does not require an external Scalar account, hosted MCP,
+or RE8CH service-backend. Customer-hosted CLI, web or MCP clients consume the same
+product API contract. This paragraph specifies a proposed interface only; no MCP
+server, tools, hosted connection or remote executor is implemented by this PR.
