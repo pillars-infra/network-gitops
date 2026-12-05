@@ -1,0 +1,15 @@
+{
+  "profile": "management",
+  "namespace": "pillars-system",
+  "inputs": {
+    "network.podCIDR": "10.42.0.0/16",
+    "network.serviceCIDR": "10.43.0.0/16",
+    "network.apiServerHost": "api.your-domain.example",
+    "network.apiServerPort": "6443",
+    "network.kubeProxyReplacement": "false"
+  },
+  "settings": {
+    "api.serviceType": "ClusterIP",
+    "among.trustDomain": "customer.example"
+  }
+}
