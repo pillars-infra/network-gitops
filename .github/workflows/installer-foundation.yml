@@ -11,7 +11,7 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: rustup toolchain install 1.93.1 --profile minimal
       - run: cargo +1.93.1 test --manifest-path installer/Cargo.toml --locked --all-targets
       - run: cargo +1.93.1 build --manifest-path installer/Cargo.toml --locked --release
