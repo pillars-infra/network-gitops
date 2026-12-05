@@ -178,3 +178,21 @@ Helm revision, verify stable Service UID and consume real HTTP. Distribution tes
 chart/runtime tampering, private output, evidence boundaries and explicit daily
 CLI forwarding. These tests qualify packaging, not product-specific production
 networking or CLI business semantics.
+
+For maintenance, also run `tests/test_customer_product_lifecycle.py` with the
+same explicit disposable connection. It upgrades an extracted package to a new
+chart version, restores the original version with a freshly reviewed plan,
+rejects the stale initial plan, verifies current-plan replay, and consumes HTTP
+after a workload restart. It checks stable Service and customer identity Secret
+UIDs and retention of a daily runtime edit. This is a generic conformance chart;
+complete AmongCluster, Fabric and PublicEdge migrations require their own
+product acceptance tests.
+
+Runtime state retention depends on the chart's contract. This native Helm test
+uses live `lookup` and `helm.sh/resource-policy: keep`; offline SSA rendering
+does not provide equivalent live lookup behavior. Uninstallation is an explicit
+native `helm uninstall` operation, not a `network-product uninstall` command.
+The test verifies workload removal and retention of the customer namespace,
+external identity Secret and keep-marked runtime ConfigMap before cleaning up
+its own disposable namespace. There is no automatic rollback or zero-downtime
+guarantee.

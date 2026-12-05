@@ -38,7 +38,7 @@ jobs:
         env:
           NETWORK_CUSTOMER_TEST_KUBECONFIG: ${{ runner.temp }}/customer.kubeconfig
           NETWORK_CUSTOMER_TEST_CONTEXT: kind-network-product-acceptance
-        run: python -m pytest -q tests/test_customer_install.py tests/test_customer_install_integration.py tests/test_customer_helm.py tests/test_customer_helm_integration.py tests/test_network_product_package.py
+        run: python -m pytest -q tests/test_customer_install.py tests/test_customer_install_integration.py tests/test_customer_helm.py tests/test_customer_helm_integration.py tests/test_network_product_package.py tests/test_customer_product_lifecycle.py
       - name: Remove disposable target
         if: always()
         run: |
