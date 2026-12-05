@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "candidate": "installer-v0.1.0-candidate.1",
-  "installerCoreCommit": "8a8422b5bae8b0653404309a2fbcff8c8a60071c",
+  "installerCoreCommit": "7d2b252ba56fd0424f4df6faf8d59a3cc23fccfe",
   "catalogProducerCommit": "76a4aa26ffd9935c35ed19b8789fc927636a4904",
   "rendererSHA256": "686183aafdb18882d83c83911687686492c952e3da694b8c598d84c64ba3ae4c",
   "componentSources": [

@@ -24,7 +24,11 @@ not silently imported. Real full-profile, browser and consumer test evidence
 remains separate from build/CI success. API endpoint exposure, export-connections,
 SSH provisioning and cross-cluster business traffic retain their own scopes.
 
-Before tagging, populate catalog-source according to its README and pass the
-full-profile acceptance against the public digest tuple. This tree intentionally
-contains no invented public catalog and cannot publish a misleading foundation
-substitute. No tag is created by these source changes.
+The committed catalog-source contains the public candidate template and nine
+bundles generated from fixed, verified component sources. Offline catalog/hash
+checks have passed. The workflow must bind the same-source published task digest,
+publish the independent bundle assets, and complete a fresh installation against
+that final public tuple before public one-line installation is accepted. Local
+management/edge and retained-uninstall/recovery tests do not replace this check.
+A missing or local-only complete catalog fails rather than substituting the
+foundation profile. No tag is created by these source changes.
