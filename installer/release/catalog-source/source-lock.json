@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "candidate": "installer-v0.1.0-candidate.1",
-  "installerCoreCommit": "43f7dedae088e87a6ca6d8bbacc99dd9703c45aa",
+  "installerCoreCommit": "b1df3a75badaeabbd16472101a584d6de1c6421d",
   "catalogProducerCommit": "76a4aa26ffd9935c35ed19b8789fc927636a4904",
   "rendererSHA256": "686183aafdb18882d83c83911687686492c952e3da694b8c598d84c64ba3ae4c",
   "componentSources": [
@@ -39,5 +39,6 @@
     }
   ],
   "taskImageBinding": "same tagged source; workflow replaces ${PILLARS_TASK_IMAGE} with published multiarch digest",
-  "acceptanceScope": "public component provenance verified separately; synthesized public full catalog has not yet completed a fresh full installation"
+  "acceptanceScope": "public component provenance verified separately; synthesized public full catalog has not yet completed a fresh full installation",
+  "nativeTaskCommit": "8a632843c14acb1ba822f580173c192850763e53"
 }
