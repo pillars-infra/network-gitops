@@ -70,6 +70,15 @@ def main():
                    headers={'Origin': base, 'X-Pillars-Client': 'local-ui'}, schema='Session')
     authorization = {'X-Pillars-Session': session['sessionToken']}
     call('capabilities', '/v1/capabilities', headers=authorization, schema='Capabilities')
+    for case, extra, expected_field in [
+        ('reject-invalid-namespace-before-identity', {'namespace':'Bad/Namespace'}, 'namespace'),
+        ('reject-unknown-foundation-setting-before-identity', {'settings':{'qa.unknown':'must-not-be-ignored'}}, 'settings'),
+    ]:
+        result = call(case, '/v1/plans', method='POST',
+                      body={'kubeconfig':'{}', 'inputs':{}, 'profile':'foundation',
+                            'namespace':'pillars-system', 'settings':{}, **extra},
+                      headers=authorization, status=400, schema='Error')
+        assert expected_field in result['error'].lower(), f'{case}: validation did not reject the declared field before identity handling'
     call('valid-token-wrong-origin', '/v1/capabilities',
          headers={**authorization, 'Origin': 'http://untrusted.invalid'}, status=403, schema='Error')
     call('rebound-host', '/healthz', headers={'Host': 'untrusted.invalid'}, status=403, schema='Error')
