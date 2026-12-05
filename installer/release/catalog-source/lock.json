@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "pillars-infra-full-candidate.1",
+  "localOnly": false,
+  "taskImage": "${PILLARS_TASK_IMAGE}",
+  "profiles": [
+    {
+      "profileId": "management",
+      "name": "Management: all product components",
+      "componentIds": [
+        "cilium",
+        "identity",
+        "fabric-runtime",
+        "fabric-api",
+        "publicedge-runtime",
+        "publicedge-api",
+        "among-hub",
+        "among-enrollment",
+        "among-agent",
+        "among-local-trust",
+        "among-gateway",
+        "among-api"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "api.serviceType": {
+            "type": "string",
+            "enum": [
+              "ClusterIP",
+              "NodePort"
+            ],
+            "default": "ClusterIP",
+            "description": "Expose native product APIs on owner nodes; TLS and token remain mandatory"
+          },
+          "publicedge.nameserver": {
+            "type": "string",
+            "default": "ns.pillars.invalid.",
+            "description": "Owner authority identity; invalid reserved domain is isolated lab only"
+          },
+          "among.trustDomain": {
+            "type": "string",
+            "default": "customer.invalid",
+            "description": "Owner SPIFFE trust domain; no RE8CH account"
+          },
+          "among.advertisedHubURL": {
+            "type": "string",
+            "description": "Owner-reachable HTTPS Hub address; private node default is local-test only"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "profileId": "edge",
+      "name": "Edge: foundation and enrolled Among transport",
+      "componentIds": [
+        "cilium",
+        "identity",
+        "among-enrollment",
+        "among-agent",
+        "among-local-trust",
+        "among-gateway",
+        "among-api"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      }
+    }
+  ],
+  "components": [
+    {
+      "componentId": "cilium",
+      "requires": [],
+      "bundleSha256": "sha256:ffd004f6405d1d9b63b8e488d86d7eb44769f92d47c3c8df8069d8918a3ee155",
+      "source": {
+        "publicBundleURL": "https://github.com/pillars-infra/network-gitops/releases/download/infra-component-v0.1.0-candidate.1/cilium.bundle.json",
+        "kind": "immutable upstream development tuple; not GA"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/cilium.bundle.json"
+    },
+    {
+      "componentId": "identity",
+      "requires": [
+        "cilium"
+      ],
+      "builtin": "identity",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      }
+    },
+    {
+      "componentId": "fabric-runtime",
+      "requires": [
+        "identity"
+      ],
+      "bundleSha256": "sha256:cfebcf22fdea7172112c532204908794282def8302850f892f1842de78addadf",
+      "source": {
+        "chartPath": "charts/re8ch-advanced-fabric",
+        "sourceCommit": "0b01baa149bd5b134498314c6c877ed9a7e14c78",
+        "treeSha256": "sha256:ff0242c74cf81320198741b803e4eafb390f88b3161c25ff62e5c1ae031494ea",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/fabric-runtime.bundle.json"
+    },
+    {
+      "componentId": "fabric-api",
+      "requires": [
+        "fabric-runtime"
+      ],
+      "bundleSha256": "sha256:16b4b576f530c47336fcc92ab19ae97ed9a1ad9ff75e700f5da5e51354ad9530",
+      "source": {
+        "chartPath": "charts/fabric-api",
+        "sourceCommit": "0b01baa149bd5b134498314c6c877ed9a7e14c78",
+        "treeSha256": "sha256:a7b22423880d4d50657d8230e9bd4096ffe941fbc81cbafa8fc54ff72af1d82c",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/fabric-api.bundle.json"
+    },
+    {
+      "componentId": "publicedge-runtime",
+      "requires": [
+        "identity"
+      ],
+      "bundleSha256": "sha256:b491f113dbb959c5b53757fe2f22a4e72261dbb82a426f6fbb168796a23e0b27",
+      "source": {
+        "chartPath": ".",
+        "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda",
+        "treeSha256": "sha256:c36d012660f6b92193d96d8824b001590317c8e5eb2575d5e010f86756a8aeec",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/publicedge-runtime.bundle.json"
+    },
+    {
+      "componentId": "publicedge-api",
+      "requires": [
+        "publicedge-runtime"
+      ],
+      "bundleSha256": "sha256:f80bd83c8d2779347f2e2e3d4744a635d5b173441c6390a97faef74d22f744a0",
+      "source": {
+        "chartPath": "charts/publicedge-api",
+        "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda",
+        "treeSha256": "sha256:fec199e5760f9f735cf118f36e516b08c606ec7667683443bf98f771dd6ac521",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/publicedge-api.bundle.json"
+    },
+    {
+      "componentId": "among-hub",
+      "requires": [
+        "identity"
+      ],
+      "bundleSha256": "sha256:4e25d6980748c576245c419bccd2053714a35734bfb1760be43399ce00967246",
+      "source": {
+        "chartPath": "charts/among-clusters-hub",
+        "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+        "treeSha256": "sha256:369dcfa084196defdda9f42c36e40f5bace1e1cff87a68932b368af6d3a6a139",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/among-hub.bundle.json"
+    },
+    {
+      "componentId": "among-enrollment",
+      "requires": [
+        "identity"
+      ],
+      "builtin": "among-enrollment",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      },
+      "requiresByProfile": {
+        "management": [
+          "among-hub"
+        ]
+      }
+    },
+    {
+      "componentId": "among-agent",
+      "requires": [
+        "among-enrollment"
+      ],
+      "bundleSha256": "sha256:6ec7906204a257352f28c83fc770fde83e1a1a2d64fdc693b37ed084e6eb4f94",
+      "source": {
+        "chartPath": "charts/among-clusters-agent",
+        "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+        "treeSha256": "sha256:ff87be90b00202b64c81733c0e37b88f879993c45ebba2d0145020d4e2f8af00",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/among-agent.bundle.json"
+    },
+    {
+      "componentId": "among-local-trust",
+      "requires": [
+        "among-agent"
+      ],
+      "builtin": "among-local-trust",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      }
+    },
+    {
+      "componentId": "among-gateway",
+      "requires": [
+        "among-local-trust"
+      ],
+      "bundleSha256": "sha256:dba231709552a1e4dcfba2d4cb31c313a23b48d34f122e9405938fe5a12a4af9",
+      "source": {
+        "chartPath": "charts/among-clusters-agent",
+        "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+        "treeSha256": "sha256:ff87be90b00202b64c81733c0e37b88f879993c45ebba2d0145020d4e2f8af00",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/among-gateway.bundle.json"
+    },
+    {
+      "componentId": "among-api",
+      "requires": [
+        "among-gateway"
+      ],
+      "bundleSha256": "sha256:66e0a241efb7b9729e00cd72e5168f899b58d089720aeeedf14b479fb0652711",
+      "source": {
+        "chartPath": "charts/among-api",
+        "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+        "treeSha256": "sha256:23d737c16c3fd16ba2d41e8d7cbee03e825c7420df00a09a56dd5902614c8d0d",
+        "renderer": {
+          "version": "v4.2.4+g3900f43",
+          "sha256": "sha256:ebf04b3606784d48568cf386483ac2b81fc747ed77859da4ba4f77df4c5e81d3"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/among-api.bundle.json"
+    }
+  ],
+  "limitations": [
+    "candidate release; consumer scope remains explicitly limited",
+    "Among networkPolicy false in isolated lab; no production isolation claim",
+    "observe-only Fabric; no route/BGP write claim",
+    "idle Among has no default business Peer/Policy/Service",
+    "Helm test hooks are replaced by explicit native verification, not ordinary SSA pretending Helm lifecycle",
+    "edge requires owner one-time enrollment bundle; no management CA private key is copied"
+  ]
+}

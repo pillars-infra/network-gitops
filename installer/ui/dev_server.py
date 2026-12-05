@@ -16,13 +16,27 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass  # Never write credential-bearing request details to logs.
 
+    def end_headers(self):
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','no-referrer')
+        super().end_headers()
+
     def do_GET(self):
-        if self.path.startswith('/v1/') or self.path == '/healthz':
+        if self.path.startswith('/v1/') or self.path in ('/healthz','/openapi.json'):
             self.proxy()
         else:
             super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith('/v1/'):
+            self.proxy()
+        else:
+            self.send_error(405)
+
+    def do_DELETE(self):
         if self.path.startswith('/v1/'):
             self.proxy()
         else:
@@ -36,7 +50,8 @@ class Handler(SimpleHTTPRequestHandler):
         body = self.rfile.read(length) if length else None
         connection = http.client.HTTPConnection(self.server.engine.hostname, self.server.engine.port, timeout=90)
         try:
-            connection.request(self.command, self.path, body=body, headers={'Content-Type':self.headers.get('Content-Type','application/json')})
+            headers = {name:self.headers[name] for name in ('Content-Type','Origin','Sec-Fetch-Site','X-Pillars-Client','X-Pillars-Session') if name in self.headers}
+            connection.request(self.command, self.path, body=body, headers=headers)
             response = connection.getresponse()
             data = response.read()
             self.send_response(response.status)
