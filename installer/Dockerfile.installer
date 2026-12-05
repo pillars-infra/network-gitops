@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM rust:1.91-alpine@sha256:45c1c35cd364b8055e9e86f8ecd3e8c874b2dcb658d8a4f94b5d111aa0d651a2 AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY ui ./ui
+COPY openapi.json ./openapi.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+    cargo test --locked --all-targets && cargo build --locked --release --bins && \
+    mkdir /out && cp target/release/pillars-installer target/release/pillars-task /out/
+FROM scratch AS binaries
+COPY --from=build /out/ /
+FROM scratch AS installer
+ARG REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/pillars-infra/network-gitops" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.revision="${REVISION}"
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/pillars-installer /usr/local/bin/pillars-installer
+COPY LICENSE /usr/share/licenses/pillars-installer/LICENSE
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/pillars-installer"]
+FROM scratch AS task
+ARG REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/pillars-infra/network-gitops" org.opencontainers.image.licenses="Apache-2.0" org.opencontainers.image.revision="${REVISION}"
+COPY --from=build /out/pillars-task /usr/local/bin/pillars-task
+COPY LICENSE /usr/share/licenses/pillars-installer/LICENSE
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/pillars-task"]

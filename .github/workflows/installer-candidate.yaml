@@ -1,0 +1,134 @@
+name: Independent installer candidate
+on:
+  pull_request:
+    paths: ['installer/**', '.github/workflows/installer-candidate.yaml']
+  push:
+    tags: ['installer-v*']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          python3 installer/release/check_source.py
+          python3 installer/release/test_release.py
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        if: startsWith(github.ref, 'refs/tags/installer-v')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Native tests and static binaries
+        run: |
+          mkdir -p dist/binaries
+          docker buildx build installer -f installer/Dockerfile.installer --target binaries --output type=local,dest=dist/binaries --build-arg REVISION="$GITHUB_SHA"
+          for binary in dist/binaries/pillars-installer dist/binaries/pillars-task; do
+            file "$binary"
+            readelf -l "$binary" > "$RUNNER_TEMP/elf-program-headers"
+            if grep -q INTERP "$RUNNER_TEMP/elf-program-headers"; then echo 'dynamic ELF interpreter forbidden' >&2; exit 1; fi
+          done
+          dist/binaries/pillars-installer --version
+          dist/binaries/pillars-installer --help
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-installer-linux-${{ matrix.arch }}.tar.gz" pillars-installer
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task
+      - name: Same-source native images
+        if: startsWith(github.ref, 'refs/tags/installer-v')
+        run: |
+          for target in installer task; do
+            docker buildx build installer -f installer/Dockerfile.installer --target "$target" --build-arg REVISION="$GITHUB_SHA" --provenance=mode=max --sbom=true --push -t "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME-${{ matrix.arch }}" --metadata-file "dist/$target-${{ matrix.arch }}.json"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: installer-native-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.json
+          if-no-files-found: error
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python3 -c 'import json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","runId":os.environ["GITHUB_RUN_ID"],"job":os.environ["GITHUB_JOB"],"architecture":"${{ matrix.arch }}","health":{"status":"unknown","reason":"native candidate failed; inspect this run before trusting older acceptance"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: workflow-failure-native-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workflow-failure.json
+          if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/installer-v')
+    needs: native
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: installer-native-*
+          path: dist
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merge immutable native platform images
+        run: |
+          for target in installer task; do
+            amd64=$(jq -r '."containerimage.digest"' "dist/$target-amd64.json")
+            arm64=$(jq -r '."containerimage.digest"' "dist/$target-arm64.json")
+            docker buildx imagetools create --tag "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME" "ghcr.io/pillars-infra/pillars-$target@$amd64" "ghcr.io/pillars-infra/pillars-$target@$arm64"
+            docker buildx imagetools inspect "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME" --format '{{.Manifest.Digest}}' > "dist/$target.digest"
+          done
+      - name: Complete public catalog gate
+        run: |
+          task_digest=$(cat dist/task.digest)
+          python3 installer/release/prepare_catalog.py --source installer/release/catalog-source --output dist/profiles --task-image "ghcr.io/pillars-infra/pillars-task@$task_digest"
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist -czf dist/profiles.tar.gz profiles
+          cp installer/release/bootstrap.sh dist/bootstrap.sh
+          cp installer/openapi.json dist/installer.openapi.json
+          cp installer/LICENSE dist/LICENSE
+          python3 -c 'import json,os,pathlib; p=pathlib.Path("dist"); print(json.dumps({"schemaVersion":1,"sourceCommit":os.environ["GITHUB_SHA"],"release":os.environ["GITHUB_REF_NAME"],"installerImage":"ghcr.io/pillars-infra/pillars-installer@"+(p/"installer.digest").read_text().strip(),"taskImage":"ghcr.io/pillars-infra/pillars-task@"+(p/"task.digest").read_text().strip(),"scope":"complete management and edge candidates; acceptance evidence remains separately scoped"},indent=2))' > dist/release.json
+          cd dist
+          sha256sum pillars-installer-linux-amd64.tar.gz pillars-installer-linux-arm64.tar.gz pillars-task-linux-amd64.tar.gz pillars-task-linux-arm64.tar.gz profiles.tar.gz bootstrap.sh installer.openapi.json LICENSE release.json profiles/lock.json > SHA256SUMS
+          cd ..
+          python3 installer/release/install_command.py dist "$GITHUB_REF_NAME" > dist/INSTALL.txt
+      - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/bootstrap.sh
+            dist/SHA256SUMS
+            dist/release.json
+            dist/INSTALL.txt
+      - name: Publish explicit candidate assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Full catalog required; customer supplies kubeconfig/config and explicit approval. No public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python3 -c 'import json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","runId":os.environ["GITHUB_RUN_ID"],"job":os.environ["GITHUB_JOB"],"health":{"status":"unknown","reason":"candidate publish/catalog failed; no successful delivery claim"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: workflow-failure-publish-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workflow-failure.json
+          if-no-files-found: error
