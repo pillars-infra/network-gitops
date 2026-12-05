@@ -258,3 +258,9 @@ def test_native_cli_manifest_and_platform_boundary(tmp_path, monkeypatch):
     monkeypatch.setattr(product.platform, 'system', lambda: 'Darwin')
     with pytest.raises(ValueError, match='Linux amd64'):
         product.product_tool('fabricctl')
+
+    monkeypatch.setattr(product.platform, 'system', lambda: 'Linux')
+    monkeypatch.setattr(product.platform, 'machine', lambda: 'x86_64')
+    (target / 'bin/fabricctl').write_bytes(bytes(header) + b'tampered')
+    with pytest.raises(ValueError, match='digest mismatch'):
+        product.product_tool('fabricctl')
