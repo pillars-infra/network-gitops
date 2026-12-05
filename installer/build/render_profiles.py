@@ -2,12 +2,16 @@
 """Build-time Helm renderer. Product runtime consumes pinned JSON with Rust only."""
 import argparse,hashlib,json,pathlib,subprocess,tarfile,re
 import yaml
-p=argparse.ArgumentParser();p.add_argument('--sources',required=True);p.add_argument('--output',required=True);p.add_argument('--cilium-bundle',required=True);p.add_argument('--task-image',default='');p.add_argument('--image-lock');p.add_argument('--public',action='store_true');p.add_argument('--bundle-base-url');a=p.parse_args();src=pathlib.Path(a.sources);out=pathlib.Path(a.output);out.mkdir(parents=True,exist_ok=True)
+from fetch_component_charts import validate_image_pins
+p=argparse.ArgumentParser();p.add_argument('--sources',required=True);p.add_argument('--output',required=True);p.add_argument('--cilium-bundle',required=True);p.add_argument('--task-image',default='');p.add_argument('--image-lock');p.add_argument('--public',action='store_true');p.add_argument('--bundle-base-url');p.add_argument('--artifact-inputs');a=p.parse_args();src=pathlib.Path(a.sources);out=pathlib.Path(a.output);out.mkdir(parents=True,exist_ok=True)
 NS='pillars-system';components=[];helm=pathlib.Path(subprocess.check_output(['which','helm'],text=True).strip()).resolve();renderer={'version':subprocess.check_output(['helm','version','--short'],text=True).strip(),'sha256':'sha256:'+hashlib.sha256(helm.read_bytes()).hexdigest()}
 images={'publicedge-runtime':'docker.io/pillars-local/publicedge-runtime@sha256:a00b2c14f5e3d3a4efd535d910581a90104d8a90ba4f64f5a893845dc35d8958','publicedge-api':'docker.io/pillars-local/publicedge-api@sha256:6e1c553b791d8307f223d43b0205c762f2a84ae00466a2f5fcd8be46831be810','fabric-api':'docker.io/pillars-local/fabric-api@sha256:960eb199cb7cbbf75c022b29dd9c13b2b113d0015e051fecd5f3a63857191866','among-api':'docker.io/pillars-local/among-api@sha256:5c8a6c96e4d9c3cb6f0c447ed01105fb20891e0ca78803f6048f6c1a7c4a8341','among-runtime':'docker.io/pillars-local/among-runtime@sha256:bde35d4b7f4722e59e9a27bd28e74a00f7c44fda9aae78d6121ff81ac3af1719'}
 if a.image_lock:
  supplied=json.loads(pathlib.Path(a.image_lock).read_text());assert set(supplied)==set(images),'image lock must contain exactly the five declared products';images=supplied
+artifact_inputs=json.loads(pathlib.Path(a.artifact_inputs).read_text()) if a.artifact_inputs else None
 if a.public:
+ assert artifact_inputs and artifact_inputs['schemaVersion']==1,'public composition requires verified owner chart artifact inputs, not source checkouts'
+ validate_image_pins(artifact_inputs.get('images',{}),images)
  from urllib.parse import urlparse
  u=urlparse(a.bundle_base_url or '');assert u.scheme=='https' and u.netloc and not u.username and not u.password and not u.query and not u.fragment,'public immutable bundle HTTPS base URL required'
  assert a.image_lock,'public image lock required'
@@ -18,7 +22,9 @@ cluster_kinds={'Namespace','Node','ClusterRole','ClusterRoleBinding','CustomReso
 def ptr(parts):return '/'+ '/'.join(str(x).replace('~','~0').replace('/','~1') for x in parts)
 def source(chart):
  files={str(x.relative_to(chart)):hashlib.sha256(x.read_bytes()).hexdigest() for x in chart.rglob('*') if x.is_file() and 'charts' not in x.relative_to(chart).parts}
- root=next(x for x in [chart,*chart.parents] if (x/'.git').exists());commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();return {'chartPath':str(chart.relative_to(root)),'sourceCommit':commit,'treeSha256':'sha256:'+hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest(),'renderer':renderer,'imageScope':'public pinned candidate' if a.public else 'local-only: not a publicly delivered release'}
+ if artifact_inputs:
+  rel=str(chart.resolve().relative_to(src.resolve()));entry=next((x for x in artifact_inputs['charts'] if x['destination']==rel),None);assert entry,'chart lacks owner artifact provenance';assert entry['chartTreeSHA256']==hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest(),'extracted owner chart changed after verification';return {'chartPath':rel,'sourceCommit':entry['sourceCommit'],'sourceArtifact':entry,'treeSha256':'sha256:'+hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest(),'renderer':renderer,'imageScope':'public owner release artifact input'}
+ root=next(x for x in [chart,*chart.parents] if (x/'.git').exists());commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();return {'chartPath':str(chart.relative_to(root)),'sourceCommit':commit,'treeSha256':'sha256:'+hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest(),'renderer':renderer,'imageScope':'local-only: source checkout; not public artifact provenance'}
 def render(cid,repo,chart,values,requires,release=None):
  vf=out/(cid+'.values.json');vf.write_text(json.dumps(values,indent=2));chart=src/repo/chart
  raw=subprocess.check_output(['helm','template',release or cid,str(chart),'-n',NS,'-f',str(vf),'--include-crds']);(out/(cid+'.rendered.yaml')).write_bytes(raw);docs=[x for x in yaml.safe_load_all(raw) if x];resources=[];bindings=[];checks=[];dropped=[]
