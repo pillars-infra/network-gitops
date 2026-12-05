@@ -109,7 +109,7 @@ def test_daily_cli_forwarding_requires_explicit_target_and_preserves_arguments(t
     cli = [sys.executable, str(CLI)]
     args = ['--kubeconfig', '/private/customer.yaml', '--context', 'owner', '--namespace', 'edge-test', '--deployment', 'customer-cli']
     p = subprocess.run(cli + ['edge', *args, '--', 'status', '--format', 'json'], env=env, check=True, capture_output=True, text=True)
-    assert json.loads(p.stdout) == args[:4] + ['-n', 'edge-test', 'exec', 'deployment/customer-cli', '--', 'python3', '-m', 'public_edge_manager.edgectl', 'status', '--format', 'json']
+    assert json.loads(p.stdout) == ['--kubeconfig=/private/customer.yaml', '--context=owner', '--namespace=edge-test', 'exec', 'deployment/customer-cli', '--', 'python3', '-m', 'public_edge_manager.edgectl', 'status', '--format', 'json']
     absent = subprocess.run(cli + ['edge', '--', 'status'], env=env, capture_output=True)
     assert absent.returncode != 0
     among = tmp_path / 'amongctl'
@@ -143,3 +143,59 @@ def test_reviewed_daily_scripts_are_vendored_and_preferred_over_path(tmp_path):
     (target / 'bin/amongctl.py').write_text('print("modified")')
     p = subprocess.run(cli + ['among', '--version'], capture_output=True, text=True)
     assert p.returncode != 0 and 'integrity' in p.stderr
+
+
+@pytest.mark.skipif(not CONFIG or not CONTEXT.startswith('kind-'), reason='explicit disposable kind only')
+@pytest.mark.parametrize('driver', ['ssa', 'helm'])
+def test_single_command_install_preview_replay_and_input_fences(tmp_path, driver):
+    config = fixture(tmp_path)
+    content = yaml.safe_load(config.read_text())
+    content['installation'] = 'single-command-' + driver
+    content['values']['bootstrap'] = False
+    config.write_text(yaml.safe_dump(content))
+    archive = tmp_path / 'one-command.tgz'
+    product.pack(config, archive)
+    extracted = tmp_path / 'one-command'
+    extracted.mkdir()
+    with tarfile.open(archive) as tar:
+        tar.extractall(extracted, filter='data')
+    cli = [sys.executable, str(extracted/'operations/customer/network_product.py')]
+    directory = tmp_path/'run'
+    args = ['install', '--driver', driver, '--config', str(extracted/'customer.yaml'), '--kubeconfig', CONFIG, '--context', CONTEXT, '--directory', str(directory), '--bootstrap']
+    kube = ['kubectl', '--kubeconfig', CONFIG, '--context', CONTEXT]
+    name = content['installation'] + '-http'
+    def run(command, success=True):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        assert (result.returncode == 0) == success, result.stderr
+        return result.stdout
+    try:
+        preview_args = list(args)
+        preview_args[preview_args.index('--directory') + 1] = str(tmp_path/'preview')
+        preview = json.loads(run(cli + preview_args + ['--preview']))
+        assert preview['mode'] == 'preview' and not preview['clusterMutation']
+        missing = run(kube + ['get', 'service', name, '--ignore-not-found', '-o', 'name'])
+        assert not missing.strip()
+        first = json.loads(run(cli + args + ['--apply']))
+        assert first['mode'] == 'install' and not first['reusedPlan']
+        uid = run(kube + ['get', 'service', name, '-o', 'jsonpath={.metadata.uid}'])
+        assert run(kube + ['get', '--raw=/api/v1/namespaces/default/services/' + name + ':8080/proxy/health']) == 'package-first'
+        replay = json.loads(run(cli + args + ['--apply']))
+        assert replay['reusedPlan']
+        assert uid == run(kube + ['get', 'service', name, '-o', 'jsonpath={.metadata.uid}'])
+        if driver == 'helm':
+            assert replay['receipt']['delivery'] == 'accepted-replay'
+            assert replay['receipt']['releaseRevision'] == first['receipt']['releaseRevision'] == 1
+        # Corruption must stop before handing a changed plan to the adapter.
+        saved = (directory/'plan.json').read_bytes()
+        (directory/'plan.json').write_bytes(saved + b' ')
+        run(cli + args + ['--apply'], success=False)
+        (directory/'plan.json').write_bytes(saved)
+        changed = list(args)
+        changed[changed.index('--context') + 1] = 'another-context'
+        run(cli + changed + ['--apply'], success=False)
+        assert directory.stat().st_mode & 0o777 == 0o700
+    finally:
+        if driver == 'helm':
+            subprocess.run(['helm', 'uninstall', content['installation'], '--kubeconfig', CONFIG, '--kube-context', CONTEXT, '-n', 'default'], capture_output=True)
+        else:
+            subprocess.run(kube + ['delete', 'deployment,service,configmap', '-l', 'networking.re8ch.com/customer-installation=' + content['installation'], '--ignore-not-found'], capture_output=True)

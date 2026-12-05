@@ -6,6 +6,37 @@ and daily product CLIs. It does not contact service-backend or RE8CH. The packag
 is customer configuration, not a universal production preset; among-clusters,
 AdvFab and PublicEdge retain their own versioned interfaces and qualification.
 
+## Install in one command
+
+For an existing customer cluster, the caller can authorize preparation and
+installation in the same invocation. `--apply` is the explicit authorization;
+there is no interactive confirmation or manually copied plan digest. All
+existing target UID, artifact digest, Secret, ownership and bootstrap guards
+remain in the underlying driver.
+
+```sh
+./network-product install --driver helm --config ./customer.yaml \
+  --kubeconfig /private/customer/kubeconfig --context customer \
+  --directory /private/evidence/initial-install --bootstrap --apply
+```
+
+The command saves `plan.json`, `installation.json` (input and accepted-plan
+fingerprints) and `receipt.json` in a mode-0700 evidence directory before
+returning. Omit `--apply`, or use `--preview`, to prepare only. Repeating identical
+inputs in the same directory replays its exact saved plan; native Helm replay
+does not create a new release revision or rerun hooks. Changed configuration,
+driver or context requires a new directory, retaining the old evidence for
+maintenance. The target cluster is revalidated on every apply. Never use this
+entry point as a second writer for RE8CH production objects.
+
+The directory has an exclusive operation lock to reject concurrent invocations.
+If a process is killed without cleanup, inspect the private receipt/target state
+before manually removing its `.install-lock`. A failure may leave partial
+resources; `--apply` is not a transactional rollback guarantee. If first-time
+preparation fails before its state record is complete, keep that failed run and
+use a fresh directory after correcting inputs. Bootstrap and functional checks
+remain product-specific; this does not install an OS, K3s, toolchain or images.
+
 ## Build once, install with the customer's identity
 
 The build environment needs Python 3.10+, PyYAML 6.0.3 and Helm. Use the reviewed
@@ -62,7 +93,8 @@ contacting a cluster. Pin and review the tool versions it reports. `prepare`
 reads the explicitly selected target identity and produces the private plan and
 its digest using the existing driver. It does not authorize installation. Review
 product prerequisites, API admission, migrations and the plan before accepting
-that digest. Then one command performs the authorized delivery:
+that digest. The explicit two-step workflow remains available for independently reviewed
+plans. One command performs that authorized delivery:
 
 ```sh
 ./network-product apply --driver helm \
@@ -79,8 +111,8 @@ namespace, ownership and Helm revision fences remain enforced. SSA and native
 Helm differ in restoration/replay behavior; see the driver documentation.
 Missing prerequisites or a failing later stage may leave partial delivery.
 There is no automatic rollback, pruning, ownership adoption or credential grant.
-The package deliberately does not turn an arbitrary first-time administrative
-installation into an unreviewed one-click grant.
+The installer never creates credentials or grants itself administrator access;
+`install --apply` uses only the caller-selected existing Kubernetes identity.
 
 ## Daily operations
 
@@ -139,9 +171,10 @@ NETWORK_CUSTOMER_TEST_CONTEXT=kind-network-package \
 python -m pytest -q tests/test_network_product_package.py
 ```
 
-The opt-in test uses an explicitly selected disposable kind cluster to install
-from the extracted package, replay the accepted plan, verify stable Service UID
-and consume real HTTP. Distribution tests cover byte reproducibility, rejected
+The opt-in tests use an explicitly selected disposable kind cluster to install
+from the extracted package through both SSA and native Helm, exercise single-call
+`install --apply` and non-mutating preview, replay accepted plans without a new
+Helm revision, verify stable Service UID and consume real HTTP. Distribution tests cover byte reproducibility, rejected
 chart/runtime tampering, private output, evidence boundaries and explicit daily
 CLI forwarding. These tests qualify packaging, not product-specific production
 networking or CLI business semantics.

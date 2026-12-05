@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -137,6 +138,70 @@ def evidence(directory, output):
     print(json.dumps({'indexedFiles': len(files), 'indexDigest': 'sha256:' + digest(output.read_bytes())}))
 
 
+
+def install(args):
+    """Prepare/apply in one authorized invocation; retain the exact plan for replay."""
+    package_check()
+    if not args.context or args.context.startswith('-'):
+        raise ValueError('invalid explicit context')
+    args.kubeconfig = args.kubeconfig.resolve()
+    if args.directory.is_symlink():
+        raise ValueError('installation directory must not be a symlink')
+    directory = args.directory.resolve()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory.chmod(0o700)
+    lock = directory / '.install-lock'
+    descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(descriptor)
+    try:
+        install_locked(args, directory)
+    finally:
+        lock.unlink()
+
+
+def install_locked(args, directory):
+    plan, receipt, state_path = (directory / name for name in ('plan.json', 'receipt.json', 'installation.json'))
+    if any(path.is_symlink() for path in (plan, receipt, state_path)):
+        raise ValueError('installation artifact symlinks are refused')
+    inputs = {'version': 1, 'driver': args.driver, 'context': args.context,
+              'configDigest': 'sha256:' + digest(args.config.read_bytes())}
+    replay = state_path.exists()
+    if replay:
+        state = json.loads(state_path.read_text())
+        if any(state.get(key) != value for key, value in inputs.items()):
+            raise ValueError('changed installation inputs require a new evidence directory')
+        if state.get('planDigest') != 'sha256:' + digest(plan.read_bytes()):
+            raise ValueError('stored installation plan digest changed')
+    else:
+        if plan.exists() or receipt.exists():
+            raise ValueError('existing installation artifacts require their original state record')
+        command = [sys.executable, str(ROOT / 'operations/releases/customer_install.py'), 'prepare',
+                   '--driver', args.driver, '--kubeconfig', str(args.kubeconfig), '--context', args.context,
+                   '--config', str(args.config), '--plan', str(plan)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        private_write(directory / 'prepare.log', (result.stdout + result.stderr).encode())
+        if result.returncode:
+            raise ValueError('preparation failed; inspect private plan diagnostics')
+        if inputs['configDigest'] != 'sha256:' + digest(args.config.read_bytes()):
+            raise ValueError('configuration changed during preparation')
+        state = {**inputs, 'planDigest': 'sha256:' + digest(plan.read_bytes())}
+        private_write(state_path, (json.dumps(state, sort_keys=True, indent=2) + '\n').encode())
+    if not args.apply:
+        print(json.dumps({'mode': 'preview', 'planDigest': state['planDigest'],
+                          'clusterMutation': False, 'functionalVerification': 'unverified'}))
+        return
+    command = [sys.executable, str(ROOT / 'operations/releases/customer_install.py'), 'apply',
+               '--driver', args.driver, '--kubeconfig', str(args.kubeconfig), '--context', args.context,
+               '--plan', str(plan), '--digest', state['planDigest'], '--receipt', str(receipt)]
+    if args.bootstrap:
+        command.append('--bootstrap')
+    result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+    private_write(directory / 'apply.log', (result.stdout + result.stderr).encode())
+    if result.returncode:
+        raise ValueError('delivery failed or partial; inspect private receipt and diagnostics')
+    print(json.dumps({'mode': 'install', 'reusedPlan': replay, 'receipt': json.loads(receipt.read_text())}))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest='action', required=True)
@@ -145,6 +210,16 @@ def main():
     packer.add_argument('--output', type=Path, required=True)
     packer.add_argument('--tool', action='append', default=[], metavar='NAME=SHA256=PATH',
                         help='vendor a separately reviewed amongctl or advfab Python script with its accepted digest')
+    installer = sub.add_parser('install', help='prepare and optionally apply in one invocation; retain exact plan for replay')
+    installer.add_argument('--config', type=Path, required=True)
+    installer.add_argument('--kubeconfig', type=Path, required=True)
+    installer.add_argument('--context', required=True)
+    installer.add_argument('--driver', choices=('ssa', 'helm'), default='ssa')
+    installer.add_argument('--directory', type=Path, required=True, help='private evidence directory, reused only for identical inputs')
+    installer.add_argument('--bootstrap', action='store_true')
+    mode = installer.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true', help='authorize delivery of the plan prepared in this invocation')
+    mode.add_argument('--preview', action='store_true', help='prepare only (default), without cluster mutation')
     sub.add_parser('doctor', help='check local dependencies and package integrity; no cluster writes or access')
     index = sub.add_parser('evidence', help='index private regression evidence without copying its contents')
     index.add_argument('--directory', type=Path, required=True)
@@ -184,12 +259,19 @@ def main():
         os.execv(sys.executable, [sys.executable, str(ROOT / 'operations/releases/customer_install.py'), *sys.argv[1:]])
     args = p.parse_args()
     try:
-        if args.action == 'edge':
+        if args.action == 'install':
+            install(args)
+        elif args.action == 'edge':
+            if not args.context or args.context.startswith('-'):
+                raise ValueError('invalid explicit context')
+            for name in (args.namespace, args.deployment):
+                if len(name) > 63 or not re.fullmatch(r'[a-z0-9](?:[-a-z0-9]*[a-z0-9])?', name):
+                    raise ValueError('invalid namespace or deployment name')
             forwarded = args.arguments[1:] if args.arguments[:1] == ['--'] else args.arguments
             if not forwarded:
                 p.error('edge requires edgectl arguments after --')
-            os.execvp('kubectl', ['kubectl', '--kubeconfig', str(args.kubeconfig), '--context', args.context,
-                                  '-n', args.namespace, 'exec', 'deployment/' + args.deployment,
+            os.execvp('kubectl', ['kubectl', '--kubeconfig=' + str(args.kubeconfig.resolve()), '--context=' + args.context,
+                                  '--namespace=' + args.namespace, 'exec', 'deployment/' + args.deployment,
                                   '--', 'python3', '-m', 'public_edge_manager.edgectl', *forwarded])
         elif args.action == 'pack':
             pack(args.config, args.output, args.tool)
