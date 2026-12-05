@@ -49,3 +49,10 @@ Current entry points:
 - [GeoIP contract](operations/geoip/README.md)
 - [Cross-organization context](docs/CROSS-ORGANIZATION-CONTEXT.md)
 - [Dynamic tools](docs/RE8CH-TOOLS.md)
+
+## License scope
+
+The standalone Pillars-Infra installer is Apache-2.0 under
+[`installer/LICENSE`](installer/LICENSE). This mixed GitOps repository does not
+apply that grant to enterprise cluster configuration or upstream components.
+See [LICENSE-SCOPE.md](LICENSE-SCOPE.md) for exact boundaries and upstream notices.
