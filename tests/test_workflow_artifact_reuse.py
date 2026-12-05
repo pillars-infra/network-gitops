@@ -58,7 +58,7 @@ def protected_repo(tmp_path):
     for name in ['clusters/re8ch','charts','schemas']:
         shutil.copytree(actual/name,root/name)
     (root/'operations/releases').mkdir(parents=True)
-    for name in ['helm-lock.json','advanced-fabric-inventory.json','compile_protected_helm.py','compile_helm.py','compile_native.py','restricted_configmap.py','restricted_object.py','unified_bundle.py','operation_materialize.py','profile.py']:
+    for name in ['helm-lock.json','advanced-fabric-inventory.json','compile_protected_helm.py','compile_helm.py','chart_inputs.py','compile_native.py','restricted_configmap.py','restricted_object.py','unified_bundle.py','operation_materialize.py','profile.py']:
         shutil.copyfile(actual/'operations/releases'/name,root/'operations/releases'/name)
     contract='contracts/networking-helm-advanced-fabric-kube-system.yaml'
     (root/'contracts').mkdir();shutil.copyfile(actual/contract,root/contract)
@@ -66,11 +66,11 @@ def protected_repo(tmp_path):
     git('init','-q');git('config','user.email','test@example.invalid');git('config','user.name','Fixture');git('config','commit.gpgsign','false');git('add','.');git('commit','-qm','fixture')
     return root,git('rev-parse','HEAD'),git,verify_reuse_source.verify,contract
 
-@pytest.mark.parametrize('fault',['compiler','inventory','overlay','chart','escape','symlink'])
+@pytest.mark.parametrize('fault',['compiler','shared-core','inventory','overlay','chart','escape','symlink'])
 def test_protected_reuse_binds_full_source_closure(protected_repo,fault):
     root,commit,git,verify,contract=protected_repo
     verify(commit,contract,root)
-    paths={'compiler':'operations/releases/compile_protected_helm.py','inventory':'operations/releases/advanced-fabric-inventory.json','overlay':'clusters/re8ch/advanced-fabric-control-plane-offload.yaml','chart':'operations/releases/helm-lock.json'}
+    paths={'compiler':'operations/releases/compile_protected_helm.py','shared-core':'operations/releases/chart_inputs.py','inventory':'operations/releases/advanced-fabric-inventory.json','overlay':'clusters/re8ch/advanced-fabric-control-plane-offload.yaml','chart':'operations/releases/helm-lock.json'}
     if fault in paths:
         p=root/paths[fault];p.write_text(p.read_text()+'\n')
     elif fault=='escape':

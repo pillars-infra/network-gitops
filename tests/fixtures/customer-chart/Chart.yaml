@@ -1,0 +1,5 @@
+apiVersion: v2
+name: customer-network-conformance
+description: Local HTTP service used to verify customer-owned network delivery.
+type: application
+version: 0.1.0
