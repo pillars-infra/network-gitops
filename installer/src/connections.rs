@@ -50,7 +50,7 @@ pub async fn export(p: &crate::Plan, out: &Path, endpoints: &HashMap<String, Str
         prepared.push((name.clone(), url, token, s["metadata"]["uid"].clone()));
     }
     // Validate/read first; no partial credentials are written on an API failure.
-    let parent = out.parent().context("output requires a parent directory")?.canonicalize()?;
+    let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).canonicalize()?;
     let name = out.file_name().context("output must name a new directory")?;
     ensure!(name != "." && name != "..", "output must name a new directory");
     let dest = parent.join(name);
