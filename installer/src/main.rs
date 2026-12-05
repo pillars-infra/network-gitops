@@ -1,3 +1,4 @@
+mod cni_guard;
 mod enrollment_export;
 mod connections;
 mod execution;
@@ -214,6 +215,7 @@ async fn path(p: &Plan, d: &Value) -> anyhow::Result<String> {
     };
     Ok(format!("{base}{ns}/{}/{name}", r["name"].as_str().unwrap()))
 }
+fn recoverable_job_status(status:&str)->bool{matches!(status,"queued"|"running"|"failed"|"interrupted")}
 async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err>{
     if a.plans.lock().await.len()>=16{return Err(err("plan cache full; DELETE plans to release credentials"))}
     if !profiles::namespace_ok(&r.namespace){return Err(err("namespace must be a Kubernetes DNS label"))}
@@ -224,6 +226,7 @@ async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err
     let ns=request(&p,reqwest::Method::GET,"/api/v1/namespaces/kube-system",None).await.map_err(err)?;p.target=ns["metadata"]["uid"].as_str().ok_or_else(||err("cluster identity missing"))?.into();
     let nodes=request(&p,reqwest::Method::GET,"/api/v1/nodes",None).await.map_err(err)?;let facts=node_facts(&nodes);if facts.is_empty(){return Err(err("cluster has no nodes"))}
     for n in nodes["items"].as_array().ok_or_else(||err("node list absent"))?{if let Some(c)=n["spec"]["podCIDR"].as_str(){if !contains_cidr(&r.inputs["network.podCIDR"],c).map_err(err)?{return Err(err("declared pod CIDR differs from actual node allocation"))}}}
+    let daemonsets=request(&p,reqwest::Method::GET,"/apis/apps/v1/daemonsets",None).await.map_err(err)?;cni_guard::check(&daemonsets,&nodes,&p.target).map_err(err)?;
     let mut preflight=json!({});
     if let Some(c)=catalog{
         let mut context=r.inputs.iter().map(|(k,v)|(k.clone(),json!(v))).collect::<HashMap<_,_>>();
@@ -240,7 +243,7 @@ async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err
         for res in bundle["resources"].as_array().ok_or_else(||err("resources absent"))?{if res["ownership"]!="infra-managed"{return Err(err("unsupported foundation disposition"))}p.docs.push(res["document"].clone())}p.digest=hash(&serde_json::to_vec(&json!({"uid":p.target,"docs":p.docs})).map_err(err)?);
     }
     let pid=id();let out=json!({"planID":pid,"digest":p.digest,"targetUID":p.target,"profile":r.profile,"namespace":r.namespace,"resources":p.docs.len(),"tasks":p.full.as_ref().map(|f|f.units.len()).unwrap_or(p.docs.len()),"components":p.full.as_ref().map(|f|f.components.clone()).unwrap_or_else(||vec![json!({"id":"cilium","bundleSha256":SHA})]),"releaseMode":p.full.as_ref().map(|f|if f.local_only{"local-only"}else{"public"}).unwrap_or("public"),"precheck":{"tlsVerified":true,"nodeCount":facts.len(),"nodes":facts,"retention":preflight,"portmapVerified":false,"warning":"portmap is a separate host prerequisite; incomplete inventory is not full measurement readiness"}});
-    {let mut jobs=a.jobs.lock().await;for j in jobs.values_mut(){if j.receipt["planDigest"]==p.digest&&j.receipt["targetUID"]==p.target{j.plan_id=pid.clone();save(&a,j).await.map_err(err)?;}}}a.plans.lock().await.insert(pid,p);Ok(Json(out))
+    {let mut jobs=a.jobs.lock().await;for j in jobs.values_mut(){if recoverable_job_status(&j.status)&&j.receipt["planDigest"]==p.digest&&j.receipt["targetUID"]==p.target{j.plan_id=pid.clone();save(&a,j).await.map_err(err)?;}}}a.plans.lock().await.insert(pid,p);Ok(Json(out))
 }
 fn node_facts(nodes:&Value)->Vec<Value>{nodes["items"].as_array().map(|items|items.iter().map(|n|json!({"name":n["metadata"]["name"],"uid":n["metadata"]["uid"],"internalIPs":n["status"]["addresses"].as_array().map(|a|a.iter().filter(|v|v["type"]=="InternalIP").map(|v|v["address"].clone()).collect::<Vec<_>>()).unwrap_or_default(),"podCIDRs":n["spec"]["podCIDRs"].as_array().cloned().unwrap_or_default(),"ready":n["status"]["conditions"].as_array().map(|c|c.iter().any(|v|v["type"]=="Ready"&&v["status"]=="True")).unwrap_or(false),"inventoryState":"Partial"})).collect()).unwrap_or_default()}
 async fn capabilities()->Json<Value>{let schema=json!({"type":"object","properties":{},"required":[],"additionalProperties":false});let mut profiles=vec![json!({"id":"foundation","name":"Cilium foundation","available":true,"componentIds":["cilium"],"settingsSchema":schema,"releaseMode":"public"})];let mut error=None;if let Ok(Some(c))=profiles::load(){profiles.extend(c.capabilities());}else{for id in ["management","edge"]{profiles.push(json!({"id":id,"name":id,"available":false,"componentIds":[],"settingsSchema":schema,"releaseMode":"local-only","reason":"immutable component release is not configured"}));}if let Err(e)=profiles::load(){error=Some(e.to_string());}}Json(json!({"providers":["existing-cluster"],"profiles":profiles,"releaseError":error,"limitations":["local-only catalogs are experiments, not public delivery","no default business Peer/Policy; observe-only Fabric","private identities are retained in customer cluster Secrets","apply and consumer verification are separate states"]}))}
@@ -393,7 +396,7 @@ async fn resume(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job
     if j.status == "running" || j.status == "queued" {
         return Err(err("job active"));
     }
-    if j.status == "applied" && j.completed == j.total { return Ok(Json(j)); }
+    if (j.status == "applied" || j.status == "ready") && j.completed == j.total { return Ok(Json(j)); }
     let p = a
         .plans
         .lock()
@@ -409,7 +412,7 @@ async fn resume(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job
     Ok(Json(j))
 }
 async fn verify(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job>, Err> {
-    {let current=a.jobs.lock().await.get(&id).cloned().ok_or_else(||err("unknown job"))?;let full_plan=a.plans.lock().await.get(&current.plan_id).cloned();if let Some(p)=full_plan.filter(|p|p.full.is_some()){
+    {let current=a.jobs.lock().await.get(&id).cloned().ok_or_else(||err("unknown job"))?;let full_plan=a.plans.lock().await.get(&current.plan_id).cloned();if full_plan.is_none(){return Err(err("credentials absent: replan unfinished work to resume; completed history requires a fresh approved reconciliation"))}if let Some(p)=full_plan.filter(|p|p.full.is_some()){
         if current.status=="queued"||current.status=="running"{return Ok(Json(current))}
         if current.completed!=current.total{return Err(err("complete delivery required before consumer verification"))}
         let f=p.full.as_ref().unwrap();let ready=execution::wait_checks(&p,&f.checks,None).await.map_err(err)?;let fresh=current.receipt["consumerEvidence"]["checkedAtEpoch"].as_i64().is_some_and(|t|time::OffsetDateTime::now_utc().unix_timestamp()-t<60)&&current.receipt["consumerEvidence"]["proofs"].as_array().is_some_and(|ps|ps.iter().any(|p|p["task"]=="hub-heartbeat"&&p["passed"]==true));
@@ -527,6 +530,20 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_unfinished_jobs_recover_into_fresh_plans(){
+        for status in ["queued","running","failed","interrupted"]{assert!(recoverable_job_status(status));}
+        for status in ["ready","applied","unknown"]{assert!(!recoverable_job_status(status));}
+    }
+    #[tokio::test]
+    async fn repeated_start_of_same_plan_remains_idempotent_after_success(){
+        let dir=std::env::temp_dir().join(format!("pillars-start-test-{}",id()));let a=app_state(dir.clone()).await.unwrap();
+        let p=Plan{client:reqwest::Client::new(),server:"https://127.0.0.1:9".into(),target:"target".into(),docs:vec![],digest:"digest".into(),full:None,enrollment:None};
+        a.plans.lock().await.insert("same-plan".into(),p);
+        let j=Job{job_id:"history".into(),plan_id:"same-plan".into(),status:"ready".into(),completed:1,total:1,error:None,receipt:json!({"targetUID":"target","planDigest":"digest"})};a.jobs.lock().await.insert(j.job_id.clone(),j);
+        for _ in 0..2{let result=start(State(a.clone()),Json(Start{plan_id:"same-plan".into(),digest:"digest".into()})).await.unwrap().0;assert_eq!(result.job_id,"history");assert_eq!(result.status,"ready");}
+        assert_eq!(a.jobs.lock().await.len(),1);a.plans.lock().await.clear();let resumed=resume(State(a.clone()),Path("history".into())).await.unwrap().0;assert_eq!(resumed.status,"ready");let missing=verify(State(a.clone()),Path("history".into())).await.err().expect("historical verification must require fresh credentials");assert!(missing.1.0["error"].as_str().unwrap().contains("fresh approved reconciliation"));drop(a);std::fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn checks_cidr_containment() {
         assert!(contains_cidr("10.82.0.0/16", "10.82.1.0/24").unwrap());
