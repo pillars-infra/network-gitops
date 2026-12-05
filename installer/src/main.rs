@@ -489,7 +489,11 @@ async fn verify(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job
     .map_err(err)?;
     let ready = ds["status"]["desiredNumberScheduled"].as_u64().unwrap_or(0) > 0
         && ds["status"]["numberReady"] == ds["status"]["desiredNumberScheduled"]
-        && dep["status"]["availableReplicas"].as_u64().unwrap_or(0) >= 1;
+        && ds["status"]["updatedNumberScheduled"] == ds["status"]["desiredNumberScheduled"]
+        && ds["status"]["observedGeneration"].as_u64().unwrap_or(0) >= ds["metadata"]["generation"].as_u64().unwrap_or(1)
+        && dep["status"]["observedGeneration"].as_u64().unwrap_or(0) >= dep["metadata"]["generation"].as_u64().unwrap_or(1)
+        && dep["status"]["availableReplicas"].as_u64().unwrap_or(0) >= dep["spec"]["replicas"].as_u64().unwrap_or(1)
+        && dep["status"]["updatedReplicas"].as_u64().unwrap_or(0) >= dep["spec"]["replicas"].as_u64().unwrap_or(1);
     j.receipt["verification"] = json!(if ready { "workloads_ready" } else { "pending" });
     j.receipt["consumerTrafficVerified"] = json!(false);
     j.receipt["daemonSetStatus"] = ds["status"].clone();
