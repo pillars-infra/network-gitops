@@ -34,10 +34,10 @@ pub async fn run_if_requested() -> Result<bool> {
     }
     if command == "serve" { if args.next().is_some() { bail!("serve accepts no arguments") } return Ok(false) }
     if command == "--help" || command == "help" {
-        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nplan never applies resources. install requires --approve. Configuration contains inputs and supported profile settings. Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
+        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nuninstall-plan --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt PLAN_FILE]\nuninstall-execute --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --plan-file PLAN_FILE --expect-digest REVIEWED_SHA256 --approve\nRetained uninstall removes only the reviewed owner-UID runtime graph, keeps foundation/data, and stops on unplanned runtime.\nplan never applies resources. install requires --approve. Configuration contains inputs and supported profile settings. Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
         return Ok(true);
     }
-    if !["plan", "install", "export-connections", "issue-enrollment"].contains(&command.as_str()) { bail!("unknown command: {command}") }
+    if !["plan", "install", "export-connections", "issue-enrollment", "uninstall-plan", "uninstall-execute"].contains(&command.as_str()) { bail!("unknown command: {command}") }
     let (mut kubeconfig, mut config, mut state, mut out) = (None, None, None, None);
     let mut approved = false;
     let mut expected_digest: Option<String> = None;
@@ -45,11 +45,12 @@ pub async fn run_if_requested() -> Result<bool> {
     let mut endpoints = std::collections::HashMap::new();
     let mut enrollment_file: Option<PathBuf> = None;
     let mut hub_endpoint: Option<String> = None;
+    let mut uninstall_file: Option<PathBuf> = None;
     let mut timeout = 600u64;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--approve" => approved = true,
-            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" | "--output-dir" | "--endpoint" | "--output-file" | "--hub-endpoint" => {
+            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" | "--output-dir" | "--endpoint" | "--output-file" | "--hub-endpoint" | "--plan-file" => {
                 let value = args.next().with_context(|| format!("{flag} requires a value"))?;
                 match flag.as_str() {
                     "--kubeconfig" => kubeconfig = Some(PathBuf::from(value)),
@@ -60,6 +61,7 @@ pub async fn run_if_requested() -> Result<bool> {
                     "--output-dir" => connection_dir = Some(PathBuf::from(value)),
                     "--output-file" => enrollment_file = Some(PathBuf::from(value)),
                     "--hub-endpoint" => hub_endpoint = Some(value),
+                    "--plan-file" => uninstall_file = Some(PathBuf::from(value)),
                     "--endpoint" => {
                         let (product, url) = value.split_once('=').context("--endpoint requires product=https://origin")?;
                         if endpoints.insert(product.to_string(), url.to_string()).is_some() { bail!("duplicate endpoint product") }
@@ -75,6 +77,8 @@ pub async fn run_if_requested() -> Result<bool> {
     if command != "export-connections" && (connection_dir.is_some() || !endpoints.is_empty()) { bail!("connection options require export-connections") }
     if command == "issue-enrollment" && (enrollment_file.is_none() || hub_endpoint.is_none()) { bail!("issue-enrollment requires --output-file and --hub-endpoint HTTPS_ORIGIN") }
     if command != "issue-enrollment" && (enrollment_file.is_some() || hub_endpoint.is_some()) { bail!("enrollment export options require issue-enrollment") }
+    if command == "uninstall-execute" && (!approved || uninstall_file.is_none() || expected_digest.is_none()) { bail!("uninstall-execute requires --approve --plan-file FILE --expect-digest REVIEWED_SHA256") }
+    if command != "uninstall-execute" && command != "uninstall-plan" && uninstall_file.is_some() { bail!("--plan-file requires uninstall-plan or uninstall-execute") }
     if timeout == 0 || timeout > 86400 { bail!("timeout must be 1..86400 seconds") }
     let mut input: Value = serde_json::from_slice(&std::fs::read(config.context("--config required")?)?)?;
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
@@ -82,7 +86,21 @@ pub async fn run_if_requested() -> Result<bool> {
     object.insert("kubeconfig".into(), Value::String(std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)?));
     let req: crate::Request = serde_json::from_value(input)?;
     let app = crate::app_state(state.context("--state-dir required")?).await?;
-    let Json(plan) = crate::plan(State(app.clone()), Json(req)).await.map_err(engine_error)?;
+    let uninstall = command == "uninstall-plan" || command == "uninstall-execute";
+    let Json(plan) = if uninstall {crate::plan_uninstall(app.clone(),req).await.map_err(engine_error)?} else {crate::plan(State(app.clone()), Json(req)).await.map_err(engine_error)?};
+    if uninstall {
+        let id=plan["planID"].as_str().context("plan ID absent")?;
+        let p=app.plans.lock().await.get(id).cloned().context("plan unavailable")?;
+        let result=if command=="uninstall-plan" {
+            if let Some(previous)=uninstall_file {let bytes=std::fs::read(previous)?;if bytes.len()>1024*1024 {bail!("previous plan too large")};let old:crate::uninstall::UninstallPlan=serde_json::from_slice(&bytes)?;let trusted=expected_digest.as_deref().context("replan requires --expect-digest of previous reviewed plan")?;serde_json::to_value(crate::uninstall::replan(&p,&old,trusted).await?)?} else {serde_json::to_value(crate::uninstall::plan(&p).await?)?}
+        } else {
+            let bytes=std::fs::read(uninstall_file.unwrap())?;if bytes.len()>1024*1024 {bail!("uninstall plan too large")}
+            let frozen:crate::uninstall::UninstallPlan=serde_json::from_slice(&bytes)?;
+            crate::uninstall::execute(&p,&frozen,expected_digest.as_deref().unwrap(),approved).await?
+        };
+        if let Some(path)=out {receipt(&path,&result)?;}
+        println!("{}",serde_json::to_string(&result)?);if command=="uninstall-execute" && result["workloadsStopped"]!=true {bail!("retained uninstall incomplete; review receipt and replan; unplanned runtime was not deleted")};return Ok(true);
+    }
     if let Some(expected) = expected_digest {
         if plan["digest"].as_str() != Some(expected.as_str()) { bail!("plan digest differs from the approved digest; no resources applied") }
     }

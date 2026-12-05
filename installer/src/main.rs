@@ -1,4 +1,5 @@
 mod cni_guard;
+mod uninstall;
 mod enrollment_export;
 mod connections;
 mod execution;
@@ -216,7 +217,9 @@ async fn path(p: &Plan, d: &Value) -> anyhow::Result<String> {
     Ok(format!("{base}{ns}/{}/{name}", r["name"].as_str().unwrap()))
 }
 fn recoverable_job_status(status:&str)->bool{matches!(status,"queued"|"running"|"failed"|"interrupted")}
-async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err>{
+async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err>{ plan_context(a,r,true).await }
+async fn plan_uninstall(a:App,r:Request)->Result<Json<Value>,Err>{ plan_context(a,r,false).await }
+async fn plan_context(a:App,r:Request,install_preflight:bool)->Result<Json<Value>,Err>{
     if a.plans.lock().await.len()>=16{return Err(err("plan cache full; DELETE plans to release credentials"))}
     if !profiles::namespace_ok(&r.namespace){return Err(err("namespace must be a Kubernetes DNS label"))}
     let catalog=if r.profile=="foundation"{if !r.settings.is_empty()||r.enrollment.is_some(){return Err(err("foundation does not accept settings or enrollment material"))}None}else{Some(profiles::load().map_err(err)?.ok_or_else(||err("complete profile release is not configured; no fallback installation"))?)};
@@ -236,7 +239,7 @@ async fn plan(State(a):State<App>,Json(r):Json<Request>)->Result<Json<Value>,Err
         let(tenant,trust,hub)=if let Some(e)=&r.enrollment{(e.tenant.clone(),e.trust_domain.clone(),e.hub_url.clone())}else{(r.namespace.clone(),r.settings.get("among.trustDomain").cloned().unwrap_or("customer.invalid".into()),format!("https://among-clusters-hub.{}.svc:443",r.namespace))};
         if !identity::domain_ok(&trust){return Err(err("trust domain must be DNS labels"))}context.insert("among.tenant".into(),json!(tenant));context.insert("among.trustDomain".into(),json!(trust));context.insert("among.hubURL".into(),json!(hub));
         let advertised=r.settings.get("among.advertisedHubURL").cloned().filter(|x|!x.is_empty()).unwrap_or_else(||format!("https://{}:31645",facts[0]["internalIPs"][0].as_str().unwrap_or("")));let u=reqwest::Url::parse(&advertised).map_err(err)?;if u.scheme()!="https"||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some()||u.path()!="/"{return Err(err("advertised Hub must be an HTTPS origin"))}context.insert("among.advertisedHubURL".into(),json!(advertised));
-        let full=c.materialize(&r.profile,&r.namespace,&r.settings,context).await.map_err(err)?;p.docs=full.units.iter().filter(|u|u.builtin.is_none()).filter_map(|u|u.document.clone()).collect();p.digest=hash(&serde_json::to_vec(&json!({"uid":p.target,"profile":full.profile,"namespace":full.namespace,"releaseDigest":full.release_digest,"docs":p.docs,"steps":full.units.iter().map(|u|json!({"id":u.resource_id,"ownership":u.ownership,"builtin":u.builtin})).collect::<Vec<_>>(),"enrollmentFingerprint":r.enrollment.as_ref().map(|e|hash(&serde_json::to_vec(e).unwrap_or_default()))})).map_err(err)?);p.full=Some(full);preflight=execution::preflight(&p).await.map_err(err)?;
+        let full=c.materialize(&r.profile,&r.namespace,&r.settings,context).await.map_err(err)?;p.docs=full.units.iter().filter(|u|u.builtin.is_none()).filter_map(|u|u.document.clone()).collect();p.digest=hash(&serde_json::to_vec(&json!({"uid":p.target,"profile":full.profile,"namespace":full.namespace,"releaseDigest":full.release_digest,"docs":p.docs,"steps":full.units.iter().map(|u|json!({"id":u.resource_id,"ownership":u.ownership,"builtin":u.builtin})).collect::<Vec<_>>(),"enrollmentFingerprint":r.enrollment.as_ref().map(|e|hash(&serde_json::to_vec(e).unwrap_or_default()))})).map_err(err)?);p.full=Some(full);if install_preflight {preflight=execution::preflight(&p).await.map_err(err)?;}
     }else{
         let bytes=reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build().map_err(err)?.get(LOCK).send().await.map_err(err)?.error_for_status().map_err(err)?.bytes().await.map_err(err)?;if hash(&bytes)!=SHA{return Err(err("bundle SHA256 mismatch"))}let mut bundle:Value=serde_json::from_slice(&bytes).map_err(err)?;
         for b in bundle["bindings"].as_array().ok_or_else(||err("bindings absent"))?.clone(){let k=b["input"].as_str().ok_or_else(||err("binding input absent"))?;let ptr=b["jsonPointer"].as_str().ok_or_else(||err("binding pointer absent"))?;let res=bundle["resources"].as_array_mut().ok_or_else(||err("resources absent"))?.iter_mut().find(|x|x["resourceId"]==b["resourceId"]).ok_or_else(||err("binding resource absent"))?;let dst=res["document"].pointer_mut(ptr).ok_or_else(||err("binding path absent"))?;if *dst!=b["expectedBase"]{return Err(err("binding expectedBase mismatch"))}*dst=json!(r.inputs.get(k).ok_or_else(||err("unknown binding input"))?);}
