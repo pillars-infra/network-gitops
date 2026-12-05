@@ -1,6 +1,7 @@
 'use strict';
 const el = id => document.getElementById(id);
 let online = false, busy = false, plan = null, job = null, timer = null, generation = 0;
+let sessionToken = null, sessionRequest = null;
 const show = value => JSON.stringify(value, null, 2);
 function buttons() {
   el('plan').disabled = !online || busy || !el('kubeconfig').value.trim() || !el('apiServerHost').value.trim();
@@ -10,13 +11,31 @@ function buttons() {
   el('resume').disabled = !online || busy || !job || !['failed','interrupted','paused'].includes(job.status);
   el('verify').disabled = !online || busy || job?.status !== 'applied';
 }
-async function api(path, body) {
-  const response = await fetch(path, {method:body === undefined ? 'GET':'POST', headers:body === undefined ? {}:{'Content-Type':'application/json'}, body:body === undefined ? undefined:JSON.stringify(body), cache:'no-store'});
+async function localSession() {
+  if (sessionToken) return sessionToken;
+  if (!sessionRequest) sessionRequest = (async () => {
+    const response = await fetch('/v1/session',{method:'POST',headers:{'Content-Type':'application/json','X-Pillars-Client':'local-ui'},body:'{}',cache:'no-store',credentials:'omit'});
+    const data = await response.json();
+    if (!response.ok || !data.sessionToken) throw new Error(data.error || '无法建立本地安装会话');
+    sessionToken = data.sessionToken;
+    return sessionToken;
+  })().finally(() => {sessionRequest=null;});
+  return sessionRequest;
+}
+async function api(path, body, method = body === undefined ? 'GET':'POST', retry = true) {
+  const token = await localSession();
+  const response = await fetch(path, {method, headers:{'X-Pillars-Session':token,...(body === undefined ? {}:{'Content-Type':'application/json'})}, body:body === undefined ? undefined:JSON.stringify(body), cache:'no-store',credentials:'omit'});
+  if (response.status === 401 && retry) {sessionToken=null;return api(path,body,method,false);}
   const data = await response.json().catch(() => ({error:`引擎响应格式错误 (${response.status})`}));
   if (!response.ok) throw new Error(data.error || `请求失败 (${response.status})`);
   return data;
 }
-function invalidate() { generation++; plan = null; el('approve').checked = false; el('planResult').textContent = '配置已变更，请重新生成计划。'; buttons(); }
+async function releasePlan(value) {
+  if (!value?.planID) return;
+  try {await api(`/v1/plans/${encodeURIComponent(value.planID)}`,undefined,'DELETE');}
+  catch (error) {el('error').textContent=`已清空本页计划，但服务端凭据释放未确认：${error.message}`;}
+}
+function invalidate() { generation++; const old=plan;plan = null;releasePlan(old);el('approve').checked = false; el('planResult').textContent = '配置已变更，请重新生成计划。'; buttons(); }
 async function connect() {
   try {
     const caps = await api('/v1/capabilities');
@@ -53,7 +72,7 @@ el('plan').onclick = () => action(async () => {
   for (const key of ['podCIDR','serviceCIDR','apiServerHost','apiServerPort']) inputs[`network.${key}`] = el(key).value.trim();
   inputs['network.kubeProxyReplacement'] = String(el('kubeProxyReplacement').checked);
   const result = await api('/v1/plans',{kubeconfig:el('kubeconfig').value,inputs});
-  if (current !== generation) return;
+  if (current !== generation) {await releasePlan(result);return;}
   plan = result;
   el('planResult').textContent = show(plan);
 });
@@ -70,9 +89,10 @@ el('verify').onclick = () => action(async () => { renderJob(await api(`/v1/jobs/
 el('approve').onchange = buttons;
 el('jobID').oninput = () => { job = null; buttons(); };
 for(const id of ['kubeconfig','podCIDR','serviceCIDR','apiServerHost','apiServerPort','kubeProxyReplacement','provider','profile']) el(id).addEventListener('input',invalidate);
-el('clear').onclick = () => {
-  generation++; clearTimeout(timer); el('kubeconfig').value='';el('jobID').value=''; plan=null;job=null;el('approve').checked=false;
+el('clear').onclick = async () => {
+  generation++; clearTimeout(timer); const old=plan;el('kubeconfig').value='';el('jobID').value=''; plan=null;job=null;el('approve').checked=false;
   el('planResult').textContent='凭据和计划已清除。';el('jobStatus').textContent='已清除当前界面中的任务引用。正在运行的服务端任务不会因此取消。';
   el('receipt').textContent='实际验证结果将在这里显示。';el('error').textContent='';el('progress').value=0;buttons();
+  await releasePlan(old);sessionToken=null;
 };
 connect();

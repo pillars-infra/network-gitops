@@ -14,6 +14,19 @@ Kubeconfig stays in page memory until cleared or the page is closed. Job state
 is not persisted in browser storage. Clearing the page does not cancel an
 already submitted server-side task.
 
+The engine permits only explicitly configured loopback UI origins and Host
+headers. A same-origin JSON handshake with a custom client header obtains an
+in-memory session, and every `/v1` operation needs its session header. No cookie,
+URL token or browser storage is used. Arbitrary websites, forms and rebinding
+hostnames cannot bootstrap that session or submit unauthenticated operations.
+The engine must remain bound to loopback (for a development container, publish
+its port on `127.0.0.1`). This boundary does not restrict another process running
+as the same OS user. Sessions expire after eight hours or an engine restart.
+For the development proxy, explicitly include `http://127.0.0.1:5198` in the
+engine's `PILLARS_UI_ORIGINS`; production embedded UI needs no proxy origin.
+Changing configuration or clearing an unused plan calls the engine's DELETE
+operation to release its credentials; a failed release is reported in the UI.
+
 Local Chrome against the live Rust engine has verified foundation plan creation,
 explicit approval, configuration invalidation, credential clearing, invalid
 credential errors and persisted job readback. Workload verification is separate
