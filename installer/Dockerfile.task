@@ -1,0 +1,10 @@
+FROM rust:1.91-alpine@sha256:45c1c35cd364b8055e9e86f8ecd3e8c874b2dcb658d8a4f94b5d111aa0d651a2 AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src/bin/pillars-task.rs src/bin/pillars-task.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target cargo build --locked --release --bin pillars-task && cp target/release/pillars-task /pillars-task
+FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/pillars-infra/network-gitops" org.opencontainers.image.licenses="Apache-2.0"
+COPY --from=build /pillars-task /usr/local/bin/pillars-task
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/pillars-task"]
