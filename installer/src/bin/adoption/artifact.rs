@@ -297,7 +297,7 @@ pub fn load(a: &Artifact, policy: &Policy) -> Result<Prepared> {
 // Existing API defaults and unrelated labels may be present, but every signed
 // declarative value must match. Arrays remain exact: never silently drop peers,
 // routes, container args, rules or endpoint ordering.
-fn subset(expected: &Value, actual: &Value) -> bool {
+pub(super) fn subset(expected: &Value, actual: &Value) -> bool {
     match expected {
         Value::Object(m) => m
             .iter()

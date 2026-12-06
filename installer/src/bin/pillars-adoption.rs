@@ -8,6 +8,9 @@ mod cluster_lease;
 mod live;
 #[path = "adoption/phases.rs"]
 mod phases;
+#[path="../customer_recipe_schema.rs"] mod customer_recipe_schema;
+#[path="../recipe_export.rs"] mod recipe_export;
+#[path="adoption/finalize.rs"] mod finalize;
 #[path = "../state_lock.rs"]
 mod state_lock;
 #[cfg(test)]
@@ -234,6 +237,7 @@ async fn main() -> Result<()> {
         println!("pillars-adoption observe|plan|reconcile|rollback --config FILE --kubeconfig FILE --state-dir DIR --receipt FILE [--approve --expect-digest SHA]\nExplicit legacy handoff; no default-catalog or force adoption. Production use requires reviewed original artifact and suspended old-writer protocol.");
         return Ok(());
     }
+    if let Some(result)=finalize::run(&args).await?{println!("{}",serde_json::to_string_pretty(&result)?);return Ok(())}
     if let Some(result) = phases::run(&args).await? {
         println!("{}", serde_json::to_string_pretty(&result)?);
         return Ok(());

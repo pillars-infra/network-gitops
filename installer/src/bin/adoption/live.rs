@@ -5,7 +5,7 @@ fn decode(s: &str) -> Result<Vec<u8>> {
     Ok(base64::engine::general_purpose::STANDARD.decode(s)?)
 }
 include!("kube.rs");
-async fn get(client: &reqwest::Client, server: &str, path: &str) -> Result<Value> {
+pub(super) async fn get(client: &reqwest::Client, server: &str, path: &str) -> Result<Value> {
     ensure!(
         path.starts_with("/api/") || path.starts_with("/apis/"),
         "exact Kubernetes API path required"
@@ -456,7 +456,7 @@ mod rollback_tests {
     }
 }
 const NATIVE_MANAGER: &str = "pillars-legacy-adoption";
-fn preserved(pin: &Pin, v: &Value, target: &str) -> Result<()> {
+pub(super) fn preserved(pin: &Pin, v: &Value, target: &str) -> Result<()> {
     ensure!(
         v["metadata"]["annotations"]["infra.pillars.io/adoption-target"] == target,
         "exact native reservation absent"
@@ -475,7 +475,7 @@ fn preserved(pin: &Pin, v: &Value, target: &str) -> Result<()> {
     }
     Ok(())
 }
-fn field_paths(v: &Value) -> BTreeSet<String> {
+pub(super) fn field_paths(v: &Value) -> BTreeSet<String> {
     fn visit(v: &Value, path: &mut Vec<String>, out: &mut BTreeSet<String>) {
         if let Some(m) = v.as_object() {
             if m.is_empty() {
@@ -508,7 +508,7 @@ fn field_paths(v: &Value) -> BTreeSet<String> {
     out.remove("");
     out
 }
-fn manager_fields(v: &Value, manager: &str) -> BTreeSet<String> {
+pub(super) fn manager_fields(v: &Value, manager: &str) -> BTreeSet<String> {
     v["metadata"]["managedFields"]
         .as_array()
         .into_iter()
@@ -537,7 +537,7 @@ fn legacy_coverage(pin: &Pin, v: &Value) -> Result<()> {
     }
     Ok(())
 }
-async fn ssa(
+pub(super) async fn ssa(
     client: &reqwest::Client,
     server: &str,
     path: &str,
@@ -561,14 +561,14 @@ async fn ssa(
     );
     Ok(response.json().await?)
 }
-fn relinquish_apply(v: &Value) -> Value {
+pub(super) fn relinquish_apply(v: &Value) -> Value {
     let mut metadata = json!({"name":v["metadata"]["name"],"uid":v["metadata"]["uid"],"resourceVersion":v["metadata"]["resourceVersion"]});
     if let Some(ns) = v["metadata"].get("namespace") {
         metadata["namespace"] = ns.clone();
     }
     json!({"apiVersion":v["apiVersion"],"kind":v["kind"],"metadata":metadata})
 }
-async fn held_handoff(
+pub(super) async fn held_handoff(
     client: &reqwest::Client,
     server: &str,
     policy: &Policy,
@@ -741,7 +741,7 @@ mod ownership_tests {
 #[path = "actual_api_tests.rs"]
 mod actual_api_tests;
 
-fn desired_apply(prepared: &artifact::Prepared, current: &Value, target: &str) -> Result<Value> {
+pub(super) fn desired_apply(prepared: &artifact::Prepared, current: &Value, target: &str) -> Result<Value> {
     let id = artifact::identity(current)?;
     let matches: Vec<_> = prepared
         .objects
@@ -761,7 +761,7 @@ fn desired_apply(prepared: &artifact::Prepared, current: &Value, target: &str) -
     desired["metadata"]["annotations"]["infra.pillars.io/adoption-target"] = json!(target);
     Ok(desired)
 }
-fn retained_apply(v: &Value, manager: &str, transferred: &BTreeSet<String>) -> Result<Value> {
+pub(super) fn retained_apply(v: &Value, manager: &str, transferred: &BTreeSet<String>) -> Result<Value> {
     fn subtract(v: &Value, path: &mut Vec<String>, removed: &BTreeSet<String>) -> Option<Value> {
         let m = v.as_object()?;
         if m.is_empty() {
