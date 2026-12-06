@@ -47,24 +47,18 @@ def test_database_origin_is_restricted_before_network_access(tmp_path):
 
 def test_udp_and_tcp_relays_bind_the_declared_source(monkeypatch):
     ns = router(monkeypatch)
-    ns['routed'] = lambda packet, ip: (packet, ('127.0.0.2', 53))
     upstream = __import__('unittest.mock', fromlist=['MagicMock']).MagicMock()
     upstream.__enter__.return_value = upstream
-    upstream.recvfrom.return_value = (b'answer', ('127.0.0.2', 53))
+    upstream.recv.return_value = b'answer'
     monkeypatch.setattr(ns['socket'], 'socket', lambda *args: upstream)
-    listener = __import__('unittest.mock', fromlist=['MagicMock']).MagicMock()
-    ns['udp_query'](listener, b'question', ('192.0.2.20', 12345))
+    assert ns['exchange'](b'question', ('127.0.0.2', 53), False) == b'answer'
     upstream.bind.assert_called_once_with(('192.0.2.10', 0))
-    listener.sendto.assert_called_once_with(b'answer', ('192.0.2.20', 12345))
+    upstream.connect.assert_called_once_with(('127.0.0.2', 53))
+    upstream.send.assert_called_once_with(b'question')
 
-    client = __import__('unittest.mock', fromlist=['MagicMock']).MagicMock()
-    client.__enter__.return_value = client
-    calls = iter([b'\x00\x08', b'question', b'\x00\x06', b'answer'])
-    def exact(stream, count):
-        try: return next(calls)
-        except StopIteration: raise ConnectionError
-    ns['read_exact'] = exact
+    calls = iter([b'\x00\x06', b'answer'])
+    ns['read_exact'] = lambda stream, count: next(calls)
     connect = __import__('unittest.mock', fromlist=['MagicMock']).MagicMock(return_value=upstream)
     monkeypatch.setattr(ns['socket'], 'create_connection', connect)
-    ns['tcp_client'](client, '192.0.2.20')
+    assert ns['exchange'](b'question', ('127.0.0.2', 53), True) == b'answer'
     connect.assert_called_once_with(('127.0.0.2', 53), timeout=3, source_address=('192.0.2.10', 0))

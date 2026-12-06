@@ -151,7 +151,7 @@ def project(documents, prefix="networking-native", source_context=None):
         inventory=sorted(object_identity(o) for o in objects)
         lifecycle={'prune':False,'healthTimeoutSeconds':300,'protectedKinds':['Namespace','CustomResourceDefinition','PersistentVolume','PersistentVolumeClaim','StorageClass'],'deletionAllowlist':[]}
         if name in OBSERVED_READINESS_RELEASES:lifecycle['readinessPolicy']='observe'
-        if name in {'networking-native-kube-system', 'networking-native-ops', 'networking-helm-public-edge-manager-regional-routing'}:
+        if name in {'networking-native-kube-system', 'networking-native-ops', 'networking-native-regional-routing', 'networking-helm-public-edge-manager-regional-routing'}:
             # Projected scripts and envFrom are consumed at process startup. A
             # workload checksum is not proof its ConfigMap was installed first.
             lifecycle['stages'] = [
