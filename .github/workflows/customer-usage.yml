@@ -62,8 +62,8 @@ jobs:
       - name: Acquire dedicated reporting OIDC identity and prove it is read-only
         env:
           KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
-          CUSTOMER_KUBE_API_SERVER: '${{ vars.CUSTOMER_KUBE_API_SERVER }}'
-          CUSTOMER_KUBE_API_TLS_NAME: '${{ vars.CUSTOMER_KUBE_API_TLS_NAME }}'
+          CUSTOMER_KUBE_API_SERVER: '${{ secrets.CUSTOMER_KUBE_API_SERVER }}'
+          CUSTOMER_KUBE_API_TLS_NAME: '${{ secrets.CUSTOMER_KUBE_API_TLS_NAME }}'
         run: |
           set -euo pipefail
           curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
@@ -71,6 +71,7 @@ jobs:
           token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
           export KUBECONFIG="$RUNNER_TEMP/usage.kubeconfig"
           EXECUTOR_TOKEN="$token" python customers/report_transport.py
+          test "$(kubectl auth can-i get /version)" = yes
           test "$(kubectl auth can-i list nodes)" = yes
           test "$(kubectl auth can-i get configmap/pillars-network-installation -n kube-system)" = yes
           for denied in 'get secrets -A' 'list pods -A' 'patch nodes' 'impersonate users' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' 'patch configmap/pillars-network-installation -n kube-system'; do
@@ -80,7 +81,7 @@ jobs:
       - name: Summarize usage (raw API output never leaves memory)
         env:
           CUSTOMER: ${{ matrix.id }}
-          CUSTOMER_RECORD_UID: '${{ vars.CUSTOMER_RECORD_UID }}'
+          CUSTOMER_RECORD_UID: '${{ secrets.CUSTOMER_RECORD_UID }}'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/usage"
