@@ -379,3 +379,57 @@ async fn real_helm_update_manager_boundary()->Result<()>{
  let overlap=manager_fields(&after,"helm").intersection(&manager_fields(&after,NATIVE_MANAGER)).count();
  let report=json!({"scope":"real dedicated kind POST fieldManager=helm establishes Update owner","namespace":ns,"success":outcome.is_ok(),"error":outcome.as_ref().err().map(|e|e.to_string()),"legacyDesiredFieldOverlap":overlap,"uidRetained":true,"specUnchanged":true,"outsideFieldAndOwnerRetained":true,"productionMutationPerformed":false});private_json(&output.join("summary.json"),&report)?;println!("{}",report);Ok(())
 }
+
+#[tokio::test]
+#[ignore="requires exact guarded dedicated kind for approved-live snapshot migration"]
+async fn real_approved_live_env_and_route_array_baseline() -> Result<()> {
+    let file=std::path::PathBuf::from(std::env::var("PILLARS_ADOPTION_TEST_KUBECONFIG")?);
+    let target=std::env::var("PILLARS_ADOPTION_TEST_TARGET_UID")?;
+    let out=std::path::PathBuf::from(std::env::var("PILLARS_ADOPTION_TEST_PRIVATE_OUTPUT")?);
+    std::fs::create_dir_all(&out)?;
+    let(client,server)=kube(&std::fs::read_to_string(&file)?)?;
+    ensure!(get(&client,&server,"/api/v1/namespaces/kube-system").await?["metadata"]["uid"]==target,"wrong target");
+    let nodes=get(&client,&server,"/api/v1/nodes").await?;
+    ensure!(nodes["items"].as_array().is_some_and(|a|a.len()==1&&a[0]["metadata"]["name"]=="pillars-infra-acceptance-control-plane"),"not dedicated kind");
+    let ns=format!("approved-live-{}",uuid::Uuid::new_v4().simple());
+    let response=client.post(format!("{server}/api/v1/namespaces")).json(&json!({"apiVersion":"v1","kind":"Namespace","metadata":{"name":ns}})).send().await?;
+    ensure!(response.status().is_success(),"create namespace rejected");
+    let deployment=json!({"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"example","namespace":ns},"spec":{"replicas":0,"selector":{"matchLabels":{"app":"approved-live"}},"template":{"metadata":{"labels":{"app":"approved-live"}},"spec":{"containers":[{"name":"app","image":"example.invalid/fixture@sha256:1111111111111111111111111111111111111111111111111111111111111111","env":[{"name":"LOCAL_CLUSTER_REF","value":"old-source"}]}]}}}});
+    let ingress=json!({"apiVersion":"networking.k8s.io/v1","kind":"Ingress","metadata":{"name":"routes","namespace":ns},"spec":{"rules":[{"host":"old.fixture.invalid","http":{"paths":[{"path":"/old","pathType":"Prefix","backend":{"service":{"name":"unrouted-fixture","port":{"number":80}}}}]}}]}});
+    let originals=vec![deployment,ingress];
+    let mut live=originals.clone();
+    live[0]["spec"]["template"]["spec"]["containers"][0]["env"][0]["value"]=json!("approved-live");
+    live[1]["spec"]["rules"][0]["host"]=json!("new.fixture.invalid");
+    live[1]["spec"]["rules"][0]["http"]["paths"][0]["path"]=json!("/current");
+    let mut extra=live[1]["spec"]["rules"][0].clone();extra["host"]=json!("second.fixture.invalid");live[1]["spec"]["rules"].as_array_mut().unwrap().push(extra);
+    let paths=vec![format!("/apis/apps/v1/namespaces/{ns}/deployments/example"),format!("/apis/networking.k8s.io/v1/namespaces/{ns}/ingresses/routes")];
+    for(path,doc)in paths.iter().zip(&live){
+        let collection=path.rsplit_once('/').unwrap().0;
+        let r=client.post(format!("{server}{collection}")).query(&[("fieldManager","helm")]).json(doc).send().await?;
+        ensure!(r.status().is_success(),"create live fixture rejected: {}",r.status());
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut observed=vec![];
+    for path in &paths {observed.push(Observed{path:path.clone(),document:get(&client,&server,path).await?});}
+    let state_path=format!("/api/v1/namespaces/{ns}/configmaps/synthetic-state");
+    let state=ssa(&client,&server,&state_path,&json!({"apiVersion":"v1","kind":"ConfigMap","metadata":{"namespace":ns,"name":"synthetic-state","annotations":{"infra.pillars.io/handoff-protocol":"suspended-state-cas-marker/v1"}},"data":{"accepted-state.json":json!({"releaseId":"synthetic-approved-live","suspended":true,"acceptedDigest":"sha256:synthetic","appliedDigest":"sha256:synthetic"}).to_string()}}),"legacy-state",false).await?;
+    let pin=|path:&str,v:&Value|Pin{path:path.into(),uid:v["metadata"]["uid"].as_str().unwrap().into(),resource_version:v["metadata"]["resourceVersion"].as_str().unwrap().into(),content_sha256:hash(&serde_json::to_vec(&content(v).unwrap()).unwrap()),previous_installation:None,allowed_managers:BTreeSet::from(["helm".into(),"kube-controller-manager".into(),"legacy-state".into()]),relinquish_managers:BTreeSet::from(["helm".into()])};
+    let policy=Policy{target_uid:target.clone(),objects:observed.iter().map(|o|pin(&o.path,&o.document)).collect(),handoff:Handoff{pin:pin(&state_path,&state),release_id:Some("synthetic-approved-live".into()),accepted_digest:Some("sha256:synthetic".into()),applied_digest:Some("sha256:synthetic".into())}};
+    let snapshot=Snapshot{target_uid:target.clone(),objects:observed,handoff:Observed{path:state_path,document:state}};
+    review(&policy,&snapshot)?;
+    let original_bytes=serde_json::to_vec(&originals)?;
+    let prepared=artifact::Prepared{objects:originals,rendered_sha256:"synthetic-provenance-not-a-signature".into()};
+    ensure!(artifact::effective_baseline(&prepared,&snapshot,None).is_err(),"strict path unexpectedly accepted drift");
+    let effective=artifact::effective_baseline(&prepared,&snapshot,Some("approved-live-snapshot"))?;
+    ensure!(serde_json::to_vec(&prepared.objects)?==original_bytes,"original prepared source mutated");
+    let receipt=out.join("receipt.json");let digest=hash(&serde_json::to_vec(&policy)?);
+    reserve(&policy,&file,&digest,&receipt).await?;
+    let result=reconcile_preserved(&policy,&snapshot,&effective,&file,&receipt).await?;
+    for o in &snapshot.objects {
+        let v=get(&client,&server,&o.path).await?;
+        ensure!(v["metadata"]["uid"]==o.document["metadata"]["uid"]&&v["spec"]==o.document["spec"],"approved live value or UID changed");
+        ensure!(manager_fields(&v,"helm").is_disjoint(&manager_fields(&v,NATIVE_MANAGER)),"old manager still owns transferred fields");
+    }
+    private_json(&out.join("summary.json"),&json!({"scope":"real dedicated kind synthetic original source differs from explicitly approved live Deployment env and Ingress route array; no production signature acceptance claimed","namespace":ns,"state":result["state"],"strictModeRejectedDrift":true,"approvedLiveModePassed":true,"uidRetained":true,"allLiveSpecsUnchanged":true,"envPreserved":true,"routeArrayPreserved":true,"rawOriginalSourceUnchanged":true,"signedSourceProvenanceOnly":true,"versionUpgraded":false,"productionMutationPerformed":false}))?;
+    Ok(())
+}

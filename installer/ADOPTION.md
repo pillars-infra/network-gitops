@@ -168,3 +168,21 @@ fragment, control characters and path traversal. Runtime still reads only pinned
 local prepared bytes; changing a reference never enables arbitrary runtime fetch.
 GitHub OIDC is an explicitly supported original publisher evidence type, not a
 RE8CH/GitHub login requirement for the customer runtime.
+
+### Explicit approved live baseline
+
+For an existing installation whose reviewed live values differ from its original
+signed release, set `"baselineMode": "approved-live-snapshot"` in the private
+legacy-adoption config **before observe and review**. Observe remains read-only;
+its proposal must still be reviewed and approved through an exact native plan
+digest. Every object path, UID, content hash, target identity, original signed
+inventory and legacy suspended-writer fence remain mandatory.
+
+This mode applies the approved private snapshot values, including API defaults,
+current env values and route arrays, with no-force SSA. It does not rewrite the
+original signed artifact or claim that the live values were signed. Receipts mark
+`signedSourceProvenanceOnly: true`, the approved snapshot commitment and
+`versionUpgraded: false`. Export/finalize carries this same approved baseline into
+the independent customer recipe. Omitting the mode retains strict original-value
+matching. This is a one-time migration option, not a normal customer reconcile
+setting or a guard bypass.
