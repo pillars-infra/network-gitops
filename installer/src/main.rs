@@ -1,5 +1,7 @@
 mod bundle_cache;
 mod customer_recipe;
+mod api_identity;
+#[cfg(test)]mod api_identity_tests;
 mod customer_recipe_schema;
 mod cni_guard;
 mod uninstall;
