@@ -20,8 +20,9 @@ exact legacy SSA release's suspended accepted-state.json. An allowlisted manager
 alone does not prove its writer stopped. This review does not establish that
 other writers are absent; the owner must enumerate all reconciliation sources.
 
-Before an executable adoption phase can be enabled, it must acquire the shared
-cluster writer fence, read and revalidate every pinned handoff and object,
+An executable adoption phase requires the explicit legacy suspension/CAS-marker
+barrier and native installer coordination, with fresh validation of every pinned
+handoff and object. It does not assume the legacy shared-v1 Lease exists. It must
 server-side dry-run exact metadata-only JSON Patch operations, then require a
 fresh explicit approval. Patch tests must bind UID and resourceVersion. Never
 force SSA, replace spec/data/identities, disable the ordinary CNI guard, or infer
@@ -148,3 +149,22 @@ ConfigMap preservation and a replicas-zero Deployment with list selectors,
 image/env/ports, API defaults, separate outside fields, no-conflict native image
 dry-run, UID/configuration retention and field/metadata rollback. These synthetic
 fixtures never claim production Cilium adoption or a production signature.
+
+## One-time migration boundary
+
+This binary/profile is a one-time migration transaction, not the permanent
+product configuration or a parallel legacy reconciliation service. A successful
+preserved-state handoff keeps `migrationOnly=true`, `versionUpgraded=false` and
+`cleanProductInstallationEstablished=false`. It does not satisfy a final clean
+product installation. After explicit reviewed native product configuration and
+new artifact rollout/read-back, the operator must switch the installation binding
+to that product, retire the legacy writer/source, and retain old contracts only as
+inactive audit history. Daily product operations must not depend on old contracts.
+No Flux controller is installed or needed by these paths.
+
+Prepared artifact references support strict generic OCI `host/repo@sha256:...`,
+including customer Harbor registries. They forbid embedded credentials, query,
+fragment, control characters and path traversal. Runtime still reads only pinned
+local prepared bytes; changing a reference never enables arbitrary runtime fetch.
+GitHub OIDC is an explicitly supported original publisher evidence type, not a
+RE8CH/GitHub login requirement for the customer runtime.

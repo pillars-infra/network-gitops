@@ -46,6 +46,10 @@ pub(super) fn private_json(path: &Path, value: &Value) -> Result<()> {
     file.sync_all()?;
     Ok(())
 }
+pub(super) fn validate_selection(policy:&Policy)->Result<()> {
+ ensure!(!policy.objects.is_empty(),"empty adoption inventory forbidden");
+ for pin in &policy.objects{ensure!(!pin.relinquish_managers.is_empty()&&pin.relinquish_managers.iter().all(|m|m!=NATIVE_MANAGER&&pin.allowed_managers.contains(m)),"select explicit inactive legacy managers from the reviewed allowlist before approved plan/reservation");}Ok(())
+}
 pub async fn plan(policy: &Policy, kubeconfig: &Path, snapshot_path: &Path) -> Result<Value> {
     let (client, server) = kube(&std::fs::read_to_string(kubeconfig)?)?;
     let target = get(&client, &server, "/api/v1/namespaces/kube-system").await?;

@@ -11,6 +11,23 @@ def require(condition, message):
     if not condition:
         raise ValueError(message)
 
+def validate_reference(reference):
+    import re
+    from urllib.parse import urlsplit
+    require(isinstance(reference,str) and reference.startswith('oci://') and reference.isascii() and not any(c.isspace() or ord(c)<32 or ord(c)==127 for c in reference) and not any(c in reference for c in ['%', '?', '#', '\\']), 'strict immutable OCI reference required')
+    u=urlsplit(reference)
+    require(u.scheme=='oci' and u.hostname and not u.username and u.password is None and not u.query and not u.fragment and u.port!=0,'OCI authority cannot contain credentials/query/fragment or invalid port')
+    if ':' in u.hostname:
+        import ipaddress
+        ipaddress.IPv6Address(u.hostname)
+    else:
+        require(len(u.hostname)<=253 and all(0<len(p)<=63 and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?',p) for p in u.hostname.split('.')),'invalid OCI registry hostname')
+    raw=reference.removeprefix('oci://').partition('/')[2]
+    repo,sep,digest=raw.rpartition('@')
+    require(sep and re.fullmatch(r'sha256:[0-9a-f]{64}',digest) is not None,'OCI SHA256 pin required')
+    require(all(re.fullmatch(r'[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?',p) is not None and p not in ['.','..'] for p in repo.split('/')),'OCI repository path unsafe')
+    return reference
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--cosign', required=True)
@@ -30,7 +47,7 @@ def main():
     binary = pathlib.Path(a.cosign).resolve(strict=True)
     require(sha(binary.read_bytes()) == a.cosign_sha256, 'official pinned verifier SHA mismatch')
     reference = a.reference
-    require(reference.startswith('oci://ghcr.io/') and '@sha256:' in reference and all((x not in reference for x in ['?', '#', '\n'])), 'exact immutable GHCR reference required')
+    validate_reference(reference)
     manifest_bytes = pathlib.Path(a.oci_manifest).read_bytes()
     require(sha(manifest_bytes) == reference.rsplit('@', 1)[1], 'raw OCI manifest mismatch')
     manifest = json.loads(manifest_bytes)

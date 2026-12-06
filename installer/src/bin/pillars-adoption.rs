@@ -224,7 +224,7 @@ fn review(policy: &Policy, snapshot: &Snapshot) -> Result<Value> {
         "unreviewed resource in snapshot"
     );
     Ok(
-        json!({"schemaVersion":1,"targetUID":policy.target_uid,"state":"reviewed_snapshot_only","objects":reviewed,"handoff":handoff,"policySha256":hash(&serde_json::to_vec(policy)?),"writesPerformed":false,"adopted":false,"upgradeAuthorized":false,"requiresFreshLivePreflight":true,"requiresSharedWriterFence":true,"rollback":"No mutation performed; future metadata claim must retain previous ownership and use UID/RV CAS for reversal"}),
+        json!({"schemaVersion":1,"targetUID":policy.target_uid,"state":"reviewed_snapshot_only","objects":reviewed,"handoff":handoff,"policySha256":hash(&serde_json::to_vec(policy)?),"writesPerformed":false,"adopted":false,"upgradeAuthorized":false,"requiresFreshLivePreflight":true,"requiresLegacyWriterHandoff":true,"requiresNativeCoordination":true,"rollback":"No mutation performed; future metadata claim must retain previous ownership and use UID/RV CAS for reversal"}),
     )
 }
 #[tokio::main]

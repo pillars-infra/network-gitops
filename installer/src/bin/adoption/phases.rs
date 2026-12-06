@@ -81,6 +81,7 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
             json!({"artifactValidated":true,"resources":prepared.objects.len(),"renderedSHA256":prepared.rendered_sha256,"clusterVerified":false,"productionMutationPerformed":false,"signatureVerification":"performed in reviewed owner preparation; runtime checked approved raw OCI/layer/payload/source/evidence pins"}),
         ));
     }
+    if args[1]!="rollback"{live::validate_selection(&config.policy)?;}
     let dir = PathBuf::from(required("--state-dir")?);
     std::fs::create_dir_all(&dir)?;
     #[cfg(unix)]
@@ -99,7 +100,7 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
         artifact::preserves(&prepared, &snapshot)?;
         let state = json!({"digest":digest,"snapshotFile":snapshot_file,"snapshotSHA256":hash(&std::fs::read(&snapshot_file)?),"artifactSHA256":config.artifact.payload_sha256,"preparedEvidenceSHA256":config.artifact.preparation_receipt_sha256});
         live::checkpoint(&plan_file, &state)?;
-        let output = json!({"profile":"legacy-adoption","status":"planned","planID":digest,"digest":digest,"targetUID":config.policy.target_uid,"resources":config.policy.objects.len(),"precheck":preflight,"sourcePreserved":true,"adopted":false,"versionUpgraded":false});
+        let output = json!({"profile":"legacy-adoption","status":"planned","planID":digest,"digest":digest,"targetUID":config.policy.target_uid,"resources":config.policy.objects.len(),"precheck":preflight,"sourcePreserved":true,"adopted":false,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false});
         live::private_json(receipt, &output)?;
         return Ok(Some(output));
     }
@@ -146,7 +147,7 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
     } else {
         live::reconcile_preserved(&config.policy, &snapshot, &prepared, kube, &reservation).await?
     };
-    let output = json!({"profile":"legacy-adoption","status":"reconciled","verification":"preserved-state-and-ownership-only","digest":digest,"targetUID":config.policy.target_uid,"receipt":transferred,"versionUpgraded":false,"scope":"original signed desired-state preserved; ownership handoff is distinct from a version upgrade"});
+    let output = json!({"profile":"legacy-adoption","status":"reconciled","verification":"preserved-state-and-ownership-only","digest":digest,"targetUID":config.policy.target_uid,"receipt":transferred,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false,"scope":"original signed desired-state preserved; ownership handoff is distinct from a version upgrade"});
     live::private_json(receipt, &output)?;
     Ok(Some(output))
 }

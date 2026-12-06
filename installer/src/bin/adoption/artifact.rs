@@ -57,6 +57,20 @@ fn validate_materialized(cipher:&[Value],plain:&[Value])->Result<()> {
  fn pinned(v:&Value)->bool{match v{Value::Object(m)=>m.iter().all(|(k,v)|{if k=="image"{if let Some(s)=v.as_str(){return s.rsplit_once("@sha256:").is_some_and(|(repo,d)|!repo.is_empty()&&d.len()==64&&d.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c)))}}pinned(v)}),Value::Array(v)=>v.iter().all(pinned),_=>true}}
  for(c,p)in cipher.iter().zip(plain){ensure!(identity(c)?==identity(p)?&&c["apiVersion"]==p["apiVersion"]&&p.get("_re8chRestrictedPayload").is_none()&&p.get("sops").is_none()&&pinned(p),"materialized identity, pinning or plaintext shape differs from signed envelope");}Ok(())
 }
+pub(super) fn validate_reference(reference:&str)->Result<()> {
+ ensure!(reference.starts_with("oci://")&&reference.is_ascii()&&!reference.chars().any(char::is_control)&&!reference.chars().any(char::is_whitespace)&&!reference.contains(['%', '?', '#', '\\']),"strict immutable OCI reference required");
+ let url=reqwest::Url::parse(reference)?;
+ ensure!(url.scheme()=="oci"&&url.host_str().is_some_and(|h|!h.is_empty())&&url.username().is_empty()&&url.password().is_none()&&url.query().is_none()&&url.fragment().is_none()&&url.port()!=Some(0),"OCI authority cannot contain credentials/query/fragment or invalid port");
+ let host=url.host_str().context("OCI hostname absent")?;
+ let host_ok=if host.contains(':'){host.trim_matches(['[',']']).parse::<std::net::Ipv6Addr>().is_ok()}else{host.len()<=253&&host.split('.').all(|s|!s.is_empty()&&s.len()<=63&&s.as_bytes()[0].is_ascii_alphanumeric()&&s.as_bytes()[s.len()-1].is_ascii_alphanumeric()&&s.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'))};
+ ensure!(host_ok,"invalid OCI registry hostname");
+ let raw=reference.strip_prefix("oci://").and_then(|s|s.split_once('/')).map(|(_,p)|p).context("OCI repository absent")?;
+ let(repo,digest)=raw.rsplit_once('@').context("OCI digest absent")?;
+ ensure!(repo.split('/').all(|s|!s.is_empty()&&s!="."&&s!=".."&&s.as_bytes()[0].is_ascii_alphanumeric()&&s.as_bytes()[s.len()-1].is_ascii_alphanumeric()&&s.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||b"._-".contains(&c))),"OCI repository path unsafe");
+ let hex=digest.strip_prefix("sha256:").context("OCI SHA256 pin required")?;
+ ensure!(hex.len()==64&&hex.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c)),"OCI digest invalid");
+ Ok(())
+}
 pub fn load(a: &Artifact, policy: &Policy) -> Result<Prepared> {
     let accepted = policy
         .handoff
@@ -67,9 +81,9 @@ pub fn load(a: &Artifact, policy: &Policy) -> Result<Prepared> {
         policy.handoff.applied_digest.as_deref() == Some(accepted),
         "legacy applied/accepted artifacts differ"
     );
+    validate_reference(&a.reference)?;
     ensure!(
-        a.reference.starts_with("oci://ghcr.io/")
-            && a.reference
+        a.reference
                 .ends_with(&format!("@{}", a.oci_manifest_sha256))
             && a.oci_manifest_sha256 == accepted,
         "artifact reference differs from trusted legacy accepted digest"
@@ -329,3 +343,5 @@ mod tests {
  let mut plain=json!({"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"test","namespace":"fixture"},"spec":{"template":{"spec":{"containers":[{"name":"test","image":"example.invalid/test@sha256:1111111111111111111111111111111111111111111111111111111111111111"}]}}}});
  assert!(validate_materialized(&[cipher.clone()],&[plain.clone()]).is_ok());plain["metadata"]["name"]=json!("different");assert!(validate_materialized(&[cipher.clone()],&[plain.clone()]).is_err());plain["metadata"]["name"]=json!("test");plain["spec"]["template"]["spec"]["containers"][0]["image"]=json!("repo:latest");assert!(validate_materialized(&[cipher.clone()],&[plain]).is_err());assert!(validate_materialized(&[cipher.clone()],&[cipher]).is_err());
 }}
+
+#[cfg(test)]mod reference_tests{use super::*;#[test]fn customer_harbor_references_are_valid_without_runtime_fetch_and_unsafe_refs_fail(){let d="a".repeat(64);assert!(validate_reference(&format!("oci://harbor.customer.example:5443/customer/network@sha256:{d}")).is_ok());assert!(validate_reference(&format!("oci://ghcr.io/team/network@sha256:{d}")).is_ok());for bad in [format!("oci://user:password@harbor.example/customer/network@sha256:{d}"),format!("oci://harbor.example/a/../network@sha256:{d}"),format!("oci://harbor.example/a/%2e%2e/network@sha256:{d}"),format!("oci://harbor.example/network@sha256:{d}?token=x"),format!("oci://harbor.example/network@sha256:{d}#fragment"),format!("oci://harbor.example/network@sha256:{d}\n"),"oci://harbor.example/network:latest".into()]{assert!(validate_reference(&bad).is_err());}}}
