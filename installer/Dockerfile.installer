@@ -7,7 +7,7 @@ COPY ui ./ui
 COPY openapi.json ./openapi.json
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
     cargo test --locked --all-targets && cargo build --locked --release --bins && \
-    mkdir /out && cp target/release/pillars-installer target/release/pillars-task /out/
+    mkdir /out && cp target/release/pillars-installer target/release/pillars-task target/release/pillars-adoption /out/
 FROM scratch AS binaries
 COPY --from=build /out/ /
 COPY LICENSE /LICENSE
