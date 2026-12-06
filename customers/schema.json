@@ -1,34 +1,122 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["schemaVersion", "publicStatusBase", "customers"],
+  "required": [
+    "schemaVersion",
+    "publicStatusBase",
+    "customers"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": {"const": 1},
-    "publicStatusBase": {"type": "string", "pattern": "^https://pillars-infra\\.github\\.io/"},
+    "schemaVersion": {
+      "const": 1
+    },
+    "publicStatusBase": {
+      "type": "string",
+      "pattern": "^https://pillars-infra\\.github\\.io/"
+    },
     "customers": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "name", "relationship", "products", "intentRoot", "delivery"],
+        "required": [
+          "id",
+          "name",
+          "relationship",
+          "products",
+          "intentRoot",
+          "delivery"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
-          "name": {"type": "string", "minLength": 1},
-          "relationship": {"enum": ["customer", "design-partner"]},
-          "products": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-          "intentRoot": {"type": "string", "pattern": "^clusters/[a-z0-9-]+$"},
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relationship": {
+            "enum": [
+              "customer",
+              "design-partner"
+            ]
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "intentRoot": {
+            "type": "string",
+            "pattern": "^clusters/[a-z0-9-]+$"
+          },
           "delivery": {
             "type": "object",
-            "required": ["repository", "workflow", "branch", "deliveryJobPrefix", "staleAfterHours"],
+            "required": [
+              "repository",
+              "workflow",
+              "branch",
+              "deliveryJobPrefix",
+              "staleAfterHours"
+            ],
             "additionalProperties": false,
             "properties": {
-              "repository": {"type": "string", "pattern": "^pillars-infra/[A-Za-z0-9._-]+$"},
-              "workflow": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.ya?ml$"},
-              "branch": {"type": "string"},
-              "deliveryJobPrefix": {"type": "string", "minLength": 1},
-              "staleAfterHours": {"type": "integer", "minimum": 1, "maximum": 168}
+              "repository": {
+                "type": "string",
+                "pattern": "^pillars-infra/[A-Za-z0-9._-]+$"
+              },
+              "workflow": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._-]+\\.ya?ml$"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "deliveryJobPrefix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "staleAfterHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 168
+              }
+            }
+          },
+          "usage": {
+            "type": "object",
+            "required": [
+              "cluster",
+              "environment",
+              "audience",
+              "staleAfterHours"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cluster": {
+                "enum": [
+                  "re8ch-main",
+                  "re8ch-atlantic"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "pattern": "^release-[a-z0-9-]+$"
+              },
+              "audience": {
+                "type": "string",
+                "pattern": "^https://kube-api\\.re8ch\\.com/release-[a-z0-9-]+$"
+              },
+              "staleAfterHours": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 168
+              }
             }
           }
         }

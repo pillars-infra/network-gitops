@@ -1,0 +1,82 @@
+name: customer-usage
+# Reads each opted-in customer's declared usage report (one ConfigMap) through
+# the delivery identity that customer already trusts, validates it against the
+# allowlist and keeps it as a short-lived artifact. Pages turns it into badges.
+on:
+  schedule:
+    - cron: '29 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: customer-usage
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          customers = json.load(open('customers/customers.json'))['customers']
+          include = [dict(id=c['id'], **c['usage']) for c in customers if 'usage' in c]
+          print('matrix=' + json.dumps({'include': include}))
+          PY
+  read:
+    needs: plan
+    if: needs.plan.outputs.matrix != '{"include": []}'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.environment }}
+    permissions: {contents: read, id-token: write}
+    env:
+      EXECUTOR_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with: {version: v1.33.1}
+      - run: python -m pip install --disable-pip-version-check 'PyYAML>=6.0.2'
+      - name: Acquire existing OIDC identity and prove it can read only the report
+        env:
+          KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
+          TARGET_CLUSTER: ${{ matrix.cluster }}
+        run: |
+          set -euo pipefail
+          curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
+          token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
+          export KUBECONFIG="$RUNNER_TEMP/usage.kubeconfig"
+          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
+          test "$(kubectl auth can-i get configmap/usage-report -n pillars-usage)" = yes
+          for denied in 'get secrets -n pillars-usage' 'list configmaps -n pillars-usage' 'get pods -n pillars-usage'; do
+            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
+          done
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Read and validate the declared report
+        env:
+          CUSTOMER: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/usage"
+          kubectl --request-timeout=15s get configmap usage-report -n pillars-usage -o jsonpath='{.data.report\.json}' \
+            | python3 -I customers/collector/base/usage_report.py validate > "$RUNNER_TEMP/usage/report.json"
+          python3 - <<'PY'
+          import json, os
+          report = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'usage', 'report.json')))
+          assert report['customer'] == os.environ['CUSTOMER'], 'report belongs to another customer'
+          PY
+          cat "$RUNNER_TEMP/usage/report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: customer-usage-${{ matrix.id }}
+          path: ${{ runner.temp }}/usage/report.json
+          retention-days: 7
+          if-no-files-found: error

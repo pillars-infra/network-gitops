@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+patches:
+  - target: {kind: RoleBinding, name: pillars-usage-reader}
+    patch: |-
+      - op: replace
+        path: /subjects/0/name
+        value: github:repo:pillars-infra@334604858/network-gitops@1435935851:environment:release-executor-networking-atlantic
+  - target: {kind: CronJob, name: usage-collector}
+    patch: |-
+      - op: replace
+        path: /spec/jobTemplate/spec/template/spec/containers/0/env
+        value:
+          - {name: PILLARS_CUSTOMER, value: atlantic}
+          - {name: PILLARS_VERSION, value: 0.1.0-candidate.1}

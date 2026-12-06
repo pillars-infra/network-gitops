@@ -63,3 +63,83 @@ def test_endpoint_is_coarse():
     body = render_status.endpoint("RE8CH", "degraded")
     assert set(body) == {"schemaVersion", "label", "message", "color", "cacheSeconds"}
     assert body["color"] == "yellow"
+
+
+def test_customer_without_jobs_in_replay_is_manual():
+    jobs = [job("reconcile (networking-native-ops)", "success"), job("selection-status", "failure")]
+    assert render_status.classify(run("failure"), jobs, NOW, 36,
+                                  "reconcile (networking-native-atlantic-") == "manual"
+
+
+# --- declared usage report -------------------------------------------------
+
+usage_report = render_status.usage_report
+
+
+def node(arch="amd64", provider="hcloud://12345678"):
+    return {"metadata": {"name": "secret-host", "labels": {"x": "y"}},
+            "spec": {"providerID": provider},
+            "status": {"nodeInfo": {"architecture": arch, "kubeletVersion": "v1.33.4+k3s1"},
+                       "addresses": [{"address": "10.0.0.1"}]}}
+
+
+def report(nodes=5):
+    return usage_report.summarize({"gitVersion": "v1.33.4+k3s1"}, [node() for _ in range(nodes)],
+                                  "0.1.0-candidate.1", "re8ch", NOW)
+
+
+def test_summary_is_coarse_and_drops_identifiers():
+    body = usage_report.validate(report())
+    assert body["kubernetes"] == {"minor": "1.33", "distribution": "k3s"}
+    assert body["platform"] == {"provider": "hcloud", "architectures": ["amd64"]}
+    assert body["scale"] == {"nodes": "4-10"}
+    assert body["observedHour"] == "2026-12-06T18:00Z"
+    text = json.dumps(body)
+    for leaked in ("secret-host", "10.0.0.1", "12345678", "1.33.4"):
+        assert leaked not in text
+
+
+def test_node_buckets():
+    assert [usage_report.node_bucket(n) for n in (1, 3, 4, 50, 51, 999)] == \
+        ["1", "2-3", "4-10", "11-50", "51-200", "201+"]
+
+
+def test_validate_rejects_extra_fields_and_free_text():
+    import pytest
+    extra = report(); extra["hostnames"] = ["a"]
+    with pytest.raises(ValueError):
+        usage_report.validate(extra)
+    smuggled = report(); smuggled["kubernetes"]["distribution"] = "10.0.0.1"
+    with pytest.raises(ValueError):
+        usage_report.validate(smuggled)
+    unknown = usage_report.summarize({"gitVersion": "v1.33.4"}, [node("mips", "corp-internal://x")],
+                                     "1", "re8ch", NOW)
+    assert unknown["platform"] == {"provider": "other", "architectures": ["other"]}
+    usage_report.validate(unknown)
+
+
+def test_usage_state_and_badge():
+    body = report()
+    assert render_status.usage_state(body, NOW, 24) == "reporting"
+    assert render_status.usage_state(body, NOW + dt.timedelta(hours=30), 24) == "stale"
+    assert render_status.usage_state(None, NOW, 24) == "not-reporting"
+    badge = render_status.usage_endpoint("RE8CH", body, "reporting")
+    assert badge["message"] == "v0.1.0-candidate.1 · k8s 1.33 k3s · 4-10 nodes"
+
+
+def test_collector_manifest_is_minimal_and_pinned():
+    import yaml
+    docs = list(yaml.safe_load_all((ROOT / "customers/collector/base/collector.yaml").read_text()))
+    cluster_role = next(d for d in docs if d["kind"] == "ClusterRole")
+    assert cluster_role["rules"] == [
+        {"apiGroups": [""], "resources": ["nodes"], "verbs": ["list"]},
+        {"nonResourceURLs": ["/version"], "verbs": ["get"]}]
+    for role in (d for d in docs if d["kind"] == "Role"):
+        assert all(rule["resourceNames"] == ["usage-report"] for rule in role["rules"])
+        assert all("create" not in rule["verbs"] for rule in role["rules"])
+    cron = next(d for d in docs if d["kind"] == "CronJob")
+    assert "@sha256:" in cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["image"]
+    registry = json.loads((ROOT / "customers/customers.json").read_text())
+    for customer in (c for c in registry["customers"] if "usage" in c):
+        overlay = (ROOT / f"customers/collector/overlays/{customer['id']}/kustomization.yaml").read_text()
+        assert customer["usage"]["environment"] in overlay

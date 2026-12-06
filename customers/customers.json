@@ -6,7 +6,12 @@
       "id": "re8ch",
       "name": "RE8CH",
       "relationship": "customer",
-      "products": ["network-gitops", "public-edge-manager", "advanced-fabrics-core", "among-clusters"],
+      "products": [
+        "network-gitops",
+        "public-edge-manager",
+        "advanced-fabrics-core",
+        "among-clusters"
+      ],
       "intentRoot": "clusters/re8ch",
       "delivery": {
         "repository": "pillars-infra/network-gitops",
@@ -14,6 +19,35 @@
         "branch": "main",
         "deliveryJobPrefix": "reconcile",
         "staleAfterHours": 36
+      },
+      "usage": {
+        "cluster": "re8ch-main",
+        "environment": "release-reconciler-networking",
+        "audience": "https://kube-api.re8ch.com/release-reconciler-networking",
+        "staleAfterHours": 24
+      }
+    },
+    {
+      "id": "atlantic",
+      "name": "Atlantic",
+      "relationship": "customer",
+      "products": [
+        "network-gitops",
+        "among-clusters"
+      ],
+      "intentRoot": "clusters/re8ch",
+      "delivery": {
+        "repository": "pillars-infra/network-gitops",
+        "workflow": "networking-reconcile.yml",
+        "branch": "main",
+        "deliveryJobPrefix": "reconcile (networking-native-atlantic-",
+        "staleAfterHours": 36
+      },
+      "usage": {
+        "cluster": "re8ch-atlantic",
+        "environment": "release-executor-networking-atlantic",
+        "audience": "https://kube-api.re8ch.com/release-executor-networking-atlantic",
+        "staleAfterHours": 24
       }
     }
   ]

@@ -1,0 +1,150 @@
+# Opt-in Pillars usage collector. Platform bootstrap: applied once by the
+# customer's cluster admin (`kubectl apply -k customers/collector/overlays/<id>`),
+# never by the runtime SSA executor. Delete the namespace to opt out.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pillars-usage
+  labels:
+    app.kubernetes.io/part-of: pillars
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    pillars-infra.github.io/usage-disclosure: >-
+      Collects only Pillars version, Kubernetes minor version and distribution,
+      providerID scheme, CPU architectures and a node-count bucket. See
+      https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: usage-collector
+  namespace: pillars-usage
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pillars-usage-collector
+rules:
+  - apiGroups: ['']
+    resources: [nodes]
+    verbs: [list]
+  - nonResourceURLs: [/version]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pillars-usage-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pillars-usage-collector
+subjects:
+  - kind: ServiceAccount
+    name: usage-collector
+    namespace: pillars-usage
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: usage-collector-writer
+  namespace: pillars-usage
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [usage-report]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: usage-collector-writer
+  namespace: pillars-usage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: usage-collector-writer
+subjects:
+  - kind: ServiceAccount
+    name: usage-collector
+    namespace: pillars-usage
+---
+# Pillars reads only this one object, through the delivery identity the
+# customer already trusts. The overlay sets the subject.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pillars-usage-reader
+  namespace: pillars-usage
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [usage-report]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pillars-usage-reader
+  namespace: pillars-usage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pillars-usage-reader
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: OVERLAY-SETS-READER
+---
+# Seed object: server-side apply PATCH needs it to exist, and an explicit
+# empty seed keeps "create" out of the collector's permissions.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: usage-report
+  namespace: pillars-usage
+data: {}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: usage-collector
+  namespace: pillars-usage
+spec:
+  schedule: '7 */6 * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 3600
+      template:
+        spec:
+          serviceAccountName: usage-collector
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: collect
+              image: python:3.13-alpine@sha256:540c7d91f98ff6880174c40e99067bf5941eb54d818a7a5e094d188b196a934d
+              command: [python3, -I, /collector/usage_report.py]
+              env:
+                - {name: PILLARS_CUSTOMER, value: OVERLAY-SETS-CUSTOMER}
+                - {name: PILLARS_VERSION, value: OVERLAY-SETS-VERSION}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 64Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: collector, mountPath: /collector, readOnly: true}
+          volumes:
+            - name: collector
+              configMap: {name: usage-collector}
