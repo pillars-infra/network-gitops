@@ -950,6 +950,9 @@
           },
           "customer": {
             "$ref": "#/components/schemas/CustomerConfiguration"
+          },
+          "customerArtifacts": {
+            "$ref": "#/components/schemas/CustomerArtifacts"
           }
         },
         "required": [
@@ -999,7 +1002,8 @@
             },
             "then": {
               "required": [
-                "customer"
+                "customer",
+                "customerArtifacts"
               ],
               "properties": {
                 "inputs": {
@@ -1018,8 +1022,17 @@
                 "inputs"
               ],
               "not": {
-                "required": [
-                  "customer"
+                "anyOf": [
+                  {
+                    "required": [
+                      "customer"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "customerArtifacts"
+                    ]
+                  }
                 ]
               }
             }
@@ -1532,15 +1545,36 @@
         },
         "required": [
           "targetUID",
-          "recipeFile",
-          "baselineRecipeFile",
-          "catalogFile",
           "recipeSha256",
           "catalogSha256",
           "record"
         ],
         "additionalProperties": false,
-        "description": "Explicit local customer recipe and baseline files, hash-locked product record and catalog. No legacy authority or implicit management profile. Paths are read on the installer host."
+        "description": "Explicit target/record/SHA locks. File fields are local CLI inputs only and are never opened by HTTP engine; HTTP supplies customerArtifacts inline."
+      },
+      "CustomerArtifacts": {
+        "type": "object",
+        "properties": {
+          "recipe": {
+            "type": "object"
+          },
+          "baseline": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "catalogText": {
+            "type": "string",
+            "maxLength": 1048576
+          }
+        },
+        "required": [
+          "recipe",
+          "catalogText"
+        ],
+        "additionalProperties": false,
+        "description": "Inline immutable customer artifacts. HTTP requests never open filesystem paths. The local CLI reads explicitly supplied files before calling this engine."
       }
     }
   }
