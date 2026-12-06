@@ -127,19 +127,36 @@ def test_usage_state_and_badge():
     assert badge["message"] == "v0.1.0-candidate.1 · k8s 1.33 k3s · 4-10 nodes"
 
 
-def test_collector_manifest_is_minimal_and_pinned():
+def test_access_grant_is_read_only_and_minimal():
     import yaml
-    docs = list(yaml.safe_load_all((ROOT / "customers/collector/base/collector.yaml").read_text()))
-    cluster_role = next(d for d in docs if d["kind"] == "ClusterRole")
-    assert cluster_role["rules"] == [
+    docs = list(yaml.safe_load_all((ROOT / "customers/access/base/reader.yaml").read_text()))
+    assert [d["kind"] for d in docs] == ["ClusterRole", "ClusterRoleBinding"]
+    assert docs[0]["rules"] == [
         {"apiGroups": [""], "resources": ["nodes"], "verbs": ["list"]},
         {"nonResourceURLs": ["/version"], "verbs": ["get"]}]
-    for role in (d for d in docs if d["kind"] == "Role"):
-        assert all(rule["resourceNames"] == ["usage-report"] for rule in role["rules"])
-        assert all("create" not in rule["verbs"] for rule in role["rules"])
-    cron = next(d for d in docs if d["kind"] == "CronJob")
-    assert "@sha256:" in cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["image"]
     registry = json.loads((ROOT / "customers/customers.json").read_text())
     for customer in (c for c in registry["customers"] if "usage" in c):
-        overlay = (ROOT / f"customers/collector/overlays/{customer['id']}/kustomization.yaml").read_text()
+        overlay = (ROOT / f"customers/access/overlays/{customer['id']}/kustomization.yaml").read_text()
         assert customer["usage"]["environment"] in overlay
+
+
+def test_collect_reads_only_version_and_nodes(monkeypatch):
+    calls = []
+
+    class Result:
+        returncode = 0
+
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    def fake_run(argv, **_):
+        calls.append(argv[2:])
+        if "--raw=/version" in argv:
+            return Result(json.dumps({"gitVersion": "v1.33.4+k3s1"}))
+        return Result(json.dumps({"items": [node(), node("arm64")]}))
+
+    monkeypatch.setattr(usage_report.subprocess, "run", fake_run)
+    body = usage_report.collect("atlantic", "main+5964a8c")
+    assert calls == [["get", "--raw=/version"], ["get", "nodes", "--chunk-size=500", "-o", "json"]]
+    assert body["scale"] == {"nodes": "2-3"} and body["platform"]["architectures"] == ["amd64", "arm64"]
+    assert usage_report.badge_message(body) == "main+5964a8c · k8s 1.33 k3s · 2-3 nodes"

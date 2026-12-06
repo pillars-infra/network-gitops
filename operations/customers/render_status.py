@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "customers" / "customers.json"
 API = "https://api.github.com"
 _spec = importlib.util.spec_from_file_location(
-    "usage_report", ROOT / "customers" / "collector" / "base" / "usage_report.py")
+    "usage_report", ROOT / "customers" / "usage_report.py")
 usage_report = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(usage_report)
 

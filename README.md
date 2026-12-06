@@ -41,10 +41,12 @@ state from the customer's delivery workflow on `main` and publishes a
 - `failing`: a delivery job failed. `stale`: no completed run in 36 hours.
 - `manual delivery`: the scheduled replay excludes this customer's releases.
 
-Usage badges come from an opt-in, declared report (version, Kubernetes minor,
-distribution, node-count bucket) that each customer's cluster writes to one
-ConfigMap and Pillars reads with its existing delivery identity. See
-[customers/USAGE.md](customers/USAGE.md) for exactly what is collected.
+Usage badges are synced at each delivery: after a reconcile or release, the
+`customer-usage` workflow reads `/version` and the node list with the
+customer's existing delivery identity (opt-in, read-only grant) and publishes
+only a coarse summary (revision, Kubernetes minor, distribution, node bucket).
+Nothing runs in the customer cluster. See
+[customers/USAGE.md](customers/USAGE.md) for exactly what is reported.
 
 客戶清單只在 `customers/customers.json` 維護一次;此處與
 [組織首頁](https://github.com/pillars-infra) 的 badge 讀取同一份公開狀態,
