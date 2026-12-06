@@ -855,6 +855,44 @@
               "null"
             ],
             "description": "Catalog verification error; unavailable profiles must remain disabled."
+          },
+          "customerMode": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "const": "customer"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "transports": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "local-cli",
+                    "inline-http"
+                  ]
+                }
+              },
+              "requiresExplicitRecipe": {
+                "const": true
+              },
+              "requiresProductRecord": {
+                "const": true
+              },
+              "guiSupported": {
+                "const": false
+              }
+            },
+            "required": [
+              "profile",
+              "available",
+              "transports",
+              "requiresExplicitRecipe",
+              "requiresProductRecord",
+              "guiSupported"
+            ],
+            "description": "Customer maintenance entry point. Requires explicit recipe and product record; it is not an available GUI profile or implicit management fallback."
           }
         },
         "required": [
