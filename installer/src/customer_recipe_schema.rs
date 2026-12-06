@@ -34,7 +34,24 @@ pub fn validate_recipe(v:&Value)->Result<Recipe>{
  }
  for s in &r.existing_secret_refs{ensure!(safe_name(&s.namespace)&&safe_name(&s.name)&&!s.uid.is_empty()&&!s.keys.is_empty()&&s.keys.iter().all(|k|!k.is_empty()&&k.bytes().all(|c|c.is_ascii_alphanumeric()||b"-._".contains(&c))),"invalid existing Secret reference")}Ok(r)
 }
-pub fn validate_transition(old:&Recipe,new:&Recipe)->Result<()>{let mut before=serde_json::to_value(old)?;let mut after=serde_json::to_value(new)?;ensure!(new.existing_secret_refs.len()>=old.existing_secret_refs.len(),"existing identity references cannot be removed");after["existingSecretRefs"].as_array_mut().unwrap().truncate(old.existing_secret_refs.len());ensure!(old.resources.len()<=new.resources.len()&&new.resources[old.resources.len()..].iter().all(|r|r.creation=="must-be-absent"),"only explicit new resources may extend the recipe");after["resources"].as_array_mut().unwrap().truncate(old.resources.len());for (i,(a,b)) in old.resources.iter().zip(&new.resources).enumerate(){for ptr in &a.upgrade_pointers{let av=before["resources"][i]["document"].pointer_mut(ptr).context("baseline upgrade pointer absent")?;*av=Value::Null;let bv=after["resources"][i]["document"].pointer_mut(ptr).context("upgrade removes approved pointer")?;*bv=Value::Null;}ensure!(a.id==b.id,"resource order changed")};ensure!(before==after,"desired recipe changes fields outside approved upgrade pointers");Ok(())}
+pub fn validate_transition(old:&Recipe,new:&Recipe)->Result<()>{
+ // A policy-only amendment must commit before any newly authorized value changes.
+ // Comparing complete normalized recipes binds graph, order, identity and all data.
+ if old.resources.iter().zip(&new.resources).any(|(a,b)| a.upgrade_pointers!=b.upgrade_pointers) {
+  validate_recipe(&serde_json::to_value(new)?)?;
+  ensure!(old.resources.len()==new.resources.len(),"policy amendment cannot change graph");
+  let before=serde_json::to_value(old)?;
+  let mut normalized=serde_json::to_value(new)?;
+  for (i,(a,b)) in old.resources.iter().zip(&new.resources).enumerate() {
+   ensure!(b.upgrade_pointers.starts_with(&a.upgrade_pointers),"policy amendment cannot remove or reorder existing pointers");
+   let mut seen=a.upgrade_pointers.iter().collect::<HashSet<_>>();
+   for ptr in &b.upgrade_pointers[a.upgrade_pointers.len()..] {ensure!(seen.insert(ptr),"policy amendment cannot duplicate pointers");}
+   normalized["resources"][i]["upgradePointers"]=serde_json::to_value(&a.upgrade_pointers)?;
+  }
+  ensure!(before==normalized,"policy amendment must not change documents, identities, graph or ownership");
+  return Ok(());
+ }
+let mut before=serde_json::to_value(old)?;let mut after=serde_json::to_value(new)?;ensure!(new.existing_secret_refs.len()>=old.existing_secret_refs.len(),"existing identity references cannot be removed");after["existingSecretRefs"].as_array_mut().unwrap().truncate(old.existing_secret_refs.len());ensure!(old.resources.len()<=new.resources.len()&&new.resources[old.resources.len()..].iter().all(|r|r.creation=="must-be-absent"),"only explicit new resources may extend the recipe");after["resources"].as_array_mut().unwrap().truncate(old.resources.len());for (i,(a,b)) in old.resources.iter().zip(&new.resources).enumerate(){for ptr in &a.upgrade_pointers{let av=before["resources"][i]["document"].pointer_mut(ptr).context("baseline upgrade pointer absent")?;*av=Value::Null;let bv=after["resources"][i]["document"].pointer_mut(ptr).context("upgrade removes approved pointer")?;*bv=Value::Null;}ensure!(a.id==b.id,"resource order changed")};ensure!(before==after,"desired recipe changes fields outside approved upgrade pointers");Ok(())}
 
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn images_are_pinned_in_nested_jobs(){assert!(pinned_workloads(&json!({"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"image":"repo:latest"}]}}}}}})).is_err());assert!(pinned_workloads(&json!({"spec":{"containers":[{"image":format!("repo@sha256:{}","a".repeat(64))}]}})).is_ok());}}
 
@@ -72,3 +89,7 @@ mod deployment_revision_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "customer_policy_tests.rs"]
+mod policy_tests;
