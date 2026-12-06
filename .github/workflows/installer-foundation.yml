@@ -15,6 +15,7 @@ jobs:
       - run: rustup toolchain install 1.93.1 --profile minimal
       - run: cargo +1.93.1 test --manifest-path installer/Cargo.toml --locked --all-targets
       - run: cargo +1.93.1 build --manifest-path installer/Cargo.toml --locked --release
+      - run: python3 installer/tests/async_process.py installer/target/release/pillars-installer
       - name: Preserve workflow failure evidence
         if: failure()
         run: |

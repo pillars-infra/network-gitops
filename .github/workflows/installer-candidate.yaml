@@ -43,6 +43,7 @@ jobs:
           done
           dist/binaries/pillars-installer --version
           dist/binaries/pillars-installer --help
+          python3 installer/tests/async_process.py dist/binaries/pillars-installer
           dist/binaries/pillars-adoption --help
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-installer-linux-${{ matrix.arch }}.tar.gz" pillars-installer LICENSE
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task LICENSE

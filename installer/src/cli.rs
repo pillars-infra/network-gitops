@@ -35,7 +35,11 @@ fn customer_delivery_committed(status: &str, receipt: &Value) -> bool {
 }
 
 pub async fn run_if_requested() -> Result<bool> {
-    let mut args = std::env::args().skip(1);
+    run(std::env::args().skip(1).collect(), None).await
+}
+
+pub(crate) async fn run(arguments: Vec<String>, credential: Option<String>) -> Result<bool> {
+    let mut args = arguments.into_iter();
     let Some(command) = args.next() else { return Ok(false) };
     if command == "--version" {
         println!("pillars-installer {}", env!("CARGO_PKG_VERSION"));
@@ -43,7 +47,7 @@ pub async fn run_if_requested() -> Result<bool> {
     }
     if command == "serve" { if args.next().is_some() { bail!("serve accepts no arguments") } return Ok(false) }
     if command == "--help" || command == "help" {
-        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nuninstall-plan --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt PLAN_FILE]\nuninstall-execute --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --plan-file PLAN_FILE --expect-digest REVIEWED_SHA256 --approve\nRetained uninstall removes only the reviewed owner-UID runtime graph, keeps foundation/data, and stops on unplanned runtime.\nplan never applies resources. install requires --approve. api-identities-plan|api-identities-init --identity-request-file JSON_ARRAY require explicit customer configuration; init also requires --approve --expect-digest. Configuration contains inputs and supported profile settings; profile=customer requires explicit customer recipe/record/SHA locks (see CUSTOMER.md). Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
+        println!("pillars-installer [serve]\npillars-installer install-start --config FILE --state-dir PRIVATE_DIR --request-id UUID --approve --expect-digest SHA256 --credential-stdin [--timeout SECONDS]\npillars-installer job-status --state-dir PRIVATE_DIR --job-ref UUID\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nuninstall-plan --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt PLAN_FILE]\nuninstall-execute --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --plan-file PLAN_FILE --expect-digest REVIEWED_SHA256 --approve\nRetained uninstall removes only the reviewed owner-UID runtime graph, keeps foundation/data, and stops on unplanned runtime.\nplan never applies resources. install requires --approve. api-identities-plan|api-identities-init --identity-request-file JSON_ARRAY require explicit customer configuration; init also requires --approve --expect-digest. Configuration contains inputs and supported profile settings; profile=customer requires explicit customer recipe/record/SHA locks (see CUSTOMER.md). Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
         return Ok(true);
     }
     if !["plan", "install", "export-connections", "issue-enrollment", "uninstall-plan", "uninstall-execute", "api-identities-plan", "api-identities-init"].contains(&command.as_str()) { bail!("unknown command: {command}") }
@@ -98,7 +102,7 @@ pub async fn run_if_requested() -> Result<bool> {
     let mut input: Value = serde_json::from_slice(&std::fs::read(config.context("--config required")?)?)?;
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
     if object.contains_key("kubeconfig") { bail!("put credentials in --kubeconfig, not configuration") }
-    object.insert("kubeconfig".into(), Value::String(std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)?));
+    object.insert("kubeconfig".into(), Value::String(match credential { Some(value) => value, None => std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)? }));
     let mut req: crate::Request = serde_json::from_value(input)?;
     if req.profile=="customer"{if req.customer_artifacts.is_some(){bail!("CLI customer config must reference local files, not inline artifacts")};req.customer_artifacts=Some(crate::customer_recipe::load_files(req.customer.as_ref().context("customer recipe configuration required")?)?);}
     if identity_command&&req.profile!="customer"{bail!("API identity commands require explicit customer recipe configuration")}
