@@ -2,10 +2,18 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "product-status/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "product-status/**", "customers/**", "operations/customers/**", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: [networking-reconcile]
+    types: [completed]
+    branches: [main]
+  schedule:
+    # Refresh customer badges so a silent delivery pipeline turns "stale".
+    - cron: '41 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -28,6 +36,10 @@ jobs:
               cp "$data" site/product-status/
             done
           fi
+      - name: Render coarse customer delivery status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 operations/customers/render_status.py --out site/customer-status
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
