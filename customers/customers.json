@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "publicStatusBase": "https://pillars-infra.github.io/network-gitops/customer-status",
+  "customers": [
+    {
+      "id": "re8ch",
+      "name": "RE8CH",
+      "relationship": "customer",
+      "products": ["network-gitops", "public-edge-manager", "advanced-fabrics-core", "among-clusters"],
+      "intentRoot": "clusters/re8ch",
+      "delivery": {
+        "repository": "pillars-infra/network-gitops",
+        "workflow": "networking-reconcile.yml",
+        "branch": "main",
+        "deliveryJobPrefix": "reconcile",
+        "staleAfterHours": 36
+      }
+    }
+  ]
+}
