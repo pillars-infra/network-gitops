@@ -205,3 +205,35 @@ def test_report_rejects_additional_receipt_payload():
     record['data']['installation.json'] = json.dumps(data)
     with pytest.raises(ValueError, match='allowlist'):
         runtime_report.summarize(record, 'atlantic', 'private-record-uid')
+
+
+def test_render_keeps_native_success_independent_of_legacy_failure(monkeypatch, tmp_path):
+    customer = json.loads((ROOT / 'customers/customers.json').read_text())['customers'][0]
+    native = runtime_report.summarize(native_record(), 're8ch', 'private-record-uid')
+    monkeypatch.setattr(render_status, 'latest', lambda *_: (run('failure'), [job('reconcile (legacy)', 'failure')]))
+    monkeypatch.setattr(render_status, 'latest_runtime', lambda *_: native)
+    monkeypatch.setattr(render_status, 'latest_usage', lambda *_: report())
+    value = render_status.render({'customers': [customer]}, tmp_path, 'unused', NOW)
+    row = value['customers'][0]
+    assert row['state'] == 'applied' and row['legacyDelivery']['state'] == 'failing'
+    assert json.loads((tmp_path / 're8ch.json').read_text())['color'] == 'brightgreen'
+    assert json.loads((tmp_path / 're8ch-delivery.json').read_text())['color'] == 'red'
+    assert 'private' not in json.dumps(value)
+    # Observation time belongs to the native producer, never refreshed by render.
+    stale = render_status.render({'customers': [customer]}, tmp_path, 'unused', NOW + dt.timedelta(hours=26))
+    assert stale['customers'][0]['state'] == 'stale'
+    assert stale['customers'][0]['runtime']['report']['observedHour'] == native['observedHour']
+
+
+def test_disabled_reporting_never_observes_customer_or_claims_applied(monkeypatch, tmp_path):
+    customer = json.loads((ROOT / 'customers/customers.json').read_text())['customers'][0]
+    del customer['usage']
+    monkeypatch.setattr(render_status, 'latest', lambda *_: (run('success'), [job('reconcile (legacy)', 'success')]))
+    def forbidden(*_):
+        raise AssertionError('disabled customer must not be collected')
+    monkeypatch.setattr(render_status, 'latest_runtime', forbidden)
+    monkeypatch.setattr(render_status, 'latest_usage', forbidden)
+    value = render_status.render({'customers': [customer]}, tmp_path, 'unused', NOW)
+    assert value['customers'][0]['state'] == 'off'
+    assert value['customers'][0]['runtime']['report'] is None
+    assert value['customers'][0]['legacyDelivery']['state'] == 'delivered'

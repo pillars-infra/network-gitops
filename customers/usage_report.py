@@ -3,7 +3,7 @@
 
 Emitted at lifecycle events (each delivery/reconcile, installation) rather than
 by an agent in the customer cluster. For managed customers the delivery
-workflow already holds an OIDC identity for the cluster; with the customer's
+workflow obtains a dedicated read-only OIDC identity; with the customer's
 opt-in grant (`list nodes`, `get /version`) it reads those two endpoints and
 reduces them here to coarse, non-identifying facts. The same JSON is the
 webhook payload contract for installer-driven reports.

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "tag": "installer-v0.1.0-candidate.1",
-  "url": "https://github.com/pillars-infra/network-gitops/releases/tag/installer-v0.1.0-candidate.1",
-  "baseURL": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1",
-  "manifestSHA256": "23fd9369e683776dbd65afb4f46e8bdc19adc3e3b8a7056e7243113d17112309",
-  "scope": "Linux amd64/arm64 candidate; no automatic foreign CNI migration or SSH provisioning"
+  "tag": "installer-v0.1.0-candidate.6",
+  "url": "https://github.com/pillars-infra/network-gitops/releases/tag/installer-v0.1.0-candidate.6",
+  "baseURL": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.6",
+  "manifestSHA256": "cc59093c750eed848bf67503d4180d16f81d2cc2294f1273eba60745ef211a72",
+  "scope": "Verified Linux amd64/arm64 native release; customer reconcile retains owned identities; workload and traffic acceptance remain separate"
 }

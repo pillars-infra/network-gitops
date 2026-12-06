@@ -3,7 +3,7 @@
 [Open the product installation center](https://pillars-infra.github.io/network-gitops/#start) · [Configuration example](https://pillars-infra.github.io/network-gitops/#configure) · [Tools and OpenAPI contracts](https://pillars-infra.github.io/network-gitops/#components)
 
 Install independently with your own cluster identity and pinned artifacts. The
-[verified candidate instructions](https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/INSTALL.txt)
+[verified candidate instructions](https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.6/INSTALL.txt)
 provide the release-specific, checksum-verified Linux installation command.
 The product site also provides a verified native local-console launcher and a
 non-secret configuration example. Kubeconfig, SSH keys and private enrollment
@@ -25,32 +25,29 @@ declared scope, accepted digest, SSA result and separate runtime observation.
 
 ## Customer deployments · 客戶部署
 
-| Customer · 客戶 | Delivery status · 部署狀態 | Live usage · 使用情況 |
-| --- | --- | --- |
-| RE8CH | [![RE8CH deployment](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain) | [![re8ch usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](customers/USAGE.md) |
-| Atlantic | [![Atlantic deployment](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain) | [![atlantic usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-usage.json)](customers/USAGE.md) |
+| Customer · 客戶 | Native receipt · 原生回執 | Usage · 使用情況 | Legacy delivery · 舊交付 |
+| --- | --- | --- | --- |
+| RE8CH | [![RE8CH native receipt](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch.json)](https://pillars-infra.github.io/network-gitops/#customers) | [![RE8CH usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](customers/USAGE.md) | [![RE8CH legacy delivery](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-delivery.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml) |
+| Atlantic | [![Atlantic native receipt](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic.json)](https://pillars-infra.github.io/network-gitops/#customers) | [![Atlantic usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-usage.json)](customers/USAGE.md) | [![Atlantic legacy delivery](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-delivery.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml) |
 
-Customers are declared once in [`customers/customers.json`](customers/customers.json).
-On every delivery run (and every 6 hours) the Pages workflow derives a coarse
-state from the customer's delivery workflow on `main` and publishes a
-[shields.io endpoint](https://pillars-infra.github.io/network-gitops/customer-status/index.json):
+Customers are declared in [`customers/customers.json`](customers/customers.json).
+A dedicated opt-in read identity observes the actual native installation
+record and summarizes node/version facts in memory. The native receipt carries
+the compiled release/source version and its original successful reconcile hour;
+a collector run cannot refresh an old success. A workflow revision never stands
+in for the installed version. No reporting agent or vendor GitHub token runs in
+the customer's cluster, and RE8CH service-backend is not required.
 
-- `delivered`: the latest run passed completely.
-- `delivered · degraded`: every reconcile job passed, but a gate such as
-  acceptance-state selection failed.
-- `failing`: a delivery job failed. `stale`: no completed run in 36 hours.
-- `manual delivery`: the scheduled replay excludes this customer's releases.
+Native badges distinguish recent applied delivery, stale, not reporting and
+reporting off. They do not imply workload readiness, traffic acceptance or all
+component versions upgraded. Legacy Actions outcomes remain visible separately,
+including `failing` and `manual delivery`; they do not define native installation
+state. [The Pages customer table](https://pillars-infra.github.io/network-gitops/#customers)
+and organization profile use the same validated public declarations.
 
-Usage badges are synced at each delivery: after a reconcile or release, the
-`customer-usage` workflow reads `/version` and the node list with the
-customer's existing delivery identity (opt-in, read-only grant) and publishes
-only a coarse summary (revision, Kubernetes minor, distribution, node bucket).
-Nothing runs in the customer cluster. See
-[customers/USAGE.md](customers/USAGE.md) for exactly what is reported.
-
-客戶清單只在 `customers/customers.json` 維護一次;此處與
-[組織首頁](https://github.com/pillars-infra) 的 badge 讀取同一份公開狀態,
-只公開粗粒度狀態與 run 連結,不公開時間戳、拓撲或身份對應。
+Only the [declared coarse summary](customers/USAGE.md) becomes public. Raw
+records, recipes, exact resource counts, topology, identity bindings and precise
+event times remain private. Missing or invalid evidence never becomes success.
 
 Alongside the standalone product entry point, this repository holds the public
 intent for the RE8CH customer deployment. Component product source

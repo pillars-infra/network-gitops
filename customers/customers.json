@@ -47,7 +47,7 @@
       "usage": {
         "cluster": "re8ch-atlantic",
         "environment": "release-customer-report-atlantic",
-        "audience": "https://kube-api.re8ch.com/release-customer-report-atlantic",
+        "audience": "https://kube-api.re8ch.com/release-executor-networking-atlantic",
         "staleAfterHours": 24
       }
     }
