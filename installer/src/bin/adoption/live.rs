@@ -662,11 +662,14 @@ pub async fn reconcile_preserved(
                 if manager_fields(&v, manager).is_disjoint(&transferred) {
                     continue;
                 }
-                let retained = retained_apply(&v, manager, &transferred)?;
-                let preview = ssa(&client, &server, &pin.path, &retained, manager, true).await?;
+                let update_owned = v["metadata"]["managedFields"].as_array().context("managedFields absent")?.iter().any(|e| e["manager"] == manager.as_str() && e["operation"] == "Update" && e["subresource"].as_str().unwrap_or("").is_empty() && !field_paths(&e["fieldsV1"]).is_disjoint(&transferred));
+                let update_patch = if update_owned { Some(update_relinquish_patch(&v, manager, &transferred)?) } else { None };
+                let after_update = if let Some(body) = &update_patch { patch(&client, &server, &pin.path, body, true).await? } else { v.clone() };
+                let retained = retained_apply(&after_update, manager, &transferred)?;
+                let preview = if update_owned { after_update.clone() } else { ssa(&client, &server, &pin.path, &retained, manager, true).await? };
                 preserved(pin, &preview, &policy.target_uid)?;
                 ensure!(
-                    manager_fields(&preview, manager).is_disjoint(&transferred),
+                    if update_owned { preview["metadata"]["managedFields"].as_array().context("managedFields absent")?.iter().filter(|e| e["manager"] == manager.as_str() && e["operation"] == "Update" && e["subresource"].as_str().unwrap_or("").is_empty()).all(|e| field_paths(&e["fieldsV1"]).is_disjoint(&transferred)) } else { manager_fields(&preview, manager).is_disjoint(&transferred) },
                     "legacy writer still owns fields after relinquish dry-run; no force transfer"
                 );
                 receipt["state"] = json!("legacy-relinquish-outcome-pending");
@@ -677,8 +680,21 @@ pub async fn reconcile_preserved(
                     lease.healthy(),
                     "coordination lost immediately before legacy relinquishment"
                 );
-                let changed = ssa(&client, &server, &pin.path, &retained, manager, false).await?;
+                let mut changed = if let Some(body) = &update_patch {
+                    patch(&client, &server, &pin.path, body, false).await?
+                } else { ssa(&client, &server, &pin.path, &retained, manager, false).await? };
                 preserved(pin, &changed, &policy.target_uid)?;
+                // The same legacy name can also hold an independent Apply entry.
+                if update_owned && !manager_fields(&changed, manager).is_disjoint(&transferred) {
+                    let retained = retained_apply(&changed, manager, &transferred)?;
+                    let preview = ssa(&client, &server, &pin.path, &retained, manager, true).await?;
+                    preserved(pin, &preview, &policy.target_uid)?;
+                    ensure!(manager_fields(&preview, manager).is_disjoint(&transferred), "legacy Apply fields remain after Update retirement");
+                    held_handoff(&client, &server, policy, &digest).await?;
+                    ensure!(lease.healthy(), "coordination lost before remaining Apply retirement");
+                    changed = ssa(&client, &server, &pin.path, &retained, manager, false).await?;
+                    preserved(pin, &changed, &policy.target_uid)?;
+                }
                 ensure!(
                     manager_fields(&changed, manager).is_disjoint(&transferred),
                     "legacy field ownership remains; explicit recovery required"
@@ -760,6 +776,43 @@ pub(super) fn desired_apply(prepared: &artifact::Prepared, current: &Value, targ
     }
     desired["metadata"]["annotations"]["infra.pillars.io/adoption-target"] = json!(target);
     Ok(desired)
+}
+// Update entries are independent of Apply entries even for the same manager.
+// Retire only approved source fields already held by the native Apply owner.
+fn update_relinquish_patch(v: &Value, manager: &str, transferred: &BTreeSet<String>) -> Result<Value> {
+    fn prune(tree: &Value, path: &mut Vec<String>, removed: &BTreeSet<String>) -> Option<Value> {
+        let m = tree.as_object()?;
+        if m.is_empty() { return (!removed.contains(&path.join("\0"))).then(|| json!({})); }
+        let mut out = serde_json::Map::new();
+        for (key, value) in m {
+            if key == "." { out.insert(key.clone(), value.clone()); continue; }
+            path.push(key.clone());
+            if let Some(next) = prune(value, path, removed) { out.insert(key.clone(), next); }
+            path.pop();
+        }
+        // Structural membership alone must not keep a removed leaf subtree alive.
+        if out.keys().all(|k| k == ".") { None } else { Some(Value::Object(out)) }
+    }
+    ensure!(transferred.is_subset(&manager_fields(v, NATIVE_MANAGER)), "native coverage missing");
+    let mut entries = v["metadata"]["managedFields"].as_array().context("managedFields absent")?.clone();
+    let mut changed = false;
+    for entry in &mut entries {
+        if entry["manager"] == manager && entry["operation"] == "Update" && entry["subresource"].as_str().unwrap_or("").is_empty() {
+            let before = field_paths(&entry["fieldsV1"]);
+            if !before.is_disjoint(transferred) {
+                entry["fieldsV1"] = prune(&entry["fieldsV1"], &mut vec![], transferred).unwrap_or(json!({}));
+                changed = true;
+            }
+        }
+    }
+    ensure!(changed, "no approved Update fields to retire");
+    entries.retain(|e| !(e["manager"] == manager && e["operation"] == "Update" && e["subresource"].as_str().unwrap_or("").is_empty() && e["fieldsV1"].as_object().is_some_and(|m| m.is_empty())));
+    Ok(json!([
+        {"op":"test","path":"/metadata/uid","value":v["metadata"]["uid"]},
+        {"op":"test","path":"/metadata/resourceVersion","value":v["metadata"]["resourceVersion"]},
+        {"op":"test","path":"/metadata/managedFields","value":v["metadata"]["managedFields"]},
+        {"op":"replace","path":"/metadata/managedFields","value":entries}
+    ]))
 }
 pub(super) fn retained_apply(v: &Value, manager: &str, transferred: &BTreeSet<String>) -> Result<Value> {
     fn subtract(v: &Value, path: &mut Vec<String>, removed: &BTreeSet<String>) -> Option<Value> {
