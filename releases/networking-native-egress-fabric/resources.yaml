@@ -23323,7 +23323,7 @@ metadata:
     peering.re8ch.com/protocol: tcp
     peering.re8ch.com/service-class: network.egress.mihomo
     peering.re8ch.com/target-peers: '*'
-    peering.re8ch.com/ttl-seconds: '60'
+    peering.re8ch.com/ttl-seconds: '300'
   labels:
     app.kubernetes.io/name: mihomos-byoc-egress
     app.kubernetes.io/part-of: mihomos-cluster
