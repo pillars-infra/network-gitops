@@ -84,7 +84,8 @@ pub async fn run_if_requested() -> Result<bool> {
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
     if object.contains_key("kubeconfig") { bail!("put credentials in --kubeconfig, not configuration") }
     object.insert("kubeconfig".into(), Value::String(std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)?));
-    let req: crate::Request = serde_json::from_value(input)?;
+    let mut req: crate::Request = serde_json::from_value(input)?;
+    if req.profile=="customer"{if req.customer_artifacts.is_some(){bail!("CLI customer config must reference local files, not inline artifacts")};req.customer_artifacts=Some(crate::customer_recipe::load_files(req.customer.as_ref().context("customer recipe configuration required")?)?);}
     let app = crate::app_state(state.context("--state-dir required")?).await?;
     let uninstall = command == "uninstall-plan" || command == "uninstall-execute";
     let Json(plan) = if uninstall {crate::plan_uninstall(app.clone(),req).await.map_err(engine_error)?} else {crate::plan(State(app.clone()), Json(req)).await.map_err(engine_error)?};

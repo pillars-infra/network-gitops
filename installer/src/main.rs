@@ -81,6 +81,7 @@ struct App {
 struct Request {
     kubeconfig: String,
     #[serde(default)] customer: Option<customer_recipe::Config>,
+    #[serde(default,rename="customerArtifacts")]customer_artifacts:Option<customer_recipe::Artifacts>,
     #[serde(default)] inputs: HashMap<String, String>,
     #[serde(default="default_profile")] profile:String,
     #[serde(default="default_namespace")] namespace:String,
@@ -228,7 +229,7 @@ async fn plan_context(a:App,r:Request,install_preflight:bool)->Result<Json<Value
     if a.plans.lock().await.len()>=16{return Err(err("plan cache full; DELETE plans to release credentials"))}
     if !profiles::namespace_ok(&r.namespace){return Err(err("namespace must be a Kubernetes DNS label"))}
     if r.profile=="customer" {return plan_customer(a,r).await}
-    if r.customer.is_some(){return Err(err("customer recipe requires explicit profile=customer"))}
+    if r.customer.is_some()||r.customer_artifacts.is_some(){return Err(err("customer recipe requires explicit profile=customer"))}
     let catalog=if r.profile=="foundation"{if !r.settings.is_empty()||r.enrollment.is_some(){return Err(err("foundation does not accept settings or enrollment material"))}None}else{Some(profiles::load().map_err(err)?.ok_or_else(||err("complete profile release is not configured; no fallback installation"))?)};
     if r.profile=="edge"{r.enrollment.as_ref().ok_or_else(||err("edge requires a private owner enrollment bundle"))?.validate().map_err(err)?;}else if r.enrollment.is_some(){return Err(err("management does not accept foreign enrollment material"))}
     anyhow_input(&r.inputs).map_err(err)?;let(client,server)=kube(&r.kubeconfig).map_err(err)?;
@@ -259,9 +260,10 @@ async fn plan_context(a:App,r:Request,install_preflight:bool)->Result<Json<Value
 async fn plan_customer(a:App,r:Request)->Result<Json<Value>,Err>{
     if !r.inputs.is_empty()||!r.settings.is_empty()||r.enrollment.is_some(){return Err(err("customer profile accepts only an explicit recipe, not default network settings/enrollment"))}
     let c=r.customer.as_ref().ok_or_else(||err("customer profile requires explicit customer recipe configuration"))?;
+    let artifacts=r.customer_artifacts.as_ref().ok_or_else(||err("customer mode requires inline hash-locked artifacts; remote file paths are never opened"))?;
     let(client,server)=kube(&r.kubeconfig).map_err(err)?;let mut p=Plan{client,server,target:String::new(),docs:vec![],digest:String::new(),full:None,customer:None,enrollment:None};
     let ns=request(&p,reqwest::Method::GET,"/api/v1/namespaces/kube-system",None).await.map_err(err)?;p.target=ns["metadata"]["uid"].as_str().ok_or_else(||err("target UID absent"))?.into();
-    let prepared=customer_recipe::prepare(&p,c).await.map_err(err)?;p.docs=prepared.recipe.resources.iter().map(|r|r.document.clone()).collect();p.digest=hash(&serde_json::to_vec(&json!({"targetUID":p.target,"recordUID":prepared.record_uid,"baselineRecipe":prepared.baseline_sha,"recipeSha256":prepared.sha,"profile":"customer"})).map_err(err)?);let proof=customer_recipe::check(&p,&prepared).await.map_err(err)?;p.customer=Some(prepared);let pid=id();let out=json!({"planID":pid,"digest":p.digest,"targetUID":p.target,"profile":"customer","resources":p.docs.len(),"tasks":p.docs.len(),"precheck":proof,"verification":"not_run"});
+    let prepared=customer_recipe::prepare(&p,c,artifacts).await.map_err(err)?;p.docs=prepared.recipe.resources.iter().map(|r|r.document.clone()).collect();p.digest=hash(&serde_json::to_vec(&json!({"targetUID":p.target,"recordUID":prepared.record_uid,"baselineRecipe":prepared.baseline_sha,"recipeSha256":prepared.sha,"profile":"customer"})).map_err(err)?);let proof=customer_recipe::check(&p,&prepared).await.map_err(err)?;p.customer=Some(prepared);let pid=id();let out=json!({"planID":pid,"digest":p.digest,"targetUID":p.target,"profile":"customer","resources":p.docs.len(),"tasks":p.docs.len(),"precheck":proof,"verification":"not_run"});
     {let mut jobs=a.jobs.lock().await;for j in jobs.values_mut(){if recoverable_job_status(&j.status)&&j.receipt["planDigest"]==p.digest&&j.receipt["targetUID"]==p.target{j.plan_id=pid.clone();save(&a,j).await.map_err(err)?;}}}a.plans.lock().await.insert(pid,p);Ok(Json(out))
 }
 fn node_facts(nodes:&Value)->Vec<Value>{nodes["items"].as_array().map(|items|items.iter().map(|n|json!({"name":n["metadata"]["name"],"uid":n["metadata"]["uid"],"internalIPs":n["status"]["addresses"].as_array().map(|a|a.iter().filter(|v|v["type"]=="InternalIP").map(|v|v["address"].clone()).collect::<Vec<_>>()).unwrap_or_default(),"podCIDRs":n["spec"]["podCIDRs"].as_array().cloned().unwrap_or_default(),"ready":n["status"]["conditions"].as_array().map(|c|c.iter().any(|v|v["type"]=="Ready"&&v["status"]=="True")).unwrap_or(false),"inventoryState":"Partial"})).collect()).unwrap_or_default()}
