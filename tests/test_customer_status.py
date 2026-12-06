@@ -160,3 +160,48 @@ def test_collect_reads_only_version_and_nodes(monkeypatch):
     assert calls == [["get", "--raw=/version"], ["get", "nodes", "--chunk-size=500", "-o", "json"]]
     assert body["scale"] == {"nodes": "2-3"} and body["platform"]["architectures"] == ["amd64", "arm64"]
     assert usage_report.badge_message(body) == "main+5964a8c · k8s 1.33 k3s · 2-3 nodes"
+
+# Real native lifecycle proof is separate from an unrelated delivery workflow.
+runtime_report = render_status.runtime_report
+
+
+def native_record():
+    return {'metadata': {'uid': 'private-record-uid', 'annotations': {
+        'infra.pillars.io/installation': 'private-target-uid',
+        'infra.pillars.io/managed-by': 'pillars-installer'}},
+        'data': {'installation.json': json.dumps({
+            'schemaVersion': 1, 'mode': 'customer', 'state': 'ready',
+            'fieldManager': 'pillars-installer', 'targetUID': 'private-target-uid',
+            'uidMap': {'secret-object-name': 'private-object-uid'},
+            'runtimeReceipt': {'apiVersion': runtime_report.API_VERSION,
+                'pillarsVersion': '0.1.0-candidate.6+1234567', 'outcome': 'applied',
+                'verification': 'not_inferred', 'observedHour': '2026-12-06T18:00Z'}})}}
+
+
+def test_runtime_declaration_does_not_publish_raw_record_or_infer_health():
+    body = runtime_report.summarize(native_record(), 'atlantic', 'private-record-uid')
+    assert body['customer'] == 'atlantic' and body['verification'] == 'not_inferred'
+    assert render_status.runtime_state(body, NOW, 24) == 'applied'
+    assert render_status.runtime_state(body, NOW + dt.timedelta(hours=26), 24) == 'stale'
+    assert render_status.runtime_state(None, NOW, 24) == 'not-reporting'
+    assert 'private' not in json.dumps(body) and 'secret-object-name' not in json.dumps(body)
+
+
+def test_ready_record_without_native_receipt_and_wrong_customer_binding_rejected():
+    import pytest
+    record = native_record()
+    with pytest.raises(ValueError, match='identity mismatch'):
+        runtime_report.summarize(record, 're8ch', 'another-record')
+    data = json.loads(record['data']['installation.json']); del data['runtimeReceipt']
+    record['data']['installation.json'] = json.dumps(data)
+    with pytest.raises(ValueError, match='no native lifecycle receipt'):
+        runtime_report.summarize(record, 'atlantic', 'private-record-uid')
+
+
+def test_report_rejects_additional_receipt_payload():
+    import pytest
+    record = native_record(); data = json.loads(record['data']['installation.json'])
+    data['runtimeReceipt']['resourceCount'] = 22
+    record['data']['installation.json'] = json.dumps(data)
+    with pytest.raises(ValueError, match='allowlist'):
+        runtime_report.summarize(record, 'atlantic', 'private-record-uid')
