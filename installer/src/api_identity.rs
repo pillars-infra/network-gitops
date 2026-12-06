@@ -12,6 +12,7 @@ pub struct ApiRequest {
  pub ca_secret:String,pub tls_secret:String,pub auth_secret:String,pub service:String,
  #[serde(default)]pub client_token_secret:Option<String>,
  #[serde(default)]pub public_ca_secret:Option<String>,
+ #[serde(default,skip_serializing_if="Vec::is_empty")]pub dns_names:Vec<String>,
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -27,6 +28,12 @@ pub(crate) fn validate(rs:&[ApiRequest])->Result<()> {
   ensure!(matches!(r.component.as_str(),"fabric"|"among"|"publicedge"),"unknown API component");
   ensure!(components.insert(&r.component),"duplicate API component");
   ensure!(crate::profiles::namespace_ok(&r.namespace)&&crate::profiles::namespace_ok(&r.service)&&!r.namespace_uid.is_empty(),"invalid namespace/service or namespace UID");
+  ensure!(r.dns_names.len()<=16,"at most sixteen explicit API DNS names allowed");
+  let mut dns=HashSet::new();
+  for name in &r.dns_names {
+   ensure!(name.contains('.') && crate::identity::domain_ok(name) && name.parse::<std::net::IpAddr>().is_err()
+       && dns.insert(name),"API DNS names must be unique explicit DNS hostnames, without wildcards or IP literals");
+  }
   ensure!((r.component=="publicedge")==r.client_token_secret.is_some(),"client token Secret is required only for PublicEdge");
   let prefix=format!("{}-api-",r.component);
   for name in [&r.ca_secret,&r.tls_secret,&r.auth_secret]{ensure!(name.starts_with(&prefix),"only dedicated component-api Secret names allowed; control identities cannot be reused");}
@@ -85,6 +92,20 @@ where F:FnOnce()->Result<HashMap<String,String>> {
  ensure!(actual_pin.data_sha256==Some(crate::hash(&serde_json::to_vec(&body["data"])?)),"created identity differs from approved generated data");
  Ok(actual)
 }
+/// Retaining a valid key pair must not silently accept a certificate for the
+/// wrong public endpoint. Identity rotation stays an explicit separate action.
+fn check_dns_names(certificate: &str, requested: &[String]) -> Result<()> {
+ if requested.is_empty() { return Ok(()); }
+ let (_,pem)=x509_parser::pem::parse_x509_pem(certificate.as_bytes()).map_err(|_|anyhow::anyhow!("API TLS certificate PEM invalid"))?;
+ let (_,cert)=x509_parser::parse_x509_certificate(&pem.contents).map_err(|_|anyhow::anyhow!("API TLS certificate invalid"))?;
+ let sans=cert.subject_alternative_name().map_err(|_|anyhow::anyhow!("API TLS subject names invalid"))?.context("API TLS subject names absent")?;
+ for name in requested {
+  ensure!(sans.value.general_names.iter().any(|san|matches!(san,x509_parser::extensions::GeneralName::DNSName(value) if value.eq_ignore_ascii_case(name))),
+      "retained API TLS certificate lacks an explicitly requested DNS name; no identity was rotated");
+ }
+ Ok(())
+}
+
 pub async fn execute(p:&crate::Plan,ip:&IdentityPlan,lease:&crate::cluster_lease::ClusterLease)->Result<Value>{
  ensure!(ip.target_uid==p.target&&ip.digest==digest(&ip.target_uid,&ip.requests,&ip.pins)?,"identity plan commitment invalid");
  let current=plan(p,&ip.requests).await?;ensure!(current.digest==ip.digest,"identity preconditions changed; replan required");
@@ -96,9 +117,11 @@ pub async fn execute(p:&crate::Plan,ip:&IdentityPlan,lease:&crate::cluster_lease
    let public=ensure_secret(p,ip,&r.namespace,name,"Opaque",||Ok(HashMap::from([("ca.crt".into(),cert.clone())])),lease).await?;
    ensure!(public["data"].as_object().is_some_and(|m|m.len()==1)&&crate::identity::value(&public,"ca.crt")?==cert&&!cert.contains("PRIVATE KEY"),"public CA Secret must contain only matching public certificate");receipts.push(pin(&r.namespace,name,Some(&public),&p.target)?);
   }
-  let sans=vec![r.service.clone(),format!("{}.{}.svc",r.service,r.namespace),format!("{}.{}.svc.cluster.local",r.service,r.namespace),"localhost".into(),"127.0.0.1".into()];
+  let mut sans=vec![r.service.clone(),format!("{}.{}.svc",r.service,r.namespace),format!("{}.{}.svc.cluster.local",r.service,r.namespace),"localhost".into(),"127.0.0.1".into()];
+  for name in &r.dns_names { if !sans.contains(name) { sans.push(name.clone()); } }
   let tls=ensure_secret(p,ip,&r.namespace,&r.tls_secret,"kubernetes.io/tls",||crate::identity::leaf(&cert,&key,sans),lease).await?;
   ensure!(crate::identity::value(&tls,"ca.crt")?==cert,"retained API TLS issuer mismatch");
+  check_dns_names(&crate::identity::value(&tls,"tls.crt")?,&r.dns_names)?;
   reqwest::Identity::from_pem(format!("{}{}",crate::identity::value(&tls,"tls.crt")?,crate::identity::value(&tls,"tls.key")?).as_bytes()).context("retained API TLS identity invalid")?;
   let auth=if let Some(client_name)=&r.client_token_secret {
    let client=ensure_secret(p,ip,&r.namespace,client_name,"Opaque",||Ok(HashMap::from([("token".into(),crate::identity::token()?)])),lease).await?;
@@ -117,7 +140,23 @@ pub async fn execute(p:&crate::Plan,ip:&IdentityPlan,lease:&crate::cluster_lease
 }
 #[cfg(test)]mod tests{
  use super::*;
- fn request()->ApiRequest{ApiRequest{component:"among".into(),namespace:"among-clusters".into(),namespace_uid:"namespace-uid".into(),ca_secret:"among-api-ca".into(),tls_secret:"among-api-tls".into(),auth_secret:"among-api-auth".into(),service:"among-api-among-api".into(),client_token_secret:None,public_ca_secret:None}}
+ fn request()->ApiRequest{ApiRequest{component:"among".into(),namespace:"among-clusters".into(),namespace_uid:"namespace-uid".into(),ca_secret:"among-api-ca".into(),tls_secret:"among-api-tls".into(),auth_secret:"among-api-auth".into(),service:"among-api-among-api".into(),client_token_secret:None,public_ca_secret:None,dns_names:vec![]}}
  #[test]fn rejects_aliasing_and_unrelated_enrollment(){let mut r=request();assert!(validate(&[r.clone()]).is_ok());r.tls_secret=r.auth_secret.clone();assert!(validate(&[r.clone()]).is_err());r=request();r.ca_secret="among-hub-ca".into();assert!(validate(&[r.clone()]).is_err());r=request();r.component="hub-enrollment".into();assert!(validate(&[r]).is_err());}
+ #[test]fn dns_names_are_explicit_bounded_and_preserve_legacy_serialization(){
+  let mut r=request();assert!(serde_json::to_value(&r).unwrap().get("dnsNames").is_none());
+  let wire=serde_json::to_value(&r).unwrap();let parsed:ApiRequest=serde_json::from_value(wire).unwrap();assert!(parsed.dns_names.is_empty());
+  r.dns_names=vec!["api.customer.invalid".into()];assert!(validate(&[r.clone()]).is_ok());
+  let pins=vec![];let before=digest("target",&[r.clone()],&pins).unwrap();r.dns_names=vec!["other.customer.invalid".into()];assert_ne!(before,digest("target",&[r.clone()],&pins).unwrap());
+  for value in ["*.customer.invalid","https://customer.invalid","localhost","127.0.0.1","UPPER.customer.invalid","bad..invalid"]{r.dns_names=vec![value.into()];assert!(validate(&[r.clone()]).is_err());}
+  r.dns_names=(0..16).map(|i|format!("api-{i}.customer.invalid")).collect();assert!(validate(&[r.clone()]).is_ok());
+  r.dns_names.push("overflow.customer.invalid".into());assert!(validate(&[r.clone()]).is_err());
+  r.dns_names=vec!["api.customer.invalid".into();2];assert!(validate(&[r]).is_err());
+ }
+ #[test]fn generated_and_retained_tls_must_cover_explicit_public_dns_names(){
+  let ca=crate::identity::ca().unwrap();let leaf=crate::identity::leaf(&ca["ca.crt"],&ca["ca.key"],vec!["localhost".into(),"api.customer.invalid".into()]).unwrap();
+  assert!(check_dns_names(&leaf["tls.crt"],&["api.customer.invalid".into()]).is_ok());
+  assert!(check_dns_names(&leaf["tls.crt"],&["other.customer.invalid".into()]).is_err());
+  let local=crate::identity::leaf(&ca["ca.crt"],&ca["ca.key"],vec!["localhost".into()]).unwrap();assert!(check_dns_names(&local["tls.crt"],&["api.customer.invalid".into()]).is_err());
+ }
  #[test]fn retained_identity_is_uid_and_data_bound_and_foreign_refused(){let s=json!({"metadata":{"uid":"original","annotations":{OWNER:"target"}},"data":{"token":"YWJj"}});let before=pin("ns","name",Some(&s),"target").unwrap();assert!(pin("ns","name",Some(&s),"other").is_err());let mut changed=s.clone();changed["metadata"]["uid"]=json!("replacement");assert_ne!(before,pin("ns","name",Some(&changed),"target").unwrap());changed=s;changed["data"]["token"]=json!("ZGVm");assert_ne!(before,pin("ns","name",Some(&changed),"target").unwrap());assert_ne!(before,pin("ns","name",None,"target").unwrap());}
 }

@@ -82,6 +82,18 @@ then reconciles twice and verifies unchanged recipe bytes, UID, spec and live
 revision. It never starts a rollout or injects a failure. Detailed output belongs
 in a new private directory. Python/kubectl are test-only dependencies.
 
+## Customer API endpoint certificates
+
+An explicit component API identity request can include
+`"dnsNames": ["api.customer.invalid"]` alongside its Kubernetes `service` name.
+Up to sixteen unique non-wildcard DNS hostnames are accepted; IP literals and
+URLs are rejected. The requested names are bound into the reviewed identity
+plan digest and added to the generated server certificate SANs. Existing
+identities are never rotated implicitly: a retained certificate lacking a
+requested name causes initialization to stop. Requests omitting `dnsNames`
+keep their previous serialization and behavior. Clients still verify the
+server name and the customer's own CA.
+
 ## Native lifecycle declaration
 
 A successful customer reconcile atomically commits `runtimeReceipt` in the existing
