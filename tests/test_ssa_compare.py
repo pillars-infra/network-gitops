@@ -47,3 +47,37 @@ class CompareRetryTest(unittest.TestCase):
         ):
             self.assertEqual(safe_failure_reason(RuntimeError(message)), expected)
             self.assertNotIn('private-value', safe_failure_reason(RuntimeError(message)))
+
+    def test_transient_dns_projection_reloads_live_before_retry(self):
+        reads = []
+        def project():
+            reads.append(1)
+            if len(reads) < 2:
+                raise RuntimeError('Unable to connect to the server: dial tcp: lookup API: server misbehaving')
+            return False
+        delays = []
+        self.assertFalse(retry_read_conflict(project, sleeper=delays.append))
+        self.assertEqual(len(reads), 2)
+        self.assertEqual(delays, [1])
+
+    def test_persistent_dns_failure_is_bounded_and_not_accepted(self):
+        reads = []
+        def project():
+            reads.append(1)
+            raise RuntimeError('lookup API: server misbehaving')
+        delays = []
+        with self.assertRaises(RuntimeError):
+            retry_read_conflict(project, sleeper=delays.append)
+        self.assertEqual(len(reads), 3)
+        self.assertEqual(delays, [1, 2])
+        self.assertEqual(safe_failure_reason(RuntimeError('lookup private: server misbehaving')),
+                         'API transport or availability failure')
+
+    def test_missing_dns_record_is_not_treated_as_transient(self):
+        reads = []
+        def project():
+            reads.append(1)
+            raise RuntimeError('lookup API: no such host')
+        with self.assertRaises(RuntimeError):
+            retry_read_conflict(project)
+        self.assertEqual(len(reads), 1)

@@ -1,13 +1,19 @@
-"""Bounded retries for read-only SSA projections racing status updates."""
-def retry_read_conflict(read_and_project):
+"""Bounded retries for read-only SSA projections and transient transports."""
+import time
+from kube_transport import transient_failure
+def retry_read_conflict(read_and_project, sleeper=time.sleep):
     for attempt in range(3):
         try:
             return read_and_project()
         except RuntimeError as error:
-            # Only optimistic resourceVersion races: never ownership conflicts,
-            # admission denials, auth failures, timeouts or actual SSA writes.
-            if attempt == 2 or 'the object has been modified' not in str(error):
+            # This callback only GETs and server-dry-runs. Never retry actual
+            # writes, ownership conflicts, admission denials or auth failures.
+            retryable = ('the object has been modified' in str(error)
+                         or transient_failure('', str(error)))
+            if attempt == 2 or not retryable:
                 raise
+            if transient_failure('', str(error)):
+                sleeper(2 ** attempt)
 
 
 def safe_failure_reason(error):
