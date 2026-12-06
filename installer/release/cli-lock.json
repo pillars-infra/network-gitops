@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "fabricctl",
+      "repository": "pillars-infra/advanced-fabrics-core",
+      "release": "api-v0.1.0-candidate.2",
+      "manifestSHA256": "a0dcbfb69e8ef2facac3f6b87ca76eca995bd9c5c5b01b2c4fea8f02775d4130",
+      "checksumsSHA256": "dd3222ed257606868672f7fa2afe5e72551b6c8486fbd4d87171d83d76fa110e",
+      "platforms": {
+        "amd64": {
+          "asset": "fabricctl-linux-amd64",
+          "sha256": "5d361b2e30c6c50443ad37fd49e46bcfa047c541f80c21cb6407d355d5c94bd5"
+        },
+        "arm64": {
+          "asset": "fabricctl-linux-arm64",
+          "sha256": "ef95971a70f09df9e16533cc9da17962466ee893a1680462adcc25de4b44275e"
+        }
+      },
+      "sourceCommit": "bb46c50f064a724878af91812244c3e5a6955e7d",
+      "licenseSHA256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "apiArtifact": {
+        "kind": "helm-chart",
+        "asset": "fabric-api-0.1.0-candidate.2.tgz",
+        "url": "https://github.com/pillars-infra/advanced-fabrics-core/releases/download/api-v0.1.0-candidate.2/fabric-api-0.1.0-candidate.2.tgz",
+        "sha256": "0743b2da6c1a5b606dfc63fe8a2c6e522c7aeedc479f4a3035cbdcd821993c03",
+        "image": "ghcr.io/pillars-infra/advanced-fabrics-core-api@sha256:e3f2dc40846eba449d19bddba3eba9398672ae8af5dec57661e04a87d0d4415c",
+        "requiredValues": {
+          "access.readOnly": true
+        },
+        "consumer": "explicit customer recipe additions; existing AdvancedFabric guarded-apply configuration is preserved"
+      }
+    },
+    {
+      "name": "edgectl",
+      "repository": "pillars-infra/public-edge-manager",
+      "release": "api-v0.1.0-candidate.1",
+      "manifestSHA256": "70af100d066c70eb8b59a6a9983749ffc94a5767059f0613edc8300d09f27d61",
+      "checksumsSHA256": "b93147d20b6f7db2ac9918a961eec3d15e0b3cb5d5f6384a2d0ddd5837f65f1d",
+      "platforms": {
+        "amd64": {
+          "asset": "edgectl-linux-amd64",
+          "sha256": "175bf54ebfd30c0e540ccf4ad907f5765406582ef11d1f5a56d96fe72c8f3ee4"
+        },
+        "arm64": {
+          "asset": "edgectl-linux-arm64",
+          "sha256": "a1c548a3b57831d9a0f68683df79718481c6d30eef5837894ba710acb8a275f4"
+        }
+      },
+      "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda",
+      "licenseSHA256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "name": "among",
+      "repository": "pillars-infra/among-clusters",
+      "release": "api-v0.1.0-candidate.1",
+      "manifestSHA256": "0b00f468ea01a47e0627b9763c79d46aacc8d732c12e2687cf1046ad04465125",
+      "checksumsSHA256": "6cb15c35b28299423af3d385f07832fce5be708bee425b33af56b0a484c1ce7f",
+      "platforms": {
+        "amd64": {
+          "asset": "among-linux-amd64",
+          "sha256": "9dba37b07f4859829e90612f251e6d7816295f712e3c0211d73c348ec510d362"
+        },
+        "arm64": {
+          "asset": "among-linux-arm64",
+          "sha256": "cfee8b4b79e09ff25c5cdab96db6403ef06d3a64b8909965070b1ed2eaa7c7e8"
+        }
+      },
+      "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+      "licenseSHA256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  ]
+}
