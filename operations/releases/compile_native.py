@@ -175,8 +175,8 @@ def project(documents, prefix="networking-native", source_context=None):
         rules=[]
         for (group,resource),names in sorted(permissions.items()):
             verbs=['get','patch']
-            if group == 'rbac.authorization.k8s.io' and resource == 'roles': verbs.append('escalate')
-            if group == 'rbac.authorization.k8s.io' and resource == 'rolebindings': verbs.append('bind')
+            # Binding authorizes the referenced Role, not the RoleBinding object.
+            if group == 'rbac.authorization.k8s.io' and resource == 'roles': verbs.extend(['escalate', 'bind'])
             rules.append({'apiGroups':['' if group=='core' else group],'resources':[resource],
                           'resourceNames':sorted(names),'verbs':verbs})
         if name in recreatable_releases:
@@ -187,7 +187,7 @@ def project(documents, prefix="networking-native", source_context=None):
         state=state_configmap_name(name)
         rules.append({'apiGroups':[''],'resources':['configmaps'],'resourceNames':[state],'verbs':['get','patch']})
         releases.append({'releaseId':name,'contract':f'contracts/{name}.yaml','namespace':namespace,'inventory':inventory,'rules':rules,'stateConfigMap':{'apiVersion':'v1','kind':'ConfigMap','metadata':{'name':state,'namespace':namespace},'data':{}}})
-    ledger={'version':1,'source':'clusters/re8ch','executionGroup':'re8ch:release-executor:networking','verbsNote':'Existing-object adoption uses get/patch only. The exact Atlantic broker Role and RoleBinding additionally receive resourceName-scoped escalate/bind so the reviewed grant UID can rotate without restoring a broad bootstrap writer. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. All other Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap.','releases':releases,'platformBootstrap':sorted(bootstrap,key=object_identity),'omitted':sorted(omitted,key=lambda x:x['identity'])}
+    ledger={'version':1,'source':'clusters/re8ch','executionGroup':'re8ch:release-executor:networking','verbsNote':'Existing-object adoption uses get/patch only. The exact Atlantic broker Role additionally receives resourceName-scoped escalate/bind; its RoleBinding remains get/patch-only so the reviewed grant UID can rotate without restoring a broad bootstrap writer. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. All other Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap.','releases':releases,'platformBootstrap':sorted(bootstrap,key=object_identity),'omitted':sorted(omitted,key=lambda x:x['identity'])}
     files['operations/releases/native-authority.json']=json.dumps(ledger,indent=2)+'\n'
     return files,ledger
 
