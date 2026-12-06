@@ -36,6 +36,11 @@ on:
         description: Optional exact contract-authorized object for reviewed takeover
         type: string
         default: ''
+      state_action:
+        description: Explicitly suspend or resume the accepted legacy writer without applying resources
+        type: choice
+        options: [reconcile, suspend, resume]
+        default: reconcile
       reset_blocked:
         description: Record an audited reset of blocked durable state without applying objects
         type: boolean
@@ -74,6 +79,17 @@ jobs:
           if selected and (os.environ.get("FORCE_TAKEOVER") != "true" or selected not in allowed):
               raise SystemExit("exact force object requires reviewed takeover and contract authorization")
           PYVALIDATE
+      - name: Validate writer state transition
+        env:
+          STATE_ACTION: '${{ inputs.state_action }}'
+          MODE: '${{ inputs.mode }}'
+          EXECUTE: '${{ inputs.execute }}'
+          DRY_RUN: '${{ inputs.dry_run }}'
+          FORCE: '${{ inputs.force_takeover }}'
+          RESET: '${{ inputs.reset_blocked }}'
+          FORCE_OBJECT: '${{ inputs.force_object }}'
+        run: |
+          python operations/releases/writer_control.py
       - id: profile
         env: {CONTRACT: '${{ inputs.contract }}'}
         run: python operations/releases/profile.py --for-execution --contract "$CONTRACT" --github-output "$GITHUB_OUTPUT"
@@ -282,6 +298,9 @@ jobs:
           if [[ '${{ inputs.mode }}' == reconcile ]]; then
             accepted_args=(accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT")
             [[ '${{ inputs.reset_blocked }}' == true ]] && accepted_args+=(--allow-blocked)
+            if [[ '${{ inputs.state_action }}' == suspend || '${{ inputs.state_action }}' == resume ]]; then
+              accepted_args+=(--control-action '${{ inputs.state_action }}')
+            fi
             python operations/releases/operation_materialize.py "${accepted_args[@]}" > "$RUNNER_TEMP/accepted.json"
             OCI_REFERENCE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["reference"])' "$RUNNER_TEMP/accepted.json")"
             OCI_DIGEST="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"])' "$RUNNER_TEMP/accepted.json")"
@@ -310,7 +329,9 @@ jobs:
           python operations/releases/operation_materialize.py hydrate --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
           request_args=(request --contract "$CONTRACT" --metadata "$RUNNER_TEMP/pulled/bundle-metadata.json" \
             --state-dir "$root" --reference "$OCI_REFERENCE" --digest "$OCI_DIGEST" --output "$RUNNER_TEMP/operation.json")
-          if [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
+          if [[ '${{ inputs.state_action }}' == suspend || '${{ inputs.state_action }}' == resume ]]; then
+            request_args+=(--action '${{ inputs.state_action }}')
+          elif [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
             echo 'reset_blocked and force_takeover are mutually exclusive' >&2
             exit 2
           elif [[ '${{ inputs.reset_blocked }}' == true ]]; then
@@ -425,6 +446,9 @@ jobs:
           if [[ '${{ inputs.mode }}' == reconcile ]]; then
             accepted_args=(accepted-bundle --configmap "$RUNNER_TEMP/state-cm.json" --contract "$CONTRACT")
             [[ '${{ inputs.reset_blocked }}' == true ]] && accepted_args+=(--allow-blocked)
+            if [[ '${{ inputs.state_action }}' == suspend || '${{ inputs.state_action }}' == resume ]]; then
+              accepted_args+=(--control-action '${{ inputs.state_action }}')
+            fi
             python operations/releases/operation_materialize.py "${accepted_args[@]}" > "$RUNNER_TEMP/accepted.json"
             OCI_REFERENCE="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["reference"])' "$RUNNER_TEMP/accepted.json")"
             OCI_DIGEST="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"])' "$RUNNER_TEMP/accepted.json")"
@@ -453,7 +477,9 @@ jobs:
           python operations/releases/operation_materialize.py hydrate --contract "$CONTRACT" --configmap "$RUNNER_TEMP/state-cm.json" --state-dir "$root" --release-id "$RELEASE_ID"
           request_args=(request --contract "$CONTRACT" --metadata "$RUNNER_TEMP/pulled/bundle-metadata.json" \
             --state-dir "$root" --reference "$OCI_REFERENCE" --digest "$OCI_DIGEST" --output "$RUNNER_TEMP/operation.json")
-          if [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
+          if [[ '${{ inputs.state_action }}' == suspend || '${{ inputs.state_action }}' == resume ]]; then
+            request_args+=(--action '${{ inputs.state_action }}')
+          elif [[ '${{ inputs.reset_blocked }}' == true && '${{ inputs.force_takeover }}' == true ]]; then
             echo 'reset_blocked and force_takeover are mutually exclusive' >&2
             exit 2
           elif [[ '${{ inputs.reset_blocked }}' == true ]]; then
