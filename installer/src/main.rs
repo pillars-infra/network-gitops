@@ -1,4 +1,6 @@
 mod bundle_cache;
+mod customer_recipe;
+mod customer_recipe_schema;
 mod cni_guard;
 mod uninstall;
 mod enrollment_export;
@@ -51,6 +53,7 @@ struct Plan {
     docs: Vec<Value>,
     digest: String,
     full:Option<profiles::Materialized>,
+    customer:Option<customer_recipe::Prepared>,
     enrollment:Option<identity::Enrollment>,
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -77,7 +80,8 @@ struct App {
 #[serde(deny_unknown_fields)]
 struct Request {
     kubeconfig: String,
-    inputs: HashMap<String, String>,
+    #[serde(default)] customer: Option<customer_recipe::Config>,
+    #[serde(default)] inputs: HashMap<String, String>,
     #[serde(default="default_profile")] profile:String,
     #[serde(default="default_namespace")] namespace:String,
     #[serde(default)] settings:HashMap<String,String>,
@@ -223,11 +227,14 @@ async fn plan_uninstall(a:App,r:Request)->Result<Json<Value>,Err>{ plan_context(
 async fn plan_context(a:App,r:Request,install_preflight:bool)->Result<Json<Value>,Err>{
     if a.plans.lock().await.len()>=16{return Err(err("plan cache full; DELETE plans to release credentials"))}
     if !profiles::namespace_ok(&r.namespace){return Err(err("namespace must be a Kubernetes DNS label"))}
+    if r.profile=="customer" {return plan_customer(a,r).await}
+    if r.customer.is_some(){return Err(err("customer recipe requires explicit profile=customer"))}
     let catalog=if r.profile=="foundation"{if !r.settings.is_empty()||r.enrollment.is_some(){return Err(err("foundation does not accept settings or enrollment material"))}None}else{Some(profiles::load().map_err(err)?.ok_or_else(||err("complete profile release is not configured; no fallback installation"))?)};
     if r.profile=="edge"{r.enrollment.as_ref().ok_or_else(||err("edge requires a private owner enrollment bundle"))?.validate().map_err(err)?;}else if r.enrollment.is_some(){return Err(err("management does not accept foreign enrollment material"))}
     anyhow_input(&r.inputs).map_err(err)?;let(client,server)=kube(&r.kubeconfig).map_err(err)?;
-    let mut p=Plan{client,server,target:String::new(),docs:vec![],digest:String::new(),full:None,enrollment:r.enrollment.clone()};
+    let mut p=Plan{client,server,target:String::new(),docs:vec![],digest:String::new(),full:None,customer:None,enrollment:r.enrollment.clone()};
     let ns=request(&p,reqwest::Method::GET,"/api/v1/namespaces/kube-system",None).await.map_err(err)?;p.target=ns["metadata"]["uid"].as_str().ok_or_else(||err("cluster identity missing"))?.into();
+    customer_recipe::guard_default(&p).await.map_err(err)?;
     let nodes=request(&p,reqwest::Method::GET,"/api/v1/nodes",None).await.map_err(err)?;let facts=node_facts(&nodes);if facts.is_empty(){return Err(err("cluster has no nodes"))}
     for n in nodes["items"].as_array().ok_or_else(||err("node list absent"))?{if let Some(c)=n["spec"]["podCIDR"].as_str(){if !contains_cidr(&r.inputs["network.podCIDR"],c).map_err(err)?{return Err(err("declared pod CIDR differs from actual node allocation"))}}}
     let daemonsets=request(&p,reqwest::Method::GET,"/apis/apps/v1/daemonsets",None).await.map_err(err)?;cni_guard::check(&daemonsets,&nodes,&p.target).map_err(err)?;
@@ -247,6 +254,14 @@ async fn plan_context(a:App,r:Request,install_preflight:bool)->Result<Json<Value
         for res in bundle["resources"].as_array().ok_or_else(||err("resources absent"))?{if res["ownership"]!="infra-managed"{return Err(err("unsupported foundation disposition"))}p.docs.push(res["document"].clone())}p.digest=hash(&serde_json::to_vec(&json!({"uid":p.target,"docs":p.docs})).map_err(err)?);
     }
     let pid=id();let out=json!({"planID":pid,"digest":p.digest,"targetUID":p.target,"profile":r.profile,"namespace":r.namespace,"resources":p.docs.len(),"tasks":p.full.as_ref().map(|f|f.units.len()).unwrap_or(p.docs.len()),"components":p.full.as_ref().map(|f|f.components.clone()).unwrap_or_else(||vec![json!({"id":"cilium","bundleSha256":SHA})]),"releaseMode":p.full.as_ref().map(|f|if f.local_only{"local-only"}else{"public"}).unwrap_or("public"),"precheck":{"tlsVerified":true,"nodeCount":facts.len(),"nodes":facts,"retention":preflight,"portmapVerified":false,"warning":"portmap is a separate host prerequisite; incomplete inventory is not full measurement readiness"}});
+    {let mut jobs=a.jobs.lock().await;for j in jobs.values_mut(){if recoverable_job_status(&j.status)&&j.receipt["planDigest"]==p.digest&&j.receipt["targetUID"]==p.target{j.plan_id=pid.clone();save(&a,j).await.map_err(err)?;}}}a.plans.lock().await.insert(pid,p);Ok(Json(out))
+}
+async fn plan_customer(a:App,r:Request)->Result<Json<Value>,Err>{
+    if !r.inputs.is_empty()||!r.settings.is_empty()||r.enrollment.is_some(){return Err(err("customer profile accepts only an explicit recipe, not default network settings/enrollment"))}
+    let c=r.customer.as_ref().ok_or_else(||err("customer profile requires explicit customer recipe configuration"))?;
+    let(client,server)=kube(&r.kubeconfig).map_err(err)?;let mut p=Plan{client,server,target:String::new(),docs:vec![],digest:String::new(),full:None,customer:None,enrollment:None};
+    let ns=request(&p,reqwest::Method::GET,"/api/v1/namespaces/kube-system",None).await.map_err(err)?;p.target=ns["metadata"]["uid"].as_str().ok_or_else(||err("target UID absent"))?.into();
+    let prepared=customer_recipe::prepare(&p,c).await.map_err(err)?;p.docs=prepared.recipe.resources.iter().map(|r|r.document.clone()).collect();p.digest=hash(&serde_json::to_vec(&json!({"targetUID":p.target,"recordUID":prepared.record_uid,"baselineRecipe":prepared.baseline_sha,"recipeSha256":prepared.sha,"profile":"customer"})).map_err(err)?);let proof=customer_recipe::check(&p,&prepared).await.map_err(err)?;p.customer=Some(prepared);let pid=id();let out=json!({"planID":pid,"digest":p.digest,"targetUID":p.target,"profile":"customer","resources":p.docs.len(),"tasks":p.docs.len(),"precheck":proof,"verification":"not_run"});
     {let mut jobs=a.jobs.lock().await;for j in jobs.values_mut(){if recoverable_job_status(&j.status)&&j.receipt["planDigest"]==p.digest&&j.receipt["targetUID"]==p.target{j.plan_id=pid.clone();save(&a,j).await.map_err(err)?;}}}a.plans.lock().await.insert(pid,p);Ok(Json(out))
 }
 fn node_facts(nodes:&Value)->Vec<Value>{nodes["items"].as_array().map(|items|items.iter().map(|n|json!({"name":n["metadata"]["name"],"uid":n["metadata"]["uid"],"internalIPs":n["status"]["addresses"].as_array().map(|a|a.iter().filter(|v|v["type"]=="InternalIP").map(|v|v["address"].clone()).collect::<Vec<_>>()).unwrap_or_default(),"podCIDRs":n["spec"]["podCIDRs"].as_array().cloned().unwrap_or_default(),"ready":n["status"]["conditions"].as_array().map(|c|c.iter().any(|v|v["type"]=="Ready"&&v["status"]=="True")).unwrap_or(false),"inventoryState":"Partial"})).collect()).unwrap_or_default()}
@@ -330,12 +345,15 @@ async fn run(a:App,mut j:Job,p:Plan){
         let lease=lease.as_ref().map_err(|e|anyhow::anyhow!("cluster writer coordination unavailable: {e}"))?;
         let uid=request(&p,reqwest::Method::GET,"/api/v1/namespaces/kube-system",None).await?;
         anyhow::ensure!(uid["metadata"]["uid"]==p.target,"target identity changed");
+        if p.customer.is_some(){customer_recipe::execute(&a,&mut j,&p,lease).await?;return Ok(())}
+        customer_recipe::guard_default(&p).await?;
         if p.full.is_some(){execution::execute(&a,&mut j,&p,lease).await?;return Ok(())}
         for(idx,doc)in p.docs.iter().enumerate().skip(j.completed){
             anyhow::ensure!(!stopping()&&lease.healthy(),"installer stopping or coordination lost; checkpoint retained");
+            customer_recipe::guard_default(&p).await?;
             let path=path(&p,doc).await?;
             let existing=p.client.get(format!("{}{path}",p.server)).timeout(std::time::Duration::from_secs(10)).send().await?;
-            if existing.status().is_success(){let v:Value=existing.json().await?;anyhow::ensure!(v["metadata"]["annotations"]["infra.pillars.io/installation"]==p.target,"refusing to adopt preexisting foreign resource {path}");}
+            if existing.status().is_success(){let v:Value=existing.json().await?;customer_recipe::reject_customer_marker(&v)?;anyhow::ensure!(v["metadata"]["annotations"]["infra.pillars.io/installation"]==p.target,"refusing to adopt preexisting foreign resource {path}");}
             else{anyhow::ensure!(existing.status()==reqwest::StatusCode::NOT_FOUND,"existing check failed {path}");}
             anyhow::ensure!(lease.healthy(),"coordination lost after preflight; refusing write");
             let mut d=doc.clone();d["metadata"]["annotations"]["infra.pillars.io/installation"]=json!(p.target);
@@ -416,6 +434,7 @@ async fn resume(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job
     Ok(Json(j))
 }
 async fn verify(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job>, Err> {
+    {let current=a.jobs.lock().await.get(&id).cloned().ok_or_else(||err("unknown job"))?;let cached=a.plans.lock().await.get(&current.plan_id).cloned();if let Some(p)=cached.filter(|p|p.customer.is_some()){if current.completed!=current.total||current.status!="applied"{return Err(err("customer delivery incomplete or active"))}let proof=customer_recipe::verify(&p).await.map_err(err)?;let mut j=current;j.receipt["verification"]=proof["state"].clone();j.receipt["customerEvidence"]=proof;j.receipt["consumerTrafficVerified"]=json!(false);save(&a,&j).await.map_err(err)?;a.jobs.lock().await.insert(id,j.clone());return Ok(Json(j));}}
     {let current=a.jobs.lock().await.get(&id).cloned().ok_or_else(||err("unknown job"))?;let full_plan=a.plans.lock().await.get(&current.plan_id).cloned();if full_plan.is_none(){return Err(err("credentials absent: replan unfinished work to resume; completed history requires a fresh approved reconciliation"))}if let Some(p)=full_plan.filter(|p|p.full.is_some()){
         if current.status=="queued"||current.status=="running"{return Ok(Json(current))}
         if current.completed!=current.total{return Err(err("complete delivery required before consumer verification"))}
@@ -542,7 +561,7 @@ mod tests {
     #[tokio::test]
     async fn repeated_start_of_same_plan_remains_idempotent_after_success(){
         let dir=std::env::temp_dir().join(format!("pillars-start-test-{}",id()));let a=app_state(dir.clone()).await.unwrap();
-        let p=Plan{client:reqwest::Client::new(),server:"https://127.0.0.1:9".into(),target:"target".into(),docs:vec![],digest:"digest".into(),full:None,enrollment:None};
+        let p=Plan{client:reqwest::Client::new(),server:"https://127.0.0.1:9".into(),target:"target".into(),docs:vec![],digest:"digest".into(),full:None,customer:None,enrollment:None};
         a.plans.lock().await.insert("same-plan".into(),p);
         let j=Job{job_id:"history".into(),plan_id:"same-plan".into(),status:"ready".into(),completed:1,total:1,error:None,receipt:json!({"targetUID":"target","planDigest":"digest"})};a.jobs.lock().await.insert(j.job_id.clone(),j);
         for _ in 0..2{let result=start(State(a.clone()),Json(Start{plan_id:"same-plan".into(),digest:"digest".into()})).await.unwrap().0;assert_eq!(result.job_id,"history");assert_eq!(result.status,"ready");}
