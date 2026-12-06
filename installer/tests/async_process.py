@@ -1,4 +1,5 @@
 """Exercise the built native submission process without accessing a cluster."""
+import concurrent.futures
 import json
 import pathlib
 import subprocess
@@ -20,7 +21,11 @@ with tempfile.TemporaryDirectory() as temp:
                '--request-id', request_id, '--approve', '--expect-digest', 'a' * 64,
                '--credential-stdin', '--timeout', '1800']
     start = time.monotonic()
-    submitted = subprocess.run(command, input=credential, text=True, capture_output=True, check=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        concurrent = list(pool.map(lambda _: subprocess.run(command, input=credential, text=True, capture_output=True), range(8)))
+    assert all(r.returncode == 0 for r in concurrent), [r.stderr for r in concurrent]
+    assert all(json.loads(r.stdout)["jobRef"] == request_id for r in concurrent)
+    submitted = concurrent[0]
     assert time.monotonic() - start < 10
     response = json.loads(submitted.stdout)
     assert response['jobRef'] == request_id

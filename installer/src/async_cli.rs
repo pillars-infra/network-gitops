@@ -124,7 +124,20 @@ pub async fn run_if_requested() -> Result<bool> {
     if let Err(e) = fs::create_dir(&p) {
         if e.kind() != std::io::ErrorKind::AlreadyExists { return Err(e.into()); }
         let checked = request_dir(&state,&id)?;
-        ensure!(read(&checked.join("request.json"))? == binding, "request ID already bound to different configuration or digest");
+        // Another process may have atomically admitted the directory but not yet
+        // published its binding. Never spawn or return an unverified request.
+        let mut attempts = 0;
+        let existing = loop {
+            match read(&checked.join("request.json")) {
+                Ok(value) => break value,
+                Err(e) if e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound) && attempts < 40 => {
+                    attempts += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+                Err(e) => return Err(e.context("request admission incomplete; retry the same UUID without starting another operation")),
+            }
+        };
+        ensure!(existing == binding, "request ID already bound to different configuration or digest");
         println!("{}",status(&checked,&id)?); return Ok(true);
     }
     let credential_result = (|| -> Result<String> { Ok(if args.iter().any(|a| a == "--credential-stdin") {
