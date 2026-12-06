@@ -1,9 +1,21 @@
 #!/usr/bin/env python3
-"""Print a release-specific checked bootstrap command; no floating main execution."""
-import hashlib,pathlib,shlex,sys
-root=pathlib.Path(sys.argv[1]);tag=sys.argv[2]
-assert tag.startswith('installer-v') and all(c.isalnum() or c in '._-' for c in tag)
-sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-url='https://github.com/pillars-infra/network-gitops/releases/download/'+tag+'/bootstrap.sh'
-print('Candidate for Linux only. Supply your own complete-profile configuration (management or edge), kubeconfig and reviewed approval. Replace the example paths below. No SSH provisioning, public edge business test, or cross-cluster QUIC acceptance is implied.\n')
-print('b=$(mktemp) && curl --proto \'=https\' --tlsv1.2 --fail --location '+shlex.quote(url)+' -o "$b" && printf \'%s  %s\\n\' '+sha(root/'bootstrap.sh')+' "$b" | sha256sum -c >/dev/null && sh "$b" --version '+shlex.quote(tag)+' --manifest-sha256 '+sha(root/'SHA256SUMS')+' --destination "$HOME/pillars-'+tag+'" -- install --kubeconfig "$HOME/.kube/config" --config ./pillars.json --state-dir "$HOME/.local/state/pillars" --approve')
+"""Print checked, fixed-release entrypoints for independent customer execution."""
+import hashlib
+from pathlib import Path
+import re
+import shlex
+import sys
+
+root, tag = Path(sys.argv[1]), sys.argv[2]
+assert re.fullmatch(r'installer-v[a-zA-Z0-9._-]+', tag)
+sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+url = 'https://github.com/pillars-infra/network-gitops/releases/download/' + tag + '/bootstrap.sh'
+prefix = 'b=$(mktemp) && curl --proto \'=https\' --tlsv1.2 --fail --location ' + shlex.quote(url) + ' -o "$b" && printf \'%s  %s\\n\' ' + sha(root / 'bootstrap.sh') + ' "$b" | sha256sum -c >/dev/null && sh "$b" --version ' + shlex.quote(tag) + ' --manifest-sha256 ' + sha(root / 'SHA256SUMS')
+print('Linux amd64/arm64 candidate. Use your own cluster identity, configuration, state and prepared artifact storage. No service-backend or Docker runtime is required. Verify release provenance or obtain these hashes from a trusted channel.\n')
+print('New management/edge installation (explicit configuration and approval):')
+print(prefix + ' --destination "$HOME/pillars-' + tag + '" -- install --kubeconfig "$HOME/.kube/config" --config ./pillars.json --state-dir "$HOME/.local/state/pillars" --approve\n')
+print('Explicit legacy adoption: create and review a native plan first. Supply your own prepared signed artifact through adoption.json:')
+print(prefix + ' --destination "$HOME/pillars-' + tag + '-adoption" --program adoption -- plan --kubeconfig "$HOME/.kube/config" --config ./adoption.json --state-dir "$HOME/.local/state/pillars-adoption" --receipt ./adoption-plan.json\n')
+print('After reviewing the exact plan, replace REVIEWED_64_HEX_DIGEST and approve:')
+print('"$HOME/pillars-' + tag + '-adoption/pillars-adoption" reconcile --kubeconfig "$HOME/.kube/config" --config ./adoption.json --state-dir "$HOME/.local/state/pillars-adoption" --receipt ./adoption-receipt.json --approve --expect-digest REVIEWED_64_HEX_DIGEST\n')
+print('prepare-adoption-artifact.py is an optional independent build/CI preparation tool; it requires an explicitly pinned official cosign executable. Native execution requires neither Python nor cosign. SSH provisioning and public/cross-cluster business acceptance remain separately scoped.')
