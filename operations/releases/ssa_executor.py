@@ -296,6 +296,8 @@ class Executor:
             raise Rejected("accepted state belongs to another cluster binding")
         if state and state.get("blocked") and operation["action"] != "reset":
             raise Rejected(f"release is blocked: {state.get('blockedReason', 'manual recovery required')}")
+        if state and state.get("suspended") and operation["action"] not in {"suspend", "resume", "reset"}:
+            raise Rejected("release is suspended; explicitly resume its writer before any resource mutation")
         expected_sequence = 1 if state is None else state["sequence"] + 1
         if operation["sequence"] != expected_sequence:
             raise Rejected(f"out-of-order operation: expected sequence {expected_sequence}")
