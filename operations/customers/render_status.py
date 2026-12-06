@@ -106,7 +106,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def latest_report(customer: dict, token: str | None, member: str = "report.json") -> dict | None:
+def latest_report(customer: dict, token: str | None, member: str = "report.json") -> tuple[dict, str] | None:
     """Download and re-validate the newest customer-usage-<id> artifact."""
     if not token:
         return None
@@ -140,15 +140,17 @@ def latest_report(customer: dict, token: str | None, member: str = "report.json"
     report = (runtime_report.validate(value) if member == "runtime.json" else usage_report.validate(value))
     if report["customer"] != customer["id"]:
         raise ValueError("usage report belongs to another customer")
-    return report
+    return report, producer["html_url"]
 
 
 def latest_usage(customer: dict, token: str | None) -> dict | None:
-    return latest_report(customer, token)
+    evidence = latest_report(customer, token)
+    return evidence[0] if evidence else None
 
 
-def latest_runtime(customer: dict, token: str | None) -> dict | None:
-    return latest_report(customer, token, "runtime.json")
+def latest_runtime(customer: dict, token: str | None) -> tuple[dict | None, str | None]:
+    evidence = latest_report(customer, token, "runtime.json")
+    return evidence if evidence else (None, None)
 
 
 def runtime_state(report: dict | None, now: dt.datetime, stale_hours: int) -> str:
@@ -202,9 +204,10 @@ def render(registry: dict, out: Path, token: str | None, now: dt.datetime) -> di
             run, state = None, "unknown"
         (out / f"{customer['id']}-delivery.json").write_text(
             json.dumps(endpoint(customer["name"] + " legacy delivery", state), indent=2) + "\n")
-        runtime = None
+        runtime, native_evidence_url = None, None
         try:
-            runtime = latest_runtime(customer, token) if "usage" in customer else None
+            if "usage" in customer:
+                runtime, native_evidence_url = latest_runtime(customer, token)
         except Exception as error:
             print(f"::warning::{customer['id']} runtime: {error}")
         native_state = runtime_state(runtime, now, customer["usage"]["staleAfterHours"]) if "usage" in customer else "off"
@@ -225,7 +228,7 @@ def render(registry: dict, out: Path, token: str | None, now: dt.datetime) -> di
             "id": customer["id"], "name": customer["name"],
             "relationship": customer["relationship"], "state": native_state,
             "runtime": {"state": native_state, "report": runtime,
-                        "evidenceURL": f"https://github.com/{d['repository']}/actions/workflows/customer-usage.yml"},
+                        "evidenceURL": native_evidence_url or f"https://github.com/{d['repository']}/actions/workflows/customer-usage.yml"},
             "legacyDelivery": {"state": state, "evidenceURL": run["html_url"] if run else None},
             "usage": {"state": usage, "report": report} if usage else None,
             "evidenceURL": run["html_url"] if run else
