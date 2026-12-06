@@ -1,0 +1,107 @@
+name: customer-usage
+# Event-driven usage sync: after every delivery to a customer, read /version
+# and the node list through the delivery identity that customer already trusts
+# (opt-in grant in customers/access), keep only the allowlisted coarse summary
+# and hand it to Pages as a short-lived artifact. Nothing runs in the cluster.
+on:
+  workflow_run:
+    workflows: [networking-reconcile, static-release]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '29 4 * * *'  # fallback so a quiet customer still refreshes daily
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: customer-usage
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          customers = json.load(open('customers/customers.json'))['customers']
+          include = [dict(id=c['id'], **c['usage']) for c in customers if 'usage' in c]
+          print('matrix=' + json.dumps({'include': include}))
+          print(f'count={len(include)}')
+          PY
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer usage read failed; the usage badge keeps its last published state until it turns stale"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
+  read:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.environment }}
+    permissions: {contents: read, id-token: write}
+    env:
+      EXECUTOR_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with: {version: v1.33.1}
+      - run: python -m pip install --disable-pip-version-check 'PyYAML>=6.0.2'
+      - name: Acquire existing OIDC identity and prove it is read-only
+        env:
+          KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
+          TARGET_CLUSTER: ${{ matrix.cluster }}
+        run: |
+          set -euo pipefail
+          curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
+          token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
+          export KUBECONFIG="$RUNNER_TEMP/usage.kubeconfig"
+          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
+          test "$(kubectl auth can-i list nodes)" = yes
+          for denied in 'get secrets -A' 'list pods -A' 'patch nodes' 'impersonate users'; do
+            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
+          done
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Summarize usage (raw API output never leaves memory)
+        env:
+          CUSTOMER: ${{ matrix.id }}
+          REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/usage"
+          python3 -I customers/usage_report.py collect --customer "$CUSTOMER" \
+            --pillars-version "main+${REVISION:0:7}" > "$RUNNER_TEMP/usage/report.json"
+          { echo '```json'; cat "$RUNNER_TEMP/usage/report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: customer-usage-${{ matrix.id }}
+          path: ${{ runner.temp }}/usage/report.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer usage read failed; the usage badge keeps its last published state until it turns stale"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error

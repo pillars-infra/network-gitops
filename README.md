@@ -25,9 +25,10 @@ declared scope, accepted digest, SSA result and separate runtime observation.
 
 ## Customer deployments · 客戶部署
 
-| Customer · 客戶 | Intent root | Delivery status · 部署狀態 |
+| Customer · 客戶 | Delivery status · 部署狀態 | Live usage · 使用情況 |
 | --- | --- | --- |
-| RE8CH | [`clusters/re8ch`](clusters/re8ch) | [![RE8CH deployment](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain) |
+| RE8CH | [![RE8CH deployment](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain) | [![re8ch usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](customers/USAGE.md) |
+| Atlantic | [![Atlantic deployment](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain) | [![atlantic usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-usage.json)](customers/USAGE.md) |
 
 Customers are declared once in [`customers/customers.json`](customers/customers.json).
 On every delivery run (and every 6 hours) the Pages workflow derives a coarse
@@ -38,6 +39,14 @@ state from the customer's delivery workflow on `main` and publishes a
 - `delivered · degraded`: every reconcile job passed, but a gate such as
   acceptance-state selection failed.
 - `failing`: a delivery job failed. `stale`: no completed run in 36 hours.
+- `manual delivery`: the scheduled replay excludes this customer's releases.
+
+Usage badges are synced at each delivery: after a reconcile or release, the
+`customer-usage` workflow reads `/version` and the node list with the
+customer's existing delivery identity (opt-in, read-only grant) and publishes
+only a coarse summary (revision, Kubernetes minor, distribution, node bucket).
+Nothing runs in the customer cluster. See
+[customers/USAGE.md](customers/USAGE.md) for exactly what is reported.
 
 客戶清單只在 `customers/customers.json` 維護一次;此處與
 [組織首頁](https://github.com/pillars-infra) 的 badge 讀取同一份公開狀態,
