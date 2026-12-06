@@ -211,11 +211,12 @@ def test_render_keeps_native_success_independent_of_legacy_failure(monkeypatch, 
     customer = json.loads((ROOT / 'customers/customers.json').read_text())['customers'][0]
     native = runtime_report.summarize(native_record(), 're8ch', 'private-record-uid')
     monkeypatch.setattr(render_status, 'latest', lambda *_: (run('failure'), [job('reconcile (legacy)', 'failure')]))
-    monkeypatch.setattr(render_status, 'latest_runtime', lambda *_: native)
+    monkeypatch.setattr(render_status, 'latest_runtime', lambda *_: (native, 'https://github.com/pillars-infra/network-gitops/actions/runs/123456'))
     monkeypatch.setattr(render_status, 'latest_usage', lambda *_: report())
     value = render_status.render({'customers': [customer]}, tmp_path, 'unused', NOW)
     row = value['customers'][0]
     assert row['state'] == 'applied' and row['legacyDelivery']['state'] == 'failing'
+    assert row['runtime']['evidenceURL'].endswith('/runs/123456')
     assert json.loads((tmp_path / 're8ch.json').read_text())['color'] == 'brightgreen'
     assert json.loads((tmp_path / 're8ch-native.json').read_text()) == json.loads((tmp_path / 're8ch.json').read_text())
     assert json.loads((tmp_path / 're8ch-delivery.json').read_text())['color'] == 'red'

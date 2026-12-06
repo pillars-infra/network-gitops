@@ -22,7 +22,7 @@ fetch('customer-status/index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw E
     const report=c.runtime?.report;let state=c.runtime?.state||'not-reporting';
     const hour=report&&Date.parse(report.observedHour?.replace(':00Z',':00:00Z'));
     if(state==='applied'&&(!Number.isFinite(hour)||Date.now()-hour>25*3600000))state='stale';
-    const native=document.createElement('td');native.textContent=state==='applied'?`Last apply: ${report.pillarsVersion}`:state==='off'?'reporting off':state.replaceAll('-',' ');tr.append(native);
+    const native=document.createElement('td');const receiptLink=document.createElement('a');receiptLink.textContent=state==='applied'?`Last apply: ${report.pillarsVersion}`:state==='off'?'reporting off':state.replaceAll('-',' ');const receiptURL=c.runtime?.evidenceURL;if(typeof receiptURL==='string'&&/^https:\/\/github.com\/pillars-infra\//.test(receiptURL))receiptLink.href=receiptURL;native.append(receiptLink);tr.append(native);
     const usageHour=c.usage?.report&&Date.parse(c.usage.report.observedHour?.replace(':00Z',':00:00Z'));const usageFresh=Number.isFinite(usageHour)&&Date.now()-usageHour<=25*3600000;
     const usage=document.createElement('td');usage.textContent=c.usage?.state==='reporting'&&usageFresh&&c.usage.report?`Kubernetes ${c.usage.report.kubernetes.minor} · ${c.usage.report.scale.nodes} nodes`:c.usage?.state==='reporting'&&!usageFresh?'stale':c.usage?.state?.replaceAll('-',' ')||'not reporting';tr.append(usage);
     const delivery=document.createElement('td');const link=document.createElement('a');link.textContent=c.legacyDelivery?.state||'unknown';const url=c.legacyDelivery?.evidenceURL;
