@@ -76,7 +76,7 @@ pub async fn run_if_requested() -> Result<bool> {
     }
     let identity_command=command=="api-identities-plan"||command=="api-identities-init";
     if identity_command && identity_file.is_none(){bail!("API identities require --identity-request-file JSON_ARRAY")}
-    if !identity_command&&identity_file.is_some(){bail!("--identity-request-file requires an API identity command")}
+    if !identity_command&&command!="export-connections"&&identity_file.is_some(){bail!("--identity-request-file requires an API identity command")}
     if command=="api-identities-init"&&(!approved||expected_digest.is_none()){bail!("api-identities-init requires --approve --expect-digest of the reviewed identity plan")}
     if command == "install" && !approved { bail!("install requires --approve; inspect with plan first") }
     if command == "export-connections" && (connection_dir.is_none() || endpoints.is_empty()) { bail!("export-connections requires --output-dir and --endpoint product=https://origin") }
@@ -90,7 +90,8 @@ pub async fn run_if_requested() -> Result<bool> {
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
     if object.contains_key("kubeconfig") { bail!("put credentials in --kubeconfig, not configuration") }
     object.insert("kubeconfig".into(), Value::String(std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)?));
-    let req: crate::Request = serde_json::from_value(input)?;
+    let mut req: crate::Request = serde_json::from_value(input)?;
+    if req.profile=="customer"{if req.customer_artifacts.is_some(){bail!("CLI customer config must reference local files, not inline artifacts")};req.customer_artifacts=Some(crate::customer_recipe::load_files(req.customer.as_ref().context("customer recipe configuration required")?)?);}
     if identity_command&&req.profile!="customer"{bail!("API identity commands require explicit customer recipe configuration")}
     let app = crate::app_state(state.context("--state-dir required")?).await?;
     let uninstall = command == "uninstall-plan" || command == "uninstall-execute";
@@ -126,7 +127,7 @@ pub async fn run_if_requested() -> Result<bool> {
         let id = plan["planID"].as_str().context("engine plan ID absent")?;
         let p = app.plans.lock().await.get(id).cloned().context("engine plan unavailable")?;
         let result = if command == "export-connections" {
-            crate::connections::export(&p, &connection_dir.unwrap(), &endpoints).await?
+            if p.customer.is_some(){let file=identity_file.context("customer export requires --identity-request-file explicit mappings")?;let bytes=std::fs::read(file)?;if bytes.len()>64*1024{bail!("identity mappings too large")};let requests:Vec<crate::api_identity::ApiRequest>=serde_json::from_slice(&bytes)?;crate::connections::export_customer(&p,&connection_dir.unwrap(),&endpoints,&requests).await?}else{if identity_file.is_some(){bail!("explicit identity mappings require customer profile")};crate::connections::export(&p, &connection_dir.unwrap(), &endpoints).await?}
         } else {
             crate::enrollment_export::issue(&p, &enrollment_file.unwrap(), hub_endpoint.as_deref().unwrap()).await?
         };

@@ -11,6 +11,7 @@ pub struct ApiRequest {
  pub component:String,pub namespace:String,pub namespace_uid:String,
  pub ca_secret:String,pub tls_secret:String,pub auth_secret:String,pub service:String,
  #[serde(default)]pub client_token_secret:Option<String>,
+ #[serde(default)]pub public_ca_secret:Option<String>,
 }
 #[derive(Clone,Debug,Serialize,Deserialize,PartialEq)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -18,8 +19,8 @@ pub struct Pin {pub namespace:String,pub name:String,pub uid:Option<String>,pub 
 #[derive(Clone,Debug,Serialize,Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct IdentityPlan {pub digest:String,pub target_uid:String,pub requests:Vec<ApiRequest>,pub pins:Vec<Pin>}
-fn names(r:&ApiRequest)->Vec<&str>{let mut n=vec![r.ca_secret.as_str(),r.tls_secret.as_str(),r.auth_secret.as_str()];if let Some(s)=&r.client_token_secret{n.push(s)}n}
-fn validate(rs:&[ApiRequest])->Result<()> {
+fn names(r:&ApiRequest)->Vec<&str>{let mut n=vec![r.ca_secret.as_str(),r.tls_secret.as_str(),r.auth_secret.as_str()];if let Some(s)=&r.client_token_secret{n.push(s)}if let Some(s)=&r.public_ca_secret{n.push(s)}n}
+pub(crate) fn validate(rs:&[ApiRequest])->Result<()> {
  ensure!(!rs.is_empty()&&rs.len()<=3,"one to three explicit component API requests required");
  let mut components=HashSet::new();let mut slots=HashSet::new();
  for r in rs {
@@ -29,6 +30,7 @@ fn validate(rs:&[ApiRequest])->Result<()> {
   ensure!((r.component=="publicedge")==r.client_token_secret.is_some(),"client token Secret is required only for PublicEdge");
   let prefix=format!("{}-api-",r.component);
   for name in [&r.ca_secret,&r.tls_secret,&r.auth_secret]{ensure!(name.starts_with(&prefix),"only dedicated component-api Secret names allowed; control identities cannot be reused");}
+  if let Some(name)=&r.public_ca_secret{ensure!(name.starts_with(&prefix),"public CA must use dedicated component API namespace");}
   if let Some(name)=&r.client_token_secret{ensure!(name.starts_with("publicedge-client-"),"PublicEdge client token must use dedicated client namespace");}
   for name in names(r){ensure!(crate::identity::domain_ok(name),"invalid Secret name");ensure!(slots.insert((r.namespace.as_str(),name)),"API identity Secret names must be distinct");}
  }
@@ -90,6 +92,10 @@ pub async fn execute(p:&crate::Plan,ip:&IdentityPlan,lease:&crate::cluster_lease
  for r in &ip.requests {
   let ca=ensure_secret(p,ip,&r.namespace,&r.ca_secret,"Opaque",crate::identity::ca,lease).await?;
   let cert=crate::identity::value(&ca,"ca.crt")?;let key=crate::identity::value(&ca,"ca.key")?;
+  if let Some(name)=&r.public_ca_secret {
+   let public=ensure_secret(p,ip,&r.namespace,name,"Opaque",||Ok(HashMap::from([("ca.crt".into(),cert.clone())])),lease).await?;
+   ensure!(public["data"].as_object().is_some_and(|m|m.len()==1)&&crate::identity::value(&public,"ca.crt")?==cert&&!cert.contains("PRIVATE KEY"),"public CA Secret must contain only matching public certificate");receipts.push(pin(&r.namespace,name,Some(&public),&p.target)?);
+  }
   let sans=vec![r.service.clone(),format!("{}.{}.svc",r.service,r.namespace),format!("{}.{}.svc.cluster.local",r.service,r.namespace),"localhost".into(),"127.0.0.1".into()];
   let tls=ensure_secret(p,ip,&r.namespace,&r.tls_secret,"kubernetes.io/tls",||crate::identity::leaf(&cert,&key,sans),lease).await?;
   ensure!(crate::identity::value(&tls,"ca.crt")?==cert,"retained API TLS issuer mismatch");
@@ -111,7 +117,7 @@ pub async fn execute(p:&crate::Plan,ip:&IdentityPlan,lease:&crate::cluster_lease
 }
 #[cfg(test)]mod tests{
  use super::*;
- fn request()->ApiRequest{ApiRequest{component:"among".into(),namespace:"among-clusters".into(),namespace_uid:"namespace-uid".into(),ca_secret:"among-api-ca".into(),tls_secret:"among-api-tls".into(),auth_secret:"among-api-auth".into(),service:"among-api-among-api".into(),client_token_secret:None}}
+ fn request()->ApiRequest{ApiRequest{component:"among".into(),namespace:"among-clusters".into(),namespace_uid:"namespace-uid".into(),ca_secret:"among-api-ca".into(),tls_secret:"among-api-tls".into(),auth_secret:"among-api-auth".into(),service:"among-api-among-api".into(),client_token_secret:None,public_ca_secret:None}}
  #[test]fn rejects_aliasing_and_unrelated_enrollment(){let mut r=request();assert!(validate(&[r.clone()]).is_ok());r.tls_secret=r.auth_secret.clone();assert!(validate(&[r.clone()]).is_err());r=request();r.ca_secret="among-hub-ca".into();assert!(validate(&[r.clone()]).is_err());r=request();r.component="hub-enrollment".into();assert!(validate(&[r]).is_err());}
  #[test]fn retained_identity_is_uid_and_data_bound_and_foreign_refused(){let s=json!({"metadata":{"uid":"original","annotations":{OWNER:"target"}},"data":{"token":"YWJj"}});let before=pin("ns","name",Some(&s),"target").unwrap();assert!(pin("ns","name",Some(&s),"other").is_err());let mut changed=s.clone();changed["metadata"]["uid"]=json!("replacement");assert_ne!(before,pin("ns","name",Some(&changed),"target").unwrap());changed=s;changed["data"]["token"]=json!("ZGVm");assert_ne!(before,pin("ns","name",Some(&changed),"target").unwrap());assert_ne!(before,pin("ns","name",None,"target").unwrap());}
 }
