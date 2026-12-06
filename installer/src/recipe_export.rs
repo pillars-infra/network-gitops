@@ -442,7 +442,7 @@ mod controller_revision_export_tests {
             "spec":{"replicas":0,"template":{"metadata":{"annotations":{
                 "deployment.kubernetes.io/revision":"pod-setting"}}}}});
         let spec=doc["spec"].clone();
-        clean_document(&mut doc,"cluster").unwrap();
+        sanitize_document(&mut doc,"cluster").unwrap();
         assert!(doc["metadata"]["annotations"].get("deployment.kubernetes.io/revision").is_none());
         assert_eq!(doc["metadata"]["annotations"]["customer.example/setting"],"preserve");
         assert_eq!(doc["spec"],spec);
