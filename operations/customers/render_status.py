@@ -210,6 +210,8 @@ def render(registry: dict, out: Path, token: str | None, now: dt.datetime) -> di
         native_state = runtime_state(runtime, now, customer["usage"]["staleAfterHours"]) if "usage" in customer else "off"
         (out / f"{customer['id']}.json").write_text(
             json.dumps(runtime_endpoint(customer["name"], native_state), indent=2) + "\n")
+        (out / f"{customer['id']}-native.json").write_text(
+            json.dumps(runtime_endpoint(customer["name"], native_state), indent=2) + "\n")
         report, usage = None, None
         if "usage" in customer:
             try:

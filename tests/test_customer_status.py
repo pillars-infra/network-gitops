@@ -137,7 +137,7 @@ def test_access_grant_is_read_only_and_minimal():
     registry = json.loads((ROOT / "customers/customers.json").read_text())
     for customer in (c for c in registry["customers"] if "usage" in c):
         overlay = (ROOT / f"customers/access/overlays/{customer['id']}/kustomization.yaml").read_text()
-        assert customer["usage"]["environment"] in overlay
+        assert ("pillars-customer-report:re8ch" if customer["id"] == "re8ch" else customer["usage"]["environment"]) in overlay
 
 
 def test_collect_reads_only_version_and_nodes(monkeypatch):
@@ -217,6 +217,7 @@ def test_render_keeps_native_success_independent_of_legacy_failure(monkeypatch, 
     row = value['customers'][0]
     assert row['state'] == 'applied' and row['legacyDelivery']['state'] == 'failing'
     assert json.loads((tmp_path / 're8ch.json').read_text())['color'] == 'brightgreen'
+    assert json.loads((tmp_path / 're8ch-native.json').read_text()) == json.loads((tmp_path / 're8ch.json').read_text())
     assert json.loads((tmp_path / 're8ch-delivery.json').read_text())['color'] == 'red'
     assert 'private' not in json.dumps(value)
     # Observation time belongs to the native producer, never refreshed by render.

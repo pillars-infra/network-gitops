@@ -42,9 +42,10 @@ and rejects any field outside the public allowlist. Pages validates again.
    `list nodes`, `get /version` and `get` of the exact native installation
    ConfigMap. No list of ConfigMaps, other ConfigMaps, Pods, Secrets, writes or
    impersonation. The workflow tests these denials before collecting anything.
-3. In that customer's reporting GitHub environment, configure private
-   `CUSTOMER_KUBE_API_SERVER`, optional `CUSTOMER_KUBE_API_TLS_NAME` and
-   `CUSTOMER_RECORD_UID` variables, plus `KUBE_API_CA_PEM` secret. The transport
+3. In that customer's reporting GitHub environment, configure encrypted environment secrets
+   `CUSTOMER_KUBE_API_SERVER`, optional `CUSTOMER_KUBE_API_TLS_NAME`,
+   `CUSTOMER_RECORD_UID` and `KUBE_API_CA_PEM`. All bindings/transport values
+   are masked in public Actions logs; plain environment variables are not used. The transport
    verifies HTTPS with the supplied CA and uses short-lived GitHub OIDC tokens.
    No vendor GitHub token is placed in the customer's cluster.
 
