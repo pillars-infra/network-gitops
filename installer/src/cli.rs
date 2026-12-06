@@ -25,6 +25,15 @@ fn receipt(path: &std::path::Path, value: &Value) -> Result<()> {
     result
 }
 
+// Delivery success is distinct from cluster-wide workload readiness. Keep the
+// actual verification receipt (including pending and unverified traffic) intact.
+fn customer_delivery_committed(status: &str, receipt: &Value) -> bool {
+    status == "applied"
+        && receipt["profile"] == "customer"
+        && receipt["delivery"] == "applied"
+        && receipt["recordCommitted"] == true
+}
+
 pub async fn run_if_requested() -> Result<bool> {
     let mut args = std::env::args().skip(1);
     let Some(command) = args.next() else { return Ok(false) };
@@ -34,10 +43,10 @@ pub async fn run_if_requested() -> Result<bool> {
     }
     if command == "serve" { if args.next().is_some() { bail!("serve accepts no arguments") } return Ok(false) }
     if command == "--help" || command == "help" {
-        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nuninstall-plan --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt PLAN_FILE]\nuninstall-execute --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --plan-file PLAN_FILE --expect-digest REVIEWED_SHA256 --approve\nRetained uninstall removes only the reviewed owner-UID runtime graph, keeps foundation/data, and stops on unplanned runtime.\nplan never applies resources. install requires --approve. Configuration contains inputs and supported profile settings. Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
+        println!("pillars-installer [serve]\npillars-installer plan|install --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt FILE] [--approve] [--expect-digest SHA256] [--timeout SECONDS]\nexport-connections --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --output-dir NEW_PRIVATE_DIR --endpoint edgectl=https://HOST:PORT --endpoint fabricctl=https://HOST:PORT --endpoint among=https://HOST:PORT\nuninstall-plan --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR [--receipt PLAN_FILE]\nuninstall-execute --kubeconfig FILE --config JSON_FILE --state-dir PRIVATE_DIR --plan-file PLAN_FILE --expect-digest REVIEWED_SHA256 --approve\nRetained uninstall removes only the reviewed owner-UID runtime graph, keeps foundation/data, and stops on unplanned runtime.\nplan never applies resources. install requires --approve. api-identities-plan|api-identities-init --identity-request-file JSON_ARRAY require explicit customer configuration; init also requires --approve --expect-digest. Configuration contains inputs and supported profile settings; profile=customer requires explicit customer recipe/record/SHA locks (see CUSTOMER.md). Credentials are read locally and never written to receipts. Restart recovery requires the same configuration and credentials.");
         return Ok(true);
     }
-    if !["plan", "install", "export-connections", "issue-enrollment", "uninstall-plan", "uninstall-execute"].contains(&command.as_str()) { bail!("unknown command: {command}") }
+    if !["plan", "install", "export-connections", "issue-enrollment", "uninstall-plan", "uninstall-execute", "api-identities-plan", "api-identities-init"].contains(&command.as_str()) { bail!("unknown command: {command}") }
     let (mut kubeconfig, mut config, mut state, mut out) = (None, None, None, None);
     let mut approved = false;
     let mut expected_digest: Option<String> = None;
@@ -46,11 +55,12 @@ pub async fn run_if_requested() -> Result<bool> {
     let mut enrollment_file: Option<PathBuf> = None;
     let mut hub_endpoint: Option<String> = None;
     let mut uninstall_file: Option<PathBuf> = None;
+    let mut identity_file: Option<PathBuf> = None;
     let mut timeout = 600u64;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--approve" => approved = true,
-            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" | "--output-dir" | "--endpoint" | "--output-file" | "--hub-endpoint" | "--plan-file" => {
+            "--kubeconfig" | "--config" | "--state-dir" | "--receipt" | "--timeout" | "--expect-digest" | "--output-dir" | "--endpoint" | "--output-file" | "--hub-endpoint" | "--plan-file" | "--identity-request-file" => {
                 let value = args.next().with_context(|| format!("{flag} requires a value"))?;
                 match flag.as_str() {
                     "--kubeconfig" => kubeconfig = Some(PathBuf::from(value)),
@@ -62,6 +72,7 @@ pub async fn run_if_requested() -> Result<bool> {
                     "--output-file" => enrollment_file = Some(PathBuf::from(value)),
                     "--hub-endpoint" => hub_endpoint = Some(value),
                     "--plan-file" => uninstall_file = Some(PathBuf::from(value)),
+                    "--identity-request-file" => identity_file=Some(PathBuf::from(value)),
                     "--endpoint" => {
                         let (product, url) = value.split_once('=').context("--endpoint requires product=https://origin")?;
                         if endpoints.insert(product.to_string(), url.to_string()).is_some() { bail!("duplicate endpoint product") }
@@ -72,6 +83,10 @@ pub async fn run_if_requested() -> Result<bool> {
             _ => bail!("unknown option: {flag}"),
         }
     }
+    let identity_command=command=="api-identities-plan"||command=="api-identities-init";
+    if identity_command && identity_file.is_none(){bail!("API identities require --identity-request-file JSON_ARRAY")}
+    if !identity_command&&command!="export-connections"&&identity_file.is_some(){bail!("--identity-request-file requires an API identity command")}
+    if command=="api-identities-init"&&(!approved||expected_digest.is_none()){bail!("api-identities-init requires --approve --expect-digest of the reviewed identity plan")}
     if command == "install" && !approved { bail!("install requires --approve; inspect with plan first") }
     if command == "export-connections" && (connection_dir.is_none() || endpoints.is_empty()) { bail!("export-connections requires --output-dir and --endpoint product=https://origin") }
     if command != "export-connections" && (connection_dir.is_some() || !endpoints.is_empty()) { bail!("connection options require export-connections") }
@@ -84,10 +99,23 @@ pub async fn run_if_requested() -> Result<bool> {
     let object = input.as_object_mut().context("configuration must be a JSON object")?;
     if object.contains_key("kubeconfig") { bail!("put credentials in --kubeconfig, not configuration") }
     object.insert("kubeconfig".into(), Value::String(std::fs::read_to_string(kubeconfig.context("--kubeconfig required")?)?));
-    let req: crate::Request = serde_json::from_value(input)?;
+    let mut req: crate::Request = serde_json::from_value(input)?;
+    if req.profile=="customer"{if req.customer_artifacts.is_some(){bail!("CLI customer config must reference local files, not inline artifacts")};req.customer_artifacts=Some(crate::customer_recipe::load_files(req.customer.as_ref().context("customer recipe configuration required")?)?);}
+    if identity_command&&req.profile!="customer"{bail!("API identity commands require explicit customer recipe configuration")}
     let app = crate::app_state(state.context("--state-dir required")?).await?;
     let uninstall = command == "uninstall-plan" || command == "uninstall-execute";
     let Json(plan) = if uninstall {crate::plan_uninstall(app.clone(),req).await.map_err(engine_error)?} else {crate::plan(State(app.clone()), Json(req)).await.map_err(engine_error)?};
+    if identity_command {
+        let id=plan["planID"].as_str().context("plan ID absent")?;let p=app.plans.lock().await.get(id).cloned().context("plan unavailable")?;
+        let bytes=std::fs::read(identity_file.unwrap())?;if bytes.len()>64*1024{bail!("identity request file too large")}
+        let requests:Vec<crate::api_identity::ApiRequest>=serde_json::from_slice(&bytes)?;let frozen=crate::api_identity::plan(&p,&requests).await?;
+        if let Some(expected)=expected_digest.as_ref(){if expected!=&frozen.digest{bail!("API identity plan differs from approved digest; no identity created")}}
+        let result=if command=="api-identities-plan"{serde_json::to_value(&frozen)?}else{
+            let lease=crate::cluster_lease::ClusterLease::acquire(p.client.clone(),&p.server,&p.target,&crate::id()).await?;
+            let operation=async{crate::customer_recipe::check(&p,p.customer.as_ref().context("customer plan absent")?).await?;crate::api_identity::execute(&p,&frozen,&lease).await}.await;
+            let released=lease.release().await;let result=operation?;released?;result
+        };if let Some(path)=out{receipt(&path,&result)?}println!("{}",serde_json::to_string(&result)?);return Ok(true);
+    }
     if uninstall {
         let id=plan["planID"].as_str().context("plan ID absent")?;
         let p=app.plans.lock().await.get(id).cloned().context("plan unavailable")?;
@@ -108,7 +136,7 @@ pub async fn run_if_requested() -> Result<bool> {
         let id = plan["planID"].as_str().context("engine plan ID absent")?;
         let p = app.plans.lock().await.get(id).cloned().context("engine plan unavailable")?;
         let result = if command == "export-connections" {
-            crate::connections::export(&p, &connection_dir.unwrap(), &endpoints).await?
+            if p.customer.is_some(){let file=identity_file.context("customer export requires --identity-request-file explicit mappings")?;let bytes=std::fs::read(file)?;if bytes.len()>64*1024{bail!("identity mappings too large")};let requests:Vec<crate::api_identity::ApiRequest>=serde_json::from_slice(&bytes)?;crate::connections::export_customer(&p,&connection_dir.unwrap(),&endpoints,&requests).await?}else{if identity_file.is_some(){bail!("explicit identity mappings require customer profile")};crate::connections::export(&p, &connection_dir.unwrap(), &endpoints).await?}
         } else {
             crate::enrollment_export::issue(&p, &enrollment_file.unwrap(), hub_endpoint.as_deref().unwrap()).await?
         };
@@ -145,7 +173,8 @@ pub async fn run_if_requested() -> Result<bool> {
             && evidence["state"] == "consumer_passed"
             && evidence["checkedAtEpoch"].is_i64()
             && evidence["proofs"].as_array().is_some_and(|proofs| !proofs.is_empty() && proofs.iter().all(|proof| proof["passed"] == true));
-        let ready = foundation_ready || profile_ready;
+        let ready = foundation_ready || profile_ready
+            || customer_delivery_committed(&verified.status, &verified.receipt);
         let value = serde_json::to_value(verified)?;
         if let Some(ref p) = out { receipt(p, &value)?; }
         if ready {
@@ -156,4 +185,27 @@ pub async fn run_if_requested() -> Result<bool> {
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod customer_delivery_tests {
+    use super::*;
+    #[test]
+    fn pending_customer_delivery_succeeds_only_with_committed_record() {
+        let mut receipt = json!({"profile":"customer","delivery":"applied","recordCommitted":true,
+            "verification":"pending","consumerTrafficVerified":false});
+        let before = receipt.clone();
+        assert!(customer_delivery_committed("applied", &receipt));
+        assert_eq!(receipt, before);
+        assert_eq!(receipt["verification"], "pending");
+        receipt["recordCommitted"] = json!(false);
+        assert!(!customer_delivery_committed("applied", &receipt));
+    }
+    #[test]
+    fn customer_commit_does_not_relax_other_profiles_or_active_jobs() {
+        for profile in ["foundation", "management", "edge"] {
+            assert!(!customer_delivery_committed("applied", &json!({"profile":profile,"delivery":"applied","recordCommitted":true,"verification":"pending"})));
+        }
+        assert!(!customer_delivery_committed("running", &json!({"profile":"customer","delivery":"applied","recordCommitted":true})));
+    }
 }

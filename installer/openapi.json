@@ -855,6 +855,44 @@
               "null"
             ],
             "description": "Catalog verification error; unavailable profiles must remain disabled."
+          },
+          "customerMode": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "const": "customer"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "transports": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "local-cli",
+                    "inline-http"
+                  ]
+                }
+              },
+              "requiresExplicitRecipe": {
+                "const": true
+              },
+              "requiresProductRecord": {
+                "const": true
+              },
+              "guiSupported": {
+                "const": false
+              }
+            },
+            "required": [
+              "profile",
+              "available",
+              "transports",
+              "requiresExplicitRecipe",
+              "requiresProductRecord",
+              "guiSupported"
+            ],
+            "description": "Customer maintenance entry point. Requires explicit recipe and product record; it is not an available GUI profile or implicit management fallback."
           }
         },
         "required": [
@@ -908,12 +946,20 @@
             "description": "Customer-owned identity with embedded CA and credential material. No insecure TLS, executable credential helper or plaintext HTTP. Never retained in receipts."
           },
           "inputs": {
-            "$ref": "#/components/schemas/NetworkInputs"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkInputs"
+              },
+              {
+                "type": "object",
+                "maxProperties": 0
+              }
+            ]
           },
           "profile": {
             "type": "string",
             "default": "foundation",
-            "description": "Must be currently available in capabilities. No implicit fallback to foundation."
+            "description": "Explicit customer mode requires a customer recipe. Standard profiles must be available in capabilities. No implicit management fallback."
           },
           "namespace": {
             "type": "string",
@@ -939,11 +985,16 @@
             ],
             "writeOnly": true,
             "description": "Required only by the edge profile when actually available. Management and foundation reject non-null enrollment material."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerConfiguration"
+          },
+          "customerArtifacts": {
+            "$ref": "#/components/schemas/CustomerArtifacts"
           }
         },
         "required": [
-          "kubeconfig",
-          "inputs"
+          "kubeconfig"
         ],
         "additionalProperties": false,
         "allOf": [
@@ -973,6 +1024,54 @@
                 "enrollment": {
                   "type": "null"
                 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile": {
+                  "const": "customer"
+                }
+              },
+              "required": [
+                "profile"
+              ]
+            },
+            "then": {
+              "required": [
+                "customer",
+                "customerArtifacts"
+              ],
+              "properties": {
+                "inputs": {
+                  "maxProperties": 0
+                },
+                "settings": {
+                  "maxProperties": 0
+                },
+                "enrollment": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "inputs"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "customer"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "customerArtifacts"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -1045,6 +1144,19 @@
             "type": "object",
             "description": "Read-only owner/configuration/identity retention preflight, not a completeness or traffic claim.",
             "additionalProperties": true
+          },
+          "recordUID": {
+            "type": "string"
+          },
+          "recipeSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "existingIdentityReferencesVerified": {
+            "type": "boolean"
+          },
+          "legacyAuthorityRead": {
+            "const": false
           }
         }
       },
@@ -1231,7 +1343,8 @@
           "total",
           "error",
           "receipt"
-        ]
+        ],
+        "description": " Customer workload readiness remains separate from consumer/business verification."
       },
       "ForgetPlan": {
         "type": "object",
@@ -1418,6 +1531,88 @@
           }
         },
         "additionalProperties": false
+      },
+      "CustomerConfiguration": {
+        "type": "object",
+        "properties": {
+          "targetUID": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipeFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baselineRecipeFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "catalogFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipeSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "catalogSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "record": {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "const": "kube-system"
+              },
+              "name": {
+                "const": "pillars-network-installation"
+              },
+              "uid": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "name",
+              "uid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "targetUID",
+          "recipeSha256",
+          "catalogSha256",
+          "record"
+        ],
+        "additionalProperties": false,
+        "description": "Explicit target/record/SHA locks. File fields are local CLI inputs only and are never opened by HTTP engine; HTTP supplies customerArtifacts inline."
+      },
+      "CustomerArtifacts": {
+        "type": "object",
+        "properties": {
+          "recipe": {
+            "type": "object"
+          },
+          "baseline": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "catalogText": {
+            "type": "string",
+            "maxLength": 1048576
+          }
+        },
+        "required": [
+          "recipe",
+          "catalogText"
+        ],
+        "additionalProperties": false,
+        "description": "Inline immutable customer artifacts. HTTP requests never open filesystem paths. The local CLI reads explicitly supplied files before calling this engine."
       }
     }
   }

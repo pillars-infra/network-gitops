@@ -34,15 +34,17 @@ jobs:
         run: |
           mkdir -p dist/binaries
           docker buildx build installer -f installer/Dockerfile.installer --target binaries --output type=local,dest=dist/binaries --build-arg REVISION="$GITHUB_SHA"
-          for binary in dist/binaries/pillars-installer dist/binaries/pillars-task; do
+          for binary in dist/binaries/pillars-installer dist/binaries/pillars-task dist/binaries/pillars-adoption; do
             file "$binary"
             readelf -l "$binary" > "$RUNNER_TEMP/elf-program-headers"
             if grep -q INTERP "$RUNNER_TEMP/elf-program-headers"; then echo 'dynamic ELF interpreter forbidden' >&2; exit 1; fi
           done
           dist/binaries/pillars-installer --version
           dist/binaries/pillars-installer --help
+          dist/binaries/pillars-adoption --help
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-installer-linux-${{ matrix.arch }}.tar.gz" pillars-installer LICENSE
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task LICENSE
+          tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-adoption-linux-${{ matrix.arch }}.tar.gz" pillars-adoption LICENSE
       - name: Same-source native images
         if: startsWith(github.ref, 'refs/tags/installer-v')
         run: |
@@ -104,12 +106,12 @@ jobs:
           cp installer/release/bootstrap.sh dist/bootstrap.sh
           cp installer/openapi.json dist/installer.openapi.json
           cp installer/LICENSE dist/LICENSE
-          cp installer/release/catalog-source/source-lock.json dist/catalog-source.json
-          python3 -c 'import json,os,pathlib; p=pathlib.Path("dist"); print(json.dumps({"schemaVersion":1,"sourceCommit":os.environ["GITHUB_SHA"],"release":os.environ["GITHUB_REF_NAME"],"installerImage":"ghcr.io/pillars-infra/pillars-installer@"+(p/"installer.digest").read_text().strip(),"taskImage":"ghcr.io/pillars-infra/pillars-task@"+(p/"task.digest").read_text().strip(),"scope":"complete management and edge candidates; acceptance evidence remains separately scoped"},indent=2))' > dist/release.json
-          cd dist
-          sha256sum pillars-installer-linux-amd64.tar.gz pillars-installer-linux-arm64.tar.gz pillars-task-linux-amd64.tar.gz pillars-task-linux-arm64.tar.gz profiles.tar.gz bootstrap.sh installer.openapi.json LICENSE release.json catalog-source.json profiles/lock.json > SHA256SUMS
-          (cd profiles && sha256sum ./*.bundle.json | sed 's|  ./|  |') >> SHA256SUMS
-          cd ..
+          cp installer/CUSTOMER.md dist/CUSTOMER.md
+          cp installer/API_IDENTITIES.md dist/API_IDENTITIES.md
+          cp installer/build/prepare_adoption_artifact.py dist/prepare-adoption-artifact.py
+          cp installer/release/cli-lock.json dist/component-cli-lock.json
+          python3 installer/release/prepare_clis.py --lock installer/release/cli-lock.json --output dist/cli-install.sh
+          python3 installer/release/release_metadata.py --root dist --release "$GITHUB_REF_NAME" --source "$GITHUB_SHA" --catalog-source installer/release/catalog-source/source-lock.json
           python3 installer/release/install_command.py dist "$GITHUB_REF_NAME" > dist/INSTALL.txt
       - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
         with:
@@ -120,11 +122,17 @@ jobs:
             dist/release.json
             dist/INSTALL.txt
             dist/catalog-source.json
+            dist/prepare-adoption-artifact.py
+            dist/installer.openapi.json
+            dist/component-cli-lock.json
+            dist/cli-install.sh
+            dist/CUSTOMER.md
+            dist/API_IDENTITIES.md
       - name: Publish explicit candidate assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Full catalog required; customer supplies kubeconfig/config and explicit approval. No public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt dist/catalog-source.json dist/profiles/*.bundle.json
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Customer-owned identity/config/artifact storage; explicit adoption plan and digest approval. No backend dependency or public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt dist/catalog-source.json dist/prepare-adoption-artifact.py dist/component-cli-lock.json dist/cli-install.sh dist/CUSTOMER.md dist/API_IDENTITIES.md dist/profiles/*.bundle.json
       - name: Preserve workflow failure evidence
         if: failure()
         run: |
