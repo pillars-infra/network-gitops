@@ -8,3 +8,25 @@ function commands(){if(!release)return;$('ui-command').textContent=launchCommand
 $('arch').onchange=commands;$('copy-ui').onclick=()=>copy(launchCommand());
 fetch('installer-release.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Release metadata unavailable');return r.json();}).then(data=>{if(!/^installer-v[\w.-]+$/.test(data.tag)||!/^https:\/\/github.com\/pillars-infra\/network-gitops\/releases\/download\/installer-v[\w.-]+$/.test(data.baseURL)||!(/^[a-f0-9]{64}$/).test(data.manifestSHA256))throw Error('Pinned release metadata is invalid');release=data;commands();for(const [name,label]of [['INSTALL.txt','Verified installation instructions'],['pillars-installer-linux-amd64.tar.gz','Linux amd64'],['pillars-installer-linux-arm64.tar.gz','Linux arm64'],['SHA256SUMS','Checksums'],['installer.openapi.json','Installer OpenAPI']]){const a=document.createElement('a');a.href=data.baseURL+'/'+name;a.textContent=label+' ↗';$('downloads').append(a);}$('release-note').textContent=data.tag+' · '+data.scope;}).catch(error=>{$('ui-command').textContent='Pinned release unavailable. Use the repository release page; no fallback command is executed.';$('release-note').textContent=error.message;});
 fetch('product-status/components.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('No published component status snapshot');return r.json();}).then(data=>{if(data.schemaVersion!==1||!Array.isArray(data.components)||data.components.length===0)throw Error('Unsupported status format');const box=$('component-status');box.textContent='';for(const c of data.components){const row=document.createElement('p');row.textContent=(c.id||'Component')+': ';for(const [name,check]of Object.entries(c.checks||{})){const evidence=typeof check.evidenceURL==='string'&&/^https:\/\/github.com\/pillars-infra\//.test(check.evidenceURL);let state=['pass','fail','unknown','skipped'].includes(check.state)?check.state:'unknown';const until=typeof check.expiresAt==='string'?Date.parse(check.expiresAt):NaN;if(state==='pass'&&(!evidence||!Number.isFinite(until)||until<=Date.now()))state='unknown';const label=document.createElement('span');label.textContent=`${name}: ${state}  `;if(check.evidenceURL&&/^https:\/\/github.com\/pillars-infra\//.test(check.evidenceURL)){const a=document.createElement('a');a.href=check.evidenceURL;a.textContent=label.textContent;a.title=check.scope||'';row.append(a);}else row.append(label);}box.append(row);}}).catch(()=>{$('component-status').textContent='Component checks: unknown until a published evidence snapshot is available. Download links remain available; no live API health is inferred.';});
+
+fetch('customer-status/index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Customer reports unavailable');return r.json();}).then(data=>{
+  if(data.schemaVersion!==1||!Array.isArray(data.customers))throw Error('Unsupported customer snapshot');
+  const box=$('customer-status');box.textContent='';
+  const table=document.createElement('table');table.className='customer-table';
+  const head=document.createElement('thead');const row=document.createElement('tr');
+  for(const text of ['Customer','Native receipt','Usage','Legacy delivery']){const th=document.createElement('th');th.textContent=text;row.append(th);}head.append(row);table.append(head);
+  const body=document.createElement('tbody');
+  for(const c of data.customers){
+    if(!['re8ch','atlantic'].includes(c.id))continue;
+    const tr=document.createElement('tr');const name=document.createElement('th');name.textContent=c.name;name.scope='row';tr.append(name);
+    const report=c.runtime?.report;let state=c.runtime?.state||'not-reporting';
+    const hour=report&&Date.parse(report.observedHour?.replace(':00Z',':00:00Z'));
+    if(state==='applied'&&(!Number.isFinite(hour)||Date.now()-hour>25*3600000))state='stale';
+    const native=document.createElement('td');native.textContent=state==='applied'?`Last apply: ${report.pillarsVersion}`:state==='off'?'reporting off':state.replaceAll('-',' ');tr.append(native);
+    const usageHour=c.usage?.report&&Date.parse(c.usage.report.observedHour?.replace(':00Z',':00:00Z'));const usageFresh=Number.isFinite(usageHour)&&Date.now()-usageHour<=25*3600000;
+    const usage=document.createElement('td');usage.textContent=c.usage?.state==='reporting'&&usageFresh&&c.usage.report?`Kubernetes ${c.usage.report.kubernetes.minor} · ${c.usage.report.scale.nodes} nodes`:c.usage?.state==='reporting'&&!usageFresh?'stale':c.usage?.state?.replaceAll('-',' ')||'not reporting';tr.append(usage);
+    const delivery=document.createElement('td');const link=document.createElement('a');link.textContent=c.legacyDelivery?.state||'unknown';const url=c.legacyDelivery?.evidenceURL;
+    if(typeof url==='string'&&/^https:\/\/github.com\/pillars-infra\//.test(url))link.href=url;delivery.append(link);tr.append(delivery);body.append(tr);
+  }
+  if(!body.children.length)throw Error('No customer declarations');table.append(body);box.append(table);
+}).catch(()=>{$('customer-status').textContent='Customer reports unavailable. No installed state is inferred from release or CI status.';});

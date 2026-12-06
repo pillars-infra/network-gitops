@@ -1,8 +1,8 @@
 # Opt-in usage read for managed customers. Platform bootstrap, applied once by
 # the customer's cluster admin (`kubectl apply -k customers/access/overlays/<id>`),
 # never by the runtime SSA executor. Remove both objects to opt out.
-# It lets the delivery identity the customer already trusts count nodes and
-# read the API version at each delivery. Nothing is installed or run in the cluster.
+# It grants only the dedicated reporting identity coarse node/version reads.
+# Delivery identities retain their own separate grants and are never reused.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
