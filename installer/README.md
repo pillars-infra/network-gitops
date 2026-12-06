@@ -131,3 +131,12 @@ as a new approved job: all 8 original identity UIDs/data and all 10 Secrets
 remained, 3 product Pods and the node were ready, and no new invitation was minted.
 This recovery evidence depends on the combined installer fix; it does not imply
 that older binaries reattached to a completed checkpoint can repair removal.
+
+## Explicit read-only bundle cache
+
+Set `PILLARS_BUNDLE_CACHE_DIR` to an operator-provisioned, read-only directory.
+Store each exact published bundle as `<bundle SHA256 hex>.bundle.json`. The
+original pinned catalog remains unchanged; every local file must match its
+catalog hash, component identity and schema. A missing, corrupt, oversized or
+escaping file fails closed; a configured cache never falls back to downloads.
+This changes artifact transport only, not public/local-only release semantics.

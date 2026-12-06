@@ -1,3 +1,4 @@
+mod bundle_cache;
 mod cni_guard;
 mod uninstall;
 mod enrollment_export;
