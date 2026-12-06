@@ -4,13 +4,19 @@ The existing protected `static-release.yml` workflow can suspend one accepted
 release without changing its resources. Use its exact contract with
 `mode=reconcile`, `state_action=suspend`, `execute=true`. Keep dry-run, force and
 reset disabled. The workflow verifies the accepted signed bundle, enters the
-existing shared writer fence, reads current durable state, and records suspension.
+existing per-domain workflow concurrency lane, reads current durable state, and
+records suspension. The optional shared cluster Lease is used only when the
+platform owner has enabled that protocol; its source code is not evidence that
+the Lease exists or that participating writers have enabled it.
 
 Read back the exact state ConfigMap UID, resourceVersion, accepted/applied bundle
 digests and `suspended=true`. Preserve this evidence and the original immutable
 bundle before the native adoption step. The suspended executor refuses resource
 mutation even for manual publishing and a previously selected replay. The normal
 scheduled selector skips this release; other releases continue unchanged.
+Before adoption, verify that no execution of the previous workflow revision
+remains in flight. The suspended-state check cannot fence an older executable
+that predates this guard. Record the actual coordination protocol used.
 
 Suspension does not stop a business controller or transfer ownership. The native
 product must independently verify its target and explicit adoption inventory.
