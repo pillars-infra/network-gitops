@@ -34,3 +34,16 @@ class CompareRetryTest(unittest.TestCase):
 
     def test_safe_reason_never_exposes_error_payload(self):
         self.assertEqual(safe_failure_reason(RuntimeError('conflict with manager: private-value')), 'SSA field ownership conflict')
+
+    def test_kubernetes_plural_conflicts_and_redacted_categories_are_classified(self):
+        for message, expected in (
+            ('Apply failed with 2 conflicts: conflicts with manager: private-value', 'SSA field ownership conflict'),
+            ('restricted command failed; category=field-ownership-conflict; diagnostics withheld', 'SSA field ownership conflict'),
+            ('restricted command failed; category=resource-version-conflict; diagnostics withheld', 'concurrent object update after bounded read-only retries'),
+            ('restricted command failed; category=forbidden; diagnostics withheld', 'authorization denied'),
+            ('restricted command failed; category=transient; diagnostics withheld', 'API transport or availability failure'),
+            ('Unable to connect to the server: EOF private-value', 'API transport or availability failure'),
+            ('connection reset by peer private-value', 'API transport or availability failure'),
+        ):
+            self.assertEqual(safe_failure_reason(RuntimeError(message)), expected)
+            self.assertNotIn('private-value', safe_failure_reason(RuntimeError(message)))
