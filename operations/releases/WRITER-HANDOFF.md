@@ -18,6 +18,14 @@ Before adoption, verify that no execution of the previous workflow revision
 remains in flight. The suspended-state check cannot fence an older executable
 that predates this guard. Record the actual coordination protocol used.
 
+The native owner then conditionally claims the exact suspended state ConfigMap
+with `infra.pillars.io/adoption-handoff=<reviewed-policy-digest>`, testing its UID
+and resourceVersion. Legacy state resolution, hydration and persistence reject
+this marker, including explicit reset/resume. State persistence already carries
+the source resourceVersion, so an in-flight state-only resume cannot overwrite
+a newer native marker. The native rollback must conditionally release its own
+marker before the legacy writer can be resumed.
+
 Suspension does not stop a business controller or transfer ownership. The native
 product must independently verify its target and explicit adoption inventory.
 Do not suspend releases outside the inventory being transferred.
