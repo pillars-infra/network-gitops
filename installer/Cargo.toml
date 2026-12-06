@@ -19,3 +19,5 @@ anyhow = "1"
 rcgen = { version = "0.14.10", features = ["x509-parser"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 getrandom = "0.2"
+flate2 = "1"
+tar = "0.4"

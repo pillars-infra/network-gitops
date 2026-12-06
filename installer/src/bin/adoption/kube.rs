@@ -28,15 +28,24 @@ pub(super) fn kube(s: &str) -> anyhow::Result<(reqwest::Client, String)> {
             .as_str()
             .ok_or_else(|| anyhow::anyhow!("embedded CA required"))?,
     )?;
-    let endpoint=reqwest::Url::parse(&server)?;
-    anyhow::ensure!(endpoint.username().is_empty() && endpoint.password().is_none() && endpoint.query().is_none() && endpoint.fragment().is_none(),"cluster URL cannot contain credentials/query/fragment");
+    let endpoint = reqwest::Url::parse(&server)?;
+    anyhow::ensure!(
+        endpoint.username().is_empty()
+            && endpoint.password().is_none()
+            && endpoint.query().is_none()
+            && endpoint.fragment().is_none(),
+        "cluster URL cannot contain credentials/query/fragment"
+    );
     let mut b = reqwest::Client::builder()
-        .https_only(true).tls_built_in_root_certs(false)
+        .https_only(true)
+        .tls_built_in_root_certs(false)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(60));
-    let roots=reqwest::Certificate::from_pem_bundle(&ca)?;
-    anyhow::ensure!(!roots.is_empty(),"customer CA bundle empty");
-    for root in roots { b=b.add_root_certificate(root); }
+    let roots = reqwest::Certificate::from_pem_bundle(&ca)?;
+    anyhow::ensure!(!roots.is_empty(), "customer CA bundle empty");
+    for root in roots {
+        b = b.add_root_certificate(root);
+    }
     let users = v["users"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("users missing"))?;
