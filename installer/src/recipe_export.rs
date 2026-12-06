@@ -104,6 +104,7 @@ fn sanitize_document(document: &mut Value, target: &str) -> Result<()> {
         "legacy delivery authority cannot enter the customer recipe");
     ensure!(document["kind"] != "ConfigMap" || document["data"].get("accepted-state.json").is_none(),
         "legacy accepted-state cannot enter the customer recipe");
+    crate::customer_recipe_schema::strip_deployment_revision(document);
     document.as_object_mut().unwrap().remove("status");
     let metadata = document["metadata"].as_object_mut().context("resource metadata absent")?;
     for name in ["uid", "resourceVersion", "managedFields", "creationTimestamp", "deletionTimestamp",
@@ -428,4 +429,22 @@ mod tests {
         assert!(config.get("recipe").is_none());
     }
 
+}
+
+#[cfg(test)]
+mod controller_revision_export_tests {
+    use super::*;
+    #[test]
+    fn fresh_deployment_export_omits_controller_revision_only() {
+        let mut doc=json!({"apiVersion":"apps/v1","kind":"Deployment","metadata":{
+            "name":"app","namespace":"customer","annotations":{
+                "deployment.kubernetes.io/revision":"39","customer.example/setting":"preserve"}},
+            "spec":{"replicas":0,"template":{"metadata":{"annotations":{
+                "deployment.kubernetes.io/revision":"pod-setting"}}}}});
+        let spec=doc["spec"].clone();
+        sanitize_document(&mut doc,"cluster").unwrap();
+        assert!(doc["metadata"]["annotations"].get("deployment.kubernetes.io/revision").is_none());
+        assert_eq!(doc["metadata"]["annotations"]["customer.example/setting"],"preserve");
+        assert_eq!(doc["spec"],spec);
+    }
 }

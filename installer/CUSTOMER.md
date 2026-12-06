@@ -50,3 +50,18 @@ requires the locked record UID and matching baseline commitment.
 It does not certify external DNS delegation, QUIC traffic or application
 behavior. This mode does not implicitly delete resources or repair a missing
 retained identity; such ownership changes require a separate reviewed action.
+
+The Kubernetes Deployment controller owns the root
+`deployment.kubernetes.io/revision` annotation. The apply projection omits only
+that annotation on `apps/v1` Deployments, including historical recipes that
+retain its old value. Recipe files, commitments, business fields and approved
+upgrade pointers stay unchanged. Fresh customer exports omit the counter.
+Other annotations and resource kinds retain their normal ownership rules.
+
+For an opt-in real API regression after a completed rollout, run
+`installer/tests/contracts/check_customer_revision.py` with the customer's exact
+target UID, Deployment API path, existing recipe and native binary. It requires
+a historical recipe revision that differs from the live controller counter,
+then reconciles twice and verifies unchanged recipe bytes, UID, spec and live
+revision. It never starts a rollout or injects a failure. Detailed output belongs
+in a new private directory. Python/kubectl are test-only dependencies.

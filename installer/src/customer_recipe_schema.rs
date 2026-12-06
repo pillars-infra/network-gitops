@@ -11,6 +11,17 @@ pub struct Resource {pub id:String,pub path:String,pub document:Value,#[serde(re
 pub struct SecretRef {pub namespace:String,pub name:String,pub uid:String,pub keys:Vec<String>}
 #[derive(Clone,Debug,Serialize,Deserialize)]#[serde(rename_all="camelCase",deny_unknown_fields)]
 pub struct Recipe {pub schema_version:u32,pub kind:String,#[serde(rename="targetUID")]pub target_uid:String,pub field_manager:String,pub resources:Vec<Resource>,pub existing_secret_refs:Vec<SecretRef>}
+/// Kubernetes owns this revision counter. Historical recipes may commit it as
+/// provenance, but a customer reconcile must never write it back after rollout.
+/// Keep the recipe bytes and every business field unchanged.
+pub fn strip_deployment_revision(document: &mut Value) {
+    if document["apiVersion"] != "apps/v1" || document["kind"] != "Deployment" {
+        return;
+    }
+    if let Some(annotations) = document.pointer_mut("/metadata/annotations").and_then(Value::as_object_mut) {
+        annotations.remove("deployment.kubernetes.io/revision");
+    }
+}
 pub fn recipe_sha256(v:&Value)->String{format!("sha256:{}",hex::encode(sha2::Sha256::digest(serde_json::to_vec(v).expect("JSON value"))))}
 fn safe_name(s:&str)->bool{!s.is_empty()&&s.len()<=253&&s.bytes().all(|c|c.is_ascii_lowercase()||c.is_ascii_digit()||b"-._".contains(&c))}
 fn pinned_workloads(v:&Value)->Result<()>{match v{Value::Object(map)=>{for(k,v)in map{if k=="containers"||k=="initContainers"||k=="ephemeralContainers"{for c in v.as_array().context("container list invalid")?{let image=c["image"].as_str().context("container image absent")?;ensure!(image.rsplit_once("@sha256:").is_some_and(|(repo,sha)|!repo.is_empty()&&sha.len()==64&&sha.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c))),"runtime image must have an immutable sha256 digest");}}pinned_workloads(v)?}},Value::Array(a)=>for v in a{pinned_workloads(v)?},_=>{}}Ok(())}
@@ -28,3 +39,36 @@ pub fn validate_transition(old:&Recipe,new:&Recipe)->Result<()>{let mut before=s
 #[cfg(test)]mod tests{use super::*;use serde_json::json;#[test]fn images_are_pinned_in_nested_jobs(){assert!(pinned_workloads(&json!({"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[{"image":"repo:latest"}]}}}}}})).is_err());assert!(pinned_workloads(&json!({"spec":{"containers":[{"image":format!("repo@sha256:{}","a".repeat(64))}]}})).is_ok());}}
 
 #[cfg(test)]mod bound_tests{#[test]fn oversized_recipe_is_rejected_before_typed_deserialization(){let v=serde_json::Value::String("x".repeat(16*1024*1024));let e=super::validate_recipe(&v).unwrap_err();assert!(e.to_string().contains("bounded input size"));}}
+
+#[cfg(test)]
+mod deployment_revision_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn apply_projection_ignores_only_root_controller_revision_without_rewriting_recipe() {
+        let recipe_document = json!({
+            "apiVersion":"apps/v1", "kind":"Deployment",
+            "metadata":{"name":"example", "annotations":{
+                "deployment.kubernetes.io/revision":"39", "customer.example/setting":"keep"}},
+            "spec":{"template":{"metadata":{"annotations":{
+                "deployment.kubernetes.io/revision":"customer-pod-setting"}}},"replicas":2}
+        });
+        let committed = serde_json::to_vec(&recipe_document).unwrap();
+        let mut projected = recipe_document.clone();
+        strip_deployment_revision(&mut projected);
+        assert!(projected["metadata"]["annotations"].get("deployment.kubernetes.io/revision").is_none());
+        assert_eq!(projected["metadata"]["annotations"]["customer.example/setting"],"keep");
+        assert_eq!(projected["spec"],recipe_document["spec"]);
+        assert_eq!(serde_json::to_vec(&recipe_document).unwrap(),committed);
+        let repeated=projected.clone();strip_deployment_revision(&mut projected);assert_eq!(projected,repeated);
+    }
+
+    #[test]
+    fn annotation_on_other_kinds_or_api_versions_is_not_reinterpreted() {
+        for (api,kind) in [("v1","ConfigMap"),("apps/v1","DaemonSet"),("other.example/v1","Deployment")] {
+            let mut d=json!({"apiVersion":api,"kind":kind,"metadata":{"annotations":{"deployment.kubernetes.io/revision":"keep"}}});
+            let before=d.clone();strip_deployment_revision(&mut d);assert_eq!(d,before);
+        }
+    }
+}
