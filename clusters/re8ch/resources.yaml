@@ -21192,6 +21192,7 @@ data:
     CLASSIFIER_NAME = "classify.geo.re8ch.internal"
     GLOBAL_AREA = "198.18.255.1"
     LISTEN_ADDRESS = os.environ["LISTEN_ADDRESS"]
+    LOCAL_EDGE = (LISTEN_ADDRESS, int(os.environ.get("LOCAL_EDGE_DNS_PORT", "1053")))
 
     def qname(packet):
         labels = []
@@ -21293,15 +21294,42 @@ data:
         # AXFR data must never reintroduce stale public delegation or answers.
         return set_ecs(packet, classify(client_ip), replace=True), EDGE
 
+    def exchange(packet, target, tcp):
+        if tcp:
+            with socket.create_connection(target, timeout=3, source_address=(LISTEN_ADDRESS, 0)) as upstream:
+                upstream.sendall(struct.pack("!H", len(packet)) + packet)
+                size = struct.unpack("!H", read_exact(upstream, 2))[0]
+                return read_exact(upstream, size)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream:
+            upstream.settimeout(3)
+            upstream.bind((LISTEN_ADDRESS, 0))
+            upstream.connect(target)
+            upstream.send(packet)
+            return upstream.recv(65535)
+
+    def valid_authoritative_reply(query, reply):
+        if len(query) < 12 or len(reply) < 12 or query[:2] != reply[:2]:
+            return False
+        flags = struct.unpack("!H", reply[2:4])[0]
+        # NOERROR (including AAAA NODATA) and authoritative NXDOMAIN are valid.
+        return bool(flags & 0x8000 and flags & 0x0400) and flags & 0x000f in (0, 3)
+
+    def forward_query(packet, client_ip, tcp):
+        packet, service_target = routed(packet, client_ip)
+        # Every local authority should serve from its local PublicEdge engine.
+        # The existing Service remains a bounded fallback, never stale AXFR data.
+        for target in dict.fromkeys((LOCAL_EDGE, service_target)):
+            try:
+                reply = exchange(packet, target, tcp)
+                if valid_authoritative_reply(packet, reply):
+                    return reply
+            except (OSError, ConnectionError, struct.error):
+                continue
+        raise OSError("no authoritative PublicEdge DNS upstream available")
+
     def udp_query(listener, packet, client):
         try:
-            packet, target = routed(packet, client[0])
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream:
-                upstream.settimeout(3)
-                upstream.bind((LISTEN_ADDRESS, 0))
-                upstream.sendto(packet, target)
-                response, _ = upstream.recvfrom(65535)
-                listener.sendto(response, client)
+            listener.sendto(forward_query(packet, client[0], False), client)
         except OSError:
             pass
 
@@ -21326,12 +21354,8 @@ data:
                 try:
                     size = struct.unpack("!H", read_exact(client, 2))[0]
                     packet = read_exact(client, size)
-                    packet, target = routed(packet, client_ip)
-                    with socket.create_connection(target, timeout=3, source_address=(LISTEN_ADDRESS, 0)) as upstream:
-                        upstream.sendall(struct.pack("!H", len(packet)) + packet)
-                        reply_size = struct.unpack("!H", read_exact(upstream, 2))[0]
-                        reply = read_exact(upstream, reply_size)
-                    client.sendall(struct.pack("!H", reply_size) + reply)
+                    reply = forward_query(packet, client_ip, True)
+                    client.sendall(struct.pack("!H", len(reply)) + reply)
                 except (OSError, ConnectionError, struct.error):
                     return
 
@@ -22879,7 +22903,7 @@ spec:
   template:
     metadata:
       annotations:
-        networking.re8ch.com/authority-source-revision: geo-authority-router-v6
+        networking.re8ch.com/authority-source-revision: geo-authority-router-v7-local-first
       labels:
         app.kubernetes.io/name: powerdns-cloud-authorities
     spec:
