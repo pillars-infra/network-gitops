@@ -839,6 +839,7 @@ mod tests {
             docs: vec![],
             digest: "install-digest".into(),
             enrollment: None,
+            customer: None,
             full: Some(crate::profiles::Materialized {
                 profile: "management".into(),
                 namespace: "lab".into(),

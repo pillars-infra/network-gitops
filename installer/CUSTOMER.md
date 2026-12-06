@@ -1,0 +1,52 @@
+# Customer steady-state mode
+
+After an explicit one-time promotion, ordinary `plan` / `install` use
+`profile: "customer"`. They do not read migration state, RE8CH contracts,
+legacy release locks, node inventory or a default management catalog.
+The customer keeps the recipe and catalog files in their own artifact storage.
+Download and verify them before invoking the local CLI.
+
+The configuration contains `customer.targetUID`,
+`customer.record: {namespace: "kube-system", name: "pillars-network-installation", uid: "…"}`,
+`recipeSha256`, `recipeFile`, `baselineRecipeFile`, `catalogFile`, and
+`catalogSha256`. File paths are local paths; use absolute paths.
+`baselineRecipeFile` must match the recipe commitment in the live product record.
+The catalog is a JSON object with `schemaVersion: 1`, `profile: "customer"`, and
+`recipeSha256`; its SHA is over the exact downloaded file bytes.
+Recipe SHA is over canonical JSON (recursively sorted object keys, compact UTF-8).
+All SHA values use `sha256:` followed by 64 lower-case hexadecimal digits.
+
+```sh
+pillars-installer plan --config customer.json --kubeconfig customer.kubeconfig --state-dir private-state
+pillars-installer install --config customer.json --kubeconfig customer.kubeconfig --state-dir private-state --expect-digest REVIEWED_PLAN_DIGEST --approve
+```
+
+The recipe lists exact Kubernetes resource paths, stable logical IDs, expected
+resource UIDs, dispositions, approved scalar `upgradePointers`, and existing
+Secret namespace/name/UID/key references. Secret documents and values are never
+part of the recipe. `init-once`, `shared-crd` and explicitly retained resources
+are read-only. Ordinary upgrades may change only approved pointers; resource
+identity, namespaces, ownership and retained configuration remain fixed.
+New resources must be appended explicitly with `creation: "must-be-absent"`
+and empty `expectedUID`. Planning requires absence. Execution uses atomic POST;
+a conflict is refused, never adopted. The returned UID is committed to the
+product record and is mandatory on later reconciliations.
+
+Each existing-resource write checks its UID and uses current resourceVersion
+with non-forced server-side apply under `pillars-installer`. The existing
+cluster Lease and private state lock coordinate the operation. The product
+record contains only commitments and a small UID map; it never embeds the
+whole recipe or private identities. After a successful upgrade, retain both
+old and new recipe artifacts and use the newly committed recipe as the next
+baseline. A crash between creating a resource and committing its UID fails
+closed and requires explicit operator recovery; the next run does not adopt it.
+
+Any product record, including a partially finalized record, blocks default
+foundation/management/edge installation. Customer/pending markers also block
+ordinary resource writes, including cached plans. Customer reconciliation
+requires the locked record UID and matching baseline commitment.
+
+`verify` reports owned workload readiness separately from business traffic.
+It does not certify external DNS delegation, QUIC traffic or application
+behavior. This mode does not implicitly delete resources or repair a missing
+retained identity; such ownership changes require a separate reviewed action.
