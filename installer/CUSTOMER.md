@@ -42,6 +42,12 @@ or delete it. A names conflict or establishment timeout retains the checkpoint
 and prevents dependent resources from being applied. This does not enable new
 Namespace creation or relax any existing retained-resource upgrade rules.
 
+An absent namespaced `v1/ConfigMap` may likewise be initialized explicitly as
+`init-once`, `retain: true` and `must-be-absent`. After its UID is committed,
+customer API/CLI edits to its data are retained; reconciliation never resets
+this runtime configuration. This allowance does not apply to Secrets,
+Namespaces or any unrecorded preexisting ConfigMap.
+
 Each existing-resource write checks its UID and uses current resourceVersion
 with non-forced server-side apply under `pillars-installer`. The existing
 cluster Lease and private state lock coordinate the operation. The product

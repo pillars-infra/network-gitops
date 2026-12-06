@@ -32,29 +32,45 @@ fn runtime_receipt() -> Value {
 }
 async fn commit_record(p:&crate::Plan,c:&Prepared,v:&Value,data:&Value,lease:&crate::cluster_lease::ClusterLease)->Result<()>{let patch=json!({"metadata":{"uid":c.record_uid,"resourceVersion":v["metadata"]["resourceVersion"]},"data":{"installation.json":data.to_string()}});ensure!(!crate::stopping()&&lease.healthy(),"coordination lost before record commit");let response=p.client.patch(format!("{}{RECORD_PATH}",p.server)).header("content-type","application/merge-patch+json").json(&patch).send().await?;ensure!(response.status().is_success(),"customer record CAS failed; inspect/replan before retry");Ok(())}
 async fn tag_recipe(p:&crate::Plan,c:&Prepared,x:&Resource,lease:&crate::cluster_lease::ClusterLease)->Result<()>{check(p,c).await?;let live=crate::execution::existing(p,&x.path).await?.context("customer resource disappeared before marker commit")?;let(_,record)=record(p).await?;ensure!(live["metadata"]["uid"]==expected_uid(x,&record)?.context("owned resource UID missing")?&&annotation(&live,"infra.pillars.io/installation")==Some(&p.target)&&annotation(&live,"infra.pillars.io/ownership-mode")==Some("customer"),"customer resource changed before marker commit");for ptr in &x.upgrade_pointers{ensure!(live.pointer(ptr)==x.document.pointer(ptr),"desired upgrade field changed before marker commit")};let body=json!({"metadata":{"uid":live["metadata"]["uid"],"resourceVersion":live["metadata"]["resourceVersion"],"annotations":{"infra.pillars.io/recipe-sha256":c.sha}}});ensure!(!crate::stopping()&&lease.healthy(),"coordination lost before marker commit");let r=p.client.patch(format!("{}{}?fieldManager=pillars-installer",p.server,x.path)).header("content-type","application/merge-patch+json").json(&body).send().await?;ensure!(r.status().is_success()&&lease.healthy(),"customer marker CAS rejected or coordination lost");Ok(())}
-/// Initialize only an explicitly absent shared API. Once its UID is committed,
-/// all later reconciles retain its schema unchanged and verify compatibility.
+/// Atomic initialization for explicitly absent retained bootstrap objects.
+/// Their returned UID is mandatory on every later read-only reconciliation.
+async fn initialize_retained(
+    p: &crate::Plan, c: &Prepared, resource: &Resource, known_uid: Option<&str>,
+    record_live: &Value, data: &mut Value, lease: &crate::cluster_lease::ClusterLease,
+) -> Result<String> {
+    ensure!(resource.retain && resource.creation == "must-be-absent"
+        && resource.expected_uid.is_empty() && resource.upgrade_pointers.is_empty(), "invalid retained initializer");
+    let name=resource.document["metadata"]["name"].as_str().context("initializer name absent")?;
+    let canonical=match (resource.document["apiVersion"].as_str(),resource.document["kind"].as_str(),resource.ownership.as_str()) {
+        (Some("apiextensions.k8s.io/v1"),Some("CustomResourceDefinition"),"shared-crd") =>
+            format!("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/{name}"),
+        (Some("v1"),Some("ConfigMap"),"init-once") => {
+            let namespace=resource.document["metadata"]["namespace"].as_str().context("ConfigMap namespace absent")?;
+            format!("/api/v1/namespaces/{namespace}/configmaps/{name}")
+        },
+        _ => anyhow::bail!("unsupported retained initializer; Namespace and Secret creation remain forbidden"),
+    };
+    ensure!(resource.path==canonical,"initializer requires its exact API collection");
+    if let Some(uid)=known_uid { return Ok(uid.to_string()); }
+    ensure!(!crate::stopping() && lease.healthy(), "coordination lost before retained resource initialization");
+    let collection=resource.path.rsplit_once('/').context("initializer collection absent")?.0;
+    let response=p.client.post(format!("{}{collection}?fieldManager=pillars-installer",p.server))
+        .json(&resource.document).send().await?;
+    ensure!(response.status()==reqwest::StatusCode::CREATED,
+        "retained initialization rejected; existing resources are never adopted or overwritten");
+    let created:Value=response.json().await?;
+    let uid=created["metadata"]["uid"].as_str().context("created resource UID absent")?.to_string();
+    ensure!(lease.healthy(),"coordination lost after creation; inspect retained checkpoint before recovery");
+    data["uidMap"][&resource.id]=json!(uid);
+    commit_record(p,c,record_live,data,lease).await?;
+    Ok(uid)
+}
+
 async fn initialize_shared_crd(
     p: &crate::Plan, c: &Prepared, resource: &Resource, known_uid: Option<&str>,
     record_live: &Value, data: &mut Value, lease: &crate::cluster_lease::ClusterLease,
 ) -> Result<()> {
-    ensure!(resource.retain && resource.document["kind"] == "CustomResourceDefinition"
-        && resource.document["apiVersion"] == "apiextensions.k8s.io/v1", "invalid shared CRD initializer");
-    ensure!(resource.path == format!("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/{}",resource.document["metadata"]["name"].as_str().context("CRD name absent")?), "shared CRD initialization requires its exact collection");
-    let uid = if let Some(uid) = known_uid { uid.to_string() } else {
-        ensure!(!crate::stopping() && lease.healthy(), "coordination lost before CRD initialization");
-        let collection = resource.path.rsplit_once('/').context("CRD collection absent")?.0;
-        let response = p.client.post(format!("{}{collection}?fieldManager=pillars-installer", p.server))
-            .json(&resource.document).send().await?;
-        ensure!(response.status() == reqwest::StatusCode::CREATED,
-            "shared CRD initialization rejected; existing definitions are never adopted or overwritten");
-        let created: Value = response.json().await?;
-        let uid = created["metadata"]["uid"].as_str().context("created CRD UID absent")?.to_string();
-        ensure!(lease.healthy(), "coordination lost after CRD creation; inspect retained checkpoint before recovery");
-        data["uidMap"][&resource.id] = json!(uid);
-        commit_record(p,c,record_live,data,lease).await?;
-        uid
-    };
+    let uid=initialize_retained(p,c,resource,known_uid,record_live,data,lease).await?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
     loop {
         ensure!(!crate::stopping() && lease.healthy(), "coordination lost while waiting for shared CRD");
@@ -70,7 +86,7 @@ async fn initialize_shared_crd(
     }
 }
 
-pub async fn execute(a:&crate::App,j:&mut crate::Job,p:&crate::Plan,lease:&crate::cluster_lease::ClusterLease)->Result<()>{let c=p.customer.as_ref().context("customer plan absent")?;check(p,c).await?;for(i,x)in c.recipe.resources.iter().enumerate().skip(j.completed){ensure!(!crate::stopping()&&lease.healthy(),"coordination lost before customer write");check(p,c).await?;let(record_live,mut data)=record(p).await?;let uid=expected_uid(x,&data)?.map(str::to_owned);if x.ownership=="shared-crd"&&x.creation=="must-be-absent"{initialize_shared_crd(p,c,x,uid.as_deref(),&record_live,&mut data,lease).await?;}else if x.ownership=="infra-managed"&&!x.retain{let mut doc=x.document.clone();crate::customer_recipe_schema::strip_deployment_revision(&mut doc);doc["metadata"]["annotations"]["infra.pillars.io/installation"]=json!(p.target);doc["metadata"]["annotations"]["infra.pillars.io/ownership-mode"]=json!("customer");doc["metadata"]["annotations"]["infra.pillars.io/recipe-sha256"]=json!(c.sha);if let Some(uid)=uid{let live=crate::execution::existing(p,&x.path).await?.context("resource disappeared")?;ensure!(live["metadata"]["uid"]==uid,"resource replaced before write");doc["metadata"]["uid"]=json!(uid);doc["metadata"]["resourceVersion"]=live["metadata"]["resourceVersion"].clone();doc["metadata"]["annotations"].as_object_mut().context("annotations invalid")?.remove("infra.pillars.io/recipe-sha256");crate::request(p,reqwest::Method::PATCH,&format!("{}?fieldManager=pillars-installer&force=false",x.path),Some(&doc)).await?;tag_recipe(p,c,x,lease).await?;}else{let collection=x.path.rsplit_once('/').context("collection absent")?.0;let response=p.client.post(format!("{}{collection}?fieldManager=pillars-installer",p.server)).json(&doc).send().await?;ensure!(response.status().is_success(),"explicit resource creation failed; conflicts are never adopted");let created:Value=response.json().await?;let uid=created["metadata"]["uid"].as_str().context("created UID absent")?;data["uidMap"][&x.id]=json!(uid);commit_record(p,c,&record_live,&data,lease).await?;}}ensure!(lease.healthy(),"coordination lost during customer apply");j.completed=i+1;j.receipt=json!({"targetUID":p.target,"planDigest":p.digest,"profile":"customer","recordUID":c.record_uid,"recipeSha256":c.sha,"delivery":"applying","verification":"not_run","lastResource":x.id});crate::save(a,j).await?;a.jobs.lock().await.insert(j.job_id.clone(),j.clone());}
+pub async fn execute(a:&crate::App,j:&mut crate::Job,p:&crate::Plan,lease:&crate::cluster_lease::ClusterLease)->Result<()>{let c=p.customer.as_ref().context("customer plan absent")?;check(p,c).await?;for(i,x)in c.recipe.resources.iter().enumerate().skip(j.completed){ensure!(!crate::stopping()&&lease.healthy(),"coordination lost before customer write");check(p,c).await?;let(record_live,mut data)=record(p).await?;let uid=expected_uid(x,&data)?.map(str::to_owned);if x.ownership=="shared-crd"&&x.creation=="must-be-absent"{initialize_shared_crd(p,c,x,uid.as_deref(),&record_live,&mut data,lease).await?;}else if x.ownership=="init-once"&&x.creation=="must-be-absent"{initialize_retained(p,c,x,uid.as_deref(),&record_live,&mut data,lease).await?;}else if x.ownership=="infra-managed"&&!x.retain{let mut doc=x.document.clone();crate::customer_recipe_schema::strip_deployment_revision(&mut doc);doc["metadata"]["annotations"]["infra.pillars.io/installation"]=json!(p.target);doc["metadata"]["annotations"]["infra.pillars.io/ownership-mode"]=json!("customer");doc["metadata"]["annotations"]["infra.pillars.io/recipe-sha256"]=json!(c.sha);if let Some(uid)=uid{let live=crate::execution::existing(p,&x.path).await?.context("resource disappeared")?;ensure!(live["metadata"]["uid"]==uid,"resource replaced before write");doc["metadata"]["uid"]=json!(uid);doc["metadata"]["resourceVersion"]=live["metadata"]["resourceVersion"].clone();doc["metadata"]["annotations"].as_object_mut().context("annotations invalid")?.remove("infra.pillars.io/recipe-sha256");crate::request(p,reqwest::Method::PATCH,&format!("{}?fieldManager=pillars-installer&force=false",x.path),Some(&doc)).await?;tag_recipe(p,c,x,lease).await?;}else{let collection=x.path.rsplit_once('/').context("collection absent")?.0;let response=p.client.post(format!("{}{collection}?fieldManager=pillars-installer",p.server)).json(&doc).send().await?;ensure!(response.status().is_success(),"explicit resource creation failed; conflicts are never adopted");let created:Value=response.json().await?;let uid=created["metadata"]["uid"].as_str().context("created UID absent")?;data["uidMap"][&x.id]=json!(uid);commit_record(p,c,&record_live,&data,lease).await?;}}ensure!(lease.healthy(),"coordination lost during customer apply");j.completed=i+1;j.receipt=json!({"targetUID":p.target,"planDigest":p.digest,"profile":"customer","recordUID":c.record_uid,"recipeSha256":c.sha,"delivery":"applying","verification":"not_run","lastResource":x.id});crate::save(a,j).await?;a.jobs.lock().await.insert(j.job_id.clone(),j.clone());}
  check(p,c).await?;let(v,mut data)=record(p).await?;data["recipeSha256"]=json!(c.sha);data["catalogSha256"]=json!(c.catalog_sha);data["runtimeReceipt"]=runtime_receipt();commit_record(p,c,&v,&data,lease).await?;j.receipt["delivery"]=json!("applied");j.receipt["recordCommitted"]=json!(true);Ok(())}
 pub async fn verify(p:&crate::Plan)->Result<Value>{let c=p.customer.as_ref().context("customer plan absent")?;check(p,c).await?;let(_,data)=record(p).await?;ensure!(data["recipeSha256"]==c.sha,"desired recipe not committed");let mut count=0;let mut ready=true;for r in &c.recipe.resources{if matches!(r.document["kind"].as_str(),Some("Deployment"|"DaemonSet")){let live=crate::execution::existing(p,&r.path).await?.context("workload absent")?;count+=1;ready&=crate::execution::workload_ready(&live)}}Ok(json!({"state":if ready{"workloads_ready"}else{"pending"},"workloadsChecked":count,"recordUID":c.record_uid,"recipeSha256":c.sha,"consumerTrafficVerified":false,"legacyAuthorityRead":false}))}
 #[cfg(test)]mod tests{use super::*;fn fixture()->Value{json!({"schemaVersion":1,"kind":"CustomerNetworkRecipe","targetUID":"cluster","fieldManager":"pillars-installer","resources":[{"id":"deployment","path":"/apis/apps/v1/namespaces/test/deployments/example","document":{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"namespace":"test","name":"example"},"spec":{"replicas":1}},"expectedUID":"uid","ownership":"infra-managed","retain":false,"upgradePointers":["/spec/replicas"]}],"existingSecretRefs":[]})}#[test]fn upgrade_only_explicit_pointers(){let a=fixture();let mut b=a.clone();b["resources"][0]["document"]["spec"]["replicas"]=json!(2);assert!(validate_transition(&validate_recipe(&a).unwrap(),&validate_recipe(&b).unwrap()).is_ok());b["resources"][0]["document"]["metadata"]["namespace"]=json!("other");assert!(validate_transition(&validate_recipe(&a).unwrap(),&serde_json::from_value(b).unwrap()).is_err());}#[test]fn reject_secrets_and_ownership_changes(){let mut a=fixture();a["resources"][0]["document"]["kind"]=json!("Secret");assert!(validate_recipe(&a).is_err());let mut b=fixture();b["resources"][0]["ownership"]=json!("init-once");assert!(validate_recipe(&b).is_err());}#[test]fn markers_fail_closed(){for mode in ["pending","customer"]{assert!(reject_customer_marker(&json!({"metadata":{"annotations":{"infra.pillars.io/ownership-mode":mode}}})).is_err())}}}
@@ -99,6 +115,7 @@ pub async fn verify(p:&crate::Plan)->Result<Value>{let c=p.customer.as_ref().con
         "versions":[{"name":"v1","served":true,"storage":true,"schema":{"openAPIV3Schema":{"type":"object"}}}]}});
     let mut desired=baseline.clone();
     desired["resources"].as_array_mut().unwrap().push(json!({"id":"widgets-crd","path":crd_path,"document":crd,"expectedUID":"","creation":"must-be-absent","ownership":"shared-crd","retain":true,"upgradePointers":[]}));
+    desired["resources"].as_array_mut().unwrap().push(json!({"id":"runtime","path":"/api/v1/namespaces/customer/configmaps/runtime","document":{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"runtime","namespace":"customer"},"data":{"runtime.json":"{}"}},"expectedUID":"","creation":"must-be-absent","ownership":"init-once","retain":true,"upgradePointers":[]}));
     let mut rejected=desired.clone();rejected["resources"][1]["retain"]=json!(false);assert!(validate_recipe(&rejected).is_err());
     let mut rejected=desired.clone();rejected["resources"][1]["ownership"]=json!("infra-managed");assert!(validate_recipe(&rejected).is_err());
     let mut rejected=desired.clone();rejected["resources"][1]["document"]["apiVersion"]=json!("example.test/v1");assert!(validate_recipe(&rejected).is_err());
@@ -114,22 +131,29 @@ pub async fn verify(p:&crate::Plan)->Result<Value>{let c=p.customer.as_ref().con
     let mut plan=crate::Plan{client:reqwest::Client::new(),server,target:"cluster".into(),docs:vec![],digest:"approved".into(),full:None,customer:None,enrollment:None};
     assert!(prepare(&plan,&config,&artifacts).await.is_err()); // No implicit adoption, even if compatible.
     state.lock().await.objects.remove(crd_path);
+    state.lock().await.objects.insert("/api/v1/namespaces/customer/configmaps/runtime".into(),json!({"metadata":{"uid":"foreign-runtime"},"data":{"runtime.json":"{}"}}));
+    assert!(prepare(&plan,&config,&artifacts).await.is_err());
+    state.lock().await.objects.remove("/api/v1/namespaces/customer/configmaps/runtime");
     plan.customer=Some(prepare(&plan,&config,&artifacts).await.unwrap());
     let dir=std::env::temp_dir().join(format!("shared-crd-test-{}",uuid::Uuid::new_v4()));
     let app=crate::app_state(dir.clone()).await.unwrap();
-    let mut job=crate::Job{job_id:"fixture".into(),status:"running".into(),completed:0,total:2,error:None,receipt:json!({}),plan_id:"plan".into()};
+    let mut job=crate::Job{job_id:"fixture".into(),status:"running".into(),completed:0,total:3,error:None,receipt:json!({}),plan_id:"plan".into()};
     let lease=crate::cluster_lease::ClusterLease::acquire(plan.client.clone(),&plan.server,"cluster","test").await.unwrap();
     state.lock().await.crd_names_rejected=true;
     assert!(execute(&app,&mut job,&plan,&lease).await.is_err());
     assert_eq!(job.completed,1); // UID is committed, but no dependent stage passed the establishment gate.
     let (_,record)=record(&plan).await.unwrap();assert_eq!(record["uidMap"]["widgets-crd"],"new-widgets.example.test");assert!(record.get("runtimeReceipt").is_none());
     state.lock().await.objects.get_mut(crd_path).unwrap()["status"]=json!({"conditions":[{"type":"Established","status":"True"}]});
-    execute(&app,&mut job,&plan,&lease).await.unwrap();assert_eq!(job.completed,2);
+    execute(&app,&mut job,&plan,&lease).await.unwrap();assert_eq!(job.completed,3);
+    state.lock().await.objects.get_mut("/api/v1/namespaces/customer/configmaps/runtime").unwrap()["data"]["runtime.json"]=json!("{\"operator\":\"day2\"}");
     job.completed=0;execute(&app,&mut job,&plan,&lease).await.unwrap();
     {
         let mut s=state.lock().await;
         assert_eq!(s.calls.iter().filter(|x|x.as_str()=="POST /apis/apiextensions.k8s.io/v1/customresourcedefinitions").count(),1);
         assert!(!s.calls.iter().any(|x|x.starts_with("PATCH /apis/apiextensions.k8s.io/v1/customresourcedefinitions")));
+        assert_eq!(s.calls.iter().filter(|x|x.as_str()=="POST /api/v1/namespaces/customer/configmaps").count(),1);
+        assert!(!s.calls.iter().any(|x|x.as_str()=="PATCH /api/v1/namespaces/customer/configmaps/runtime"));
+        assert_eq!(s.objects["/api/v1/namespaces/customer/configmaps/runtime"]["data"]["runtime.json"],"{\"operator\":\"day2\"}");
         s.objects.get_mut(crd_path).unwrap()["metadata"]["uid"]=json!("replacement");
     }
     assert!(execute(&app,&mut job,&plan,&lease).await.is_err());
