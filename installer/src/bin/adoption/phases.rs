@@ -9,6 +9,14 @@ pub struct Config {
     pub profile: String,
     pub policy: Policy,
     pub artifact: artifact::Artifact,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_mode: Option<String>,
+}
+impl Config {
+    pub fn effective(&self, prepared: &artifact::Prepared, snapshot: &Snapshot) -> Result<artifact::Prepared> {
+        artifact::effective_baseline(prepared, snapshot, self.baseline_mode.as_deref())
+    }
+    pub fn approved_live(&self) -> bool { self.baseline_mode.as_deref() == Some("approved-live-snapshot") }
 }
 fn parse(args: &[String]) -> Result<HashMap<String, String>> {
     let mut out = HashMap::new();
@@ -62,6 +70,7 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
         config.profile == "legacy-adoption",
         "explicit legacy-adoption profile required"
     );
+    ensure!(config.baseline_mode.as_deref().is_none_or(|m| m == "approved-live-snapshot"), "unsupported explicit baselineMode");
     let digest = hash(&serde_json::to_vec(&config)?);
     // No live requests or mutations before original accepted artifact admission.
     let prepared = artifact::load(&config.artifact, &config.policy)?;
@@ -97,10 +106,10 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
         let snapshot_file = dir.join(format!("snapshot-{}.json", uuid::Uuid::new_v4()));
         let preflight = live::plan(&config.policy, kube, &snapshot_file).await?;
         let snapshot: Snapshot = serde_json::from_slice(&std::fs::read(&snapshot_file)?)?;
-        artifact::preserves(&prepared, &snapshot)?;
+        config.effective(&prepared, &snapshot)?;
         let state = json!({"digest":digest,"snapshotFile":snapshot_file,"snapshotSHA256":hash(&std::fs::read(&snapshot_file)?),"artifactSHA256":config.artifact.payload_sha256,"preparedEvidenceSHA256":config.artifact.preparation_receipt_sha256});
         live::checkpoint(&plan_file, &state)?;
-        let output = json!({"profile":"legacy-adoption","status":"planned","planID":digest,"digest":digest,"targetUID":config.policy.target_uid,"resources":config.policy.objects.len(),"precheck":preflight,"sourcePreserved":true,"adopted":false,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false});
+        let output = json!({"profile":"legacy-adoption","status":"planned","planID":digest,"digest":digest,"targetUID":config.policy.target_uid,"resources":config.policy.objects.len(),"precheck":preflight,"sourcePreserved":!config.approved_live(),"signedSourceProvenanceOnly":config.approved_live(),"baselineMode":config.baseline_mode,"approvedSnapshotSHA256":hash(&std::fs::read(&snapshot_file)?),"adopted":false,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false});
         live::private_json(receipt, &output)?;
         return Ok(Some(output));
     }
@@ -130,7 +139,7 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
         "approved private snapshot bytes changed"
     );
     let snapshot: Snapshot = serde_json::from_slice(&snapshot_bytes)?;
-    artifact::preserves(&prepared, &snapshot)?;
+    let prepared = config.effective(&prepared, &snapshot)?;
     review(&config.policy, &snapshot)?;
     let reservation = dir.join(format!("reservation-{digest}.json"));
     if !reservation.exists() {
@@ -147,7 +156,31 @@ pub async fn run(args: &[String]) -> Result<Option<Value>> {
     } else {
         live::reconcile_preserved(&config.policy, &snapshot, &prepared, kube, &reservation).await?
     };
-    let output = json!({"profile":"legacy-adoption","status":"reconciled","verification":"preserved-state-and-ownership-only","digest":digest,"targetUID":config.policy.target_uid,"receipt":transferred,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false,"scope":"original signed desired-state preserved; ownership handoff is distinct from a version upgrade"});
+    let mut transferred = transferred;
+    transferred["signedSourceProvenanceOnly"] = json!(config.approved_live());
+    transferred["baselineMode"] = json!(config.baseline_mode);
+    transferred["approvedSnapshotSHA256"] = plan["snapshotSHA256"].clone();
+    transferred["signedArtifactPayloadSHA256"] = json!(config.artifact.payload_sha256);
+    live::checkpoint(&reservation, &transferred)?;
+    let output = json!({"signedSourceProvenanceOnly":config.approved_live(),"baselineMode":config.baseline_mode,"profile":"legacy-adoption","status":"reconciled","verification":"preserved-state-and-ownership-only","digest":digest,"targetUID":config.policy.target_uid,"receipt":transferred,"versionUpgraded":false,"migrationOnly":true,"cleanProductInstallationEstablished":false,"scope":if config.approved_live(){"explicitly approved live snapshot preserved; original signed source establishes inventory and provenance only"}else{"original signed desired-state preserved; ownership handoff is distinct from a version upgrade"}});
     live::private_json(receipt, &output)?;
     Ok(Some(output))
+}
+
+#[cfg(test)]
+mod baseline_tests {
+    use super::*;
+    #[test]
+    fn mode_is_explicit_and_absence_preserves_old_serialized_config_digest() {
+        let artifact=json!({"directory":"unused","reference":"oci://registry.example/repo@sha256:abc","ociManifestSha256":"a","payloadSha256":"b","layerSha256":"c","certificateSourceCommit":"d","sourceRevision":"e","preparationReceiptSha256":"f"});
+        let(policy,_)=super::super::tests::fixture();
+        let raw=json!({"profile":"legacy-adoption","policy":policy,"artifact":artifact});
+        let legacy:Config=serde_json::from_value(raw.clone()).unwrap();
+        assert!(!legacy.approved_live());
+        assert_eq!(serde_json::to_value(&legacy).unwrap(),raw);
+        let mut explicit=raw;explicit["baselineMode"]=json!("approved-live-snapshot");
+        let explicit:Config=serde_json::from_value(explicit).unwrap();
+        assert!(explicit.approved_live());
+        assert_ne!(hash(&serde_json::to_vec(&legacy).unwrap()),hash(&serde_json::to_vec(&explicit).unwrap()));
+    }
 }

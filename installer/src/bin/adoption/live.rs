@@ -1148,7 +1148,7 @@ pub async fn observe(
             document: h.clone(),
         },
     };
-    artifact::preserves(prepared, &snapshot)?;
+    template.effective(prepared, &snapshot)?;
     let policy = Policy {
         target_uid: template.policy.target_uid.clone(),
         objects,

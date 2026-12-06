@@ -305,6 +305,26 @@ pub(super) fn subset(expected: &Value, actual: &Value) -> bool {
         _ => expected == actual,
     }
 }
+/// Explicit one-shot snapshot baseline. The signed bytes remain unchanged and
+/// authorize inventory/provenance, not a claim that current values were signed.
+pub fn effective_baseline(prepared: &Prepared, snapshot: &Snapshot, mode: Option<&str>) -> Result<Prepared> {
+    if mode.is_none() {
+        preserves(prepared, snapshot)?;
+        return Ok(Prepared { objects: prepared.objects.clone(), rendered_sha256: prepared.rendered_sha256.clone() });
+    }
+    ensure!(mode == Some("approved-live-snapshot"), "unsupported explicit baselineMode");
+    ensure!(prepared.objects.len() == snapshot.objects.len(), "approved snapshot inventory differs from signed inventory");
+    let mut seen = BTreeSet::new();
+    let mut objects = vec![];
+    for original in &prepared.objects {
+        let id = identity(original)?;
+        ensure!(seen.insert(id.clone()), "duplicate signed identity");
+        let found: Vec<_> = snapshot.objects.iter().filter(|o| identity(&o.document).ok().as_deref() == Some(&id)).collect();
+        ensure!(found.len() == 1 && original["apiVersion"] == found[0].document["apiVersion"], "approved snapshot exact identity/version differs from original signed inventory");
+        objects.push(content(&found[0].document)?);
+    }
+    Ok(Prepared { objects, rendered_sha256: prepared.rendered_sha256.clone() })
+}
 pub fn preserves(prepared: &Prepared, snapshot: &Snapshot) -> Result<()> {
     ensure!(
         prepared.objects.len() == snapshot.objects.len(),
@@ -345,3 +365,25 @@ mod tests {
 }}
 
 #[cfg(test)]mod reference_tests{use super::*;#[test]fn customer_harbor_references_are_valid_without_runtime_fetch_and_unsafe_refs_fail(){let d="a".repeat(64);assert!(validate_reference(&format!("oci://harbor.customer.example:5443/customer/network@sha256:{d}")).is_ok());assert!(validate_reference(&format!("oci://ghcr.io/team/network@sha256:{d}")).is_ok());for bad in [format!("oci://user:password@harbor.example/customer/network@sha256:{d}"),format!("oci://harbor.example/a/../network@sha256:{d}"),format!("oci://harbor.example/a/%2e%2e/network@sha256:{d}"),format!("oci://harbor.example/network@sha256:{d}?token=x"),format!("oci://harbor.example/network@sha256:{d}#fragment"),format!("oci://harbor.example/network@sha256:{d}\n"),"oci://harbor.example/network:latest".into()]{assert!(validate_reference(&bad).is_err());}}}
+
+#[cfg(test)]
+mod approved_snapshot_tests {
+    use super::*;
+    #[test]
+    fn explicit_live_mode_retains_values_but_never_changes_inventory_or_original_bytes() {
+        let (policy, mut snapshot)=super::super::tests::fixture();
+        let mut source=snapshot.objects[0].document.clone();
+        source["spec"]["business-config"]=json!("old");
+        snapshot.objects[0].document["spec"]["business-config"]=json!("approved-current");
+        let prepared=Prepared{objects:vec![source],rendered_sha256:"unchanged-origin".into()};
+        let raw=serde_json::to_vec(&prepared.objects).unwrap();
+        assert!(effective_baseline(&prepared,&snapshot,None).is_err());
+        let effective=effective_baseline(&prepared,&snapshot,Some("approved-live-snapshot")).unwrap();
+        assert_eq!(effective.objects[0]["spec"]["business-config"],"approved-current");
+        assert_eq!(serde_json::to_vec(&prepared.objects).unwrap(),raw);
+        assert!(effective_baseline(&prepared,&snapshot,Some("anything-else")).is_err());
+        snapshot.objects[0].document["metadata"]["name"]=json!("different-inventory");
+        assert!(effective_baseline(&prepared,&snapshot,Some("approved-live-snapshot")).is_err());
+        let _=policy;
+    }
+}
