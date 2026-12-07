@@ -94,6 +94,28 @@ requested name causes initialization to stop. Requests omitting `dnsNames`
 keep their previous serialization and behavior. Clients still verify the
 server name and the customer's own CA.
 
+## POST-created resource ownership
+
+For non-retained `infra-managed` objects explicitly created with
+`creation: must-be-absent` and no pre-existing UID, native delivery commits the
+returned UID before establishing its first same-value server-side Apply.
+After a real `pillars-installer` Apply entry exists, the installer can remove
+only its own same-API-version, primary-resource Update entries using a
+metadata-only JSON Patch guarded by UID, resourceVersion and the complete
+managedFields array. All foreign, other-version and subresource entries remain
+unchanged. Adopted or retained objects are excluded. Subsequent applies still
+use `force=false`; foreign conflicts remain errors.
+
+An older POST-created object with no Apply entry must first reconcile its
+unchanged recipe before an approved value change. Interrupted first Apply,
+controller resourceVersion races and rejected ownership CAS remain recoverable
+failures with the recorded UID preserved; no implicit adoption or conflict
+forcing occurs. Opt-in isolated API regressions are available with
+`PILLARS_OWNERSHIP_TEST_KUBECONFIG` and
+`cargo test --bin pillars-installer real_api_ -- --ignored --test-threads=1`.
+These tests require a disposable loopback cluster with no installation record;
+they never run against a production target.
+
 ## Native lifecycle declaration
 
 A successful customer reconcile atomically commits `runtimeReceipt` in the existing
