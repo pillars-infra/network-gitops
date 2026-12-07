@@ -14,8 +14,10 @@ fetch('customer-status/index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw E
   const box=$('customer-status');box.textContent='';
   const table=document.createElement('table');table.className='customer-table';
   const head=document.createElement('thead');const row=document.createElement('tr');
-  for(const text of ['Customer','Native receipt','Usage','Legacy delivery']){const th=document.createElement('th');th.textContent=text;row.append(th);}head.append(row);table.append(head);
+  for(const text of ['Customer','Last successful native apply · 最近成功应用','Usage']){const th=document.createElement('th');th.textContent=text;row.append(th);}head.append(row);table.append(head);
   const body=document.createElement('tbody');
+  const history=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Migration history · 迁移历史';history.append(summary);
+  const historyTable=document.createElement('table');historyTable.className='customer-table';const historyHead=document.createElement('thead');const historyLabels=document.createElement('tr');for(const text of ['Customer','Legacy delivery']){const th=document.createElement('th');th.textContent=text;historyLabels.append(th);}historyHead.append(historyLabels);historyTable.append(historyHead);const historyBody=document.createElement('tbody');
   for(const c of data.customers){
     if(!['re8ch','atlantic'].includes(c.id))continue;
     const tr=document.createElement('tr');const name=document.createElement('th');name.textContent=c.name;name.scope='row';tr.append(name);
@@ -26,7 +28,7 @@ fetch('customer-status/index.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw E
     const usageHour=c.usage?.report&&Date.parse(c.usage.report.observedHour?.replace(':00Z',':00:00Z'));const usageFresh=Number.isFinite(usageHour)&&Date.now()-usageHour<=25*3600000;
     const usage=document.createElement('td');usage.textContent=c.usage?.state==='reporting'&&usageFresh&&c.usage.report?`Kubernetes ${c.usage.report.kubernetes.minor} · ${c.usage.report.scale.nodes} nodes`:c.usage?.state==='reporting'&&!usageFresh?'stale':c.usage?.state?.replaceAll('-',' ')||'not reporting';tr.append(usage);
     const delivery=document.createElement('td');const link=document.createElement('a');link.textContent=c.legacyDelivery?.state||'unknown';const url=c.legacyDelivery?.evidenceURL;
-    if(typeof url==='string'&&/^https:\/\/github.com\/pillars-infra\//.test(url))link.href=url;delivery.append(link);tr.append(delivery);body.append(tr);
+    if(typeof url==='string'&&/^https:\/\/github.com\/pillars-infra\//.test(url))link.href=url;delivery.append(link);const historyRow=document.createElement('tr');const historyName=document.createElement('th');historyName.scope='row';historyName.textContent=c.name;historyRow.append(historyName,delivery);historyBody.append(historyRow);body.append(tr);
   }
-  if(!body.children.length)throw Error('No customer declarations');table.append(body);box.append(table);
+  if(!body.children.length)throw Error('No customer declarations');table.append(body);const note=document.createElement('p');note.textContent='Last successful apply only. Later attempts and current workload health are not inferred from that success.';historyTable.append(historyBody);history.append(historyTable);box.append(table,note,history);
 }).catch(()=>{$('customer-status').textContent='Customer reports unavailable. No installed state is inferred from release or CI status.';});
