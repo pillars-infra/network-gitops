@@ -42,6 +42,11 @@ declared scope, accepted digest, SSA result and separate runtime observation.
 
 The native column records the last successful apply. Later attempts and current workload health are not inferred from that success.
 
+Atlantic has independently verified PublicEdge authoritative DNS, its native
+management API and UDP transit, including CLI configuration and preservation
+across native reconcile. This scoped acceptance does not establish dynamic
+health-based DNS selection, shared-domain authorization or Fabric installation.
+
 Customers are declared in [`customers/customers.json`](customers/customers.json).
 A dedicated opt-in read identity observes the actual native installation
 record and summarizes node/version facts in memory. The native receipt carries
