@@ -33,3 +33,8 @@ Retirement is replay-safe against current FRR configuration. The obsolete one-sh
 After policy and exact peer-binding readback, the helper requests a soft inbound
 refresh only for those verified fabric peers before committing the ledger. It
 keeps established transport sessions and fails the reconcile if refresh fails.
+
+FRR rejects deletion of an absent AS-path list during first installation. The
+helper therefore reads filtered owned-list metadata before generation and emits
+list deletion only for a positively existing owned name. Failed configuration
+reads emit no replacement commands. Existing lists are still rebuilt exactly.
