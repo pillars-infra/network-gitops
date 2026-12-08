@@ -20575,7 +20575,7 @@ data:
         # Existing host reconciler helpers. No Kubernetes writes or new controller.
         # The host ledger is committed only after FRR has accepted the desired batch.
         owned_prefix_ledger=${owned_prefix_ledger:-/host/var/lib/re8ch/podcidr-fabric/owned-prefixes.json}
-        
+
         allocation_snapshot_authoritative() {
           jq -e --arg node "${NODE_NAME}" '
             def ipv4cidr: type == "string" and test("^([0-9]{1,3}\\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$");
@@ -20589,7 +20589,7 @@ data:
               | group_by(.prefix) | all(.[]; ([.[].node] | unique | length) == 1))
           ' "${cilium_nodes}" >/dev/null 2>&1
         }
-        
+
         read_owned_prefix_ledger() {
           [ -f "${owned_prefix_ledger}" ] || return 0
           jq -er --arg node "${NODE_NAME}" '
@@ -20600,7 +20600,7 @@ data:
             then (.prefixes | join("\n")) else error("invalid owned-prefix ledger") end
           ' "${owned_prefix_ledger}"
         }
-        
+
         prepare_owned_prefix_reconciliation() {
           previous_owned_prefixes="$(read_owned_prefix_ledger)" || return 1
           observed_owner_node_uid="$(jq -r --arg node "${NODE_NAME}" '.items[]? | select(.metadata.name == $node) |
@@ -20642,7 +20642,7 @@ data:
             retired_pod_cidrs="$(printf '%s\n%s\n' "${retired_pod_cidrs}" "${prefix}" | awk 'NF && !seen[$0]++')"
           done
         }
-        
+
         retired_prefix_routes() {
           [ -n "${retired_pod_cidrs}" ] || return 0
           configured="$(frr_configured_prefixes)" || return 1
@@ -20653,7 +20653,7 @@ data:
             fi
           done
         }
-        
+
         retired_prefix_networks() {
           [ -n "${retired_pod_cidrs}" ] || return 0
           configured="$(frr_configured_prefixes)" || return 1
@@ -20664,7 +20664,7 @@ data:
             fi
           done
         }
-        
+
         commit_owned_prefix_reconciliation() {
           ledger_directory="$(dirname "${owned_prefix_ledger}")"
           mkdir -p "${ledger_directory}"
@@ -20684,7 +20684,7 @@ data:
             '{version:1,nodeName:$node,sourceUID:$uid,sourceResourceVersion:$rv,ownerNodeUID:$nodeUID,prefixes:(split("\n") | map(select(length > 0)) | unique)}' >"${ledger_candidate}"
           mv "${ledger_candidate}" "${owned_prefix_ledger}"
         }
-        
+
         fabric_allocation_import_maps() {
           fabric_allocation_import_ready=false
           allocation_snapshot_authoritative || return 0
@@ -20739,7 +20739,7 @@ data:
           rm -f "${import_groups}"
           fabric_allocation_import_ready=true
         }
-        
+
         verify_fabric_allocation_import_policy() {
           [ "${fabric_allocation_import_ready:-false}" = true ] || return 0
           host vtysh -c 'show route-map POD-FABRIC-ALLOC-IN json' |
@@ -20751,7 +20751,7 @@ data:
               ((.[0].rules | rules) == ($expected | rules))
             ' >/dev/null
         }
-        
+
         fabric_route_server_next_hop_maps() {
           identity_next_hop=$1
           transport_next_hop=$2
@@ -20770,7 +20770,7 @@ data:
           done
           fabric_allocation_import_maps
         }
-        
+
         fabric_peer_next_hop() {
           printf 'no neighbor %s attribute-unchanged next-hop\n' "$1"
           printf 'neighbor %s next-hop-self force\n' "$1"
@@ -20778,7 +20778,7 @@ data:
             printf 'neighbor %s route-map POD-FABRIC-ALLOC-IN in\n' "$1"
           fi
         }
-        
+
         verify_owned_prefix_reconciliation() {
           verify_fabric_allocation_import_policy || return 1
           for prefix in ${owned_pod_cidrs}; do
@@ -20807,9 +20807,9 @@ data:
               return 1
             fi
           done
-        
+
         }
-        
+
         apply_owned_frr_batch() {
           frr_batch="$(cat)"
           # vtysh interactive stdin exits zero even after invalid commands. Native -c
@@ -20827,8 +20827,8 @@ data:
           }
           commit_owned_prefix_reconciliation
         }
-        
-        
+
+
         fabric_transit_pod_cidrs() {
           # Only exact observed allocations of declared non-local fabric members.
           # A private transport hop may carry those members' un-SNATed Pod packets.
@@ -20838,7 +20838,7 @@ data:
             .items[]? | select(.metadata.name as $n | $members | index($n) != null) |
             .spec.ipam.pools.allocated[]?.cidrs[]?' "${cilium_nodes}" | sort -u
         }
-        
+
         fabric_rr_transit_allowed_ips() {
           transit_allowed=$1
           if ! allocation_snapshot_authoritative; then
@@ -20853,7 +20853,7 @@ data:
           done
           printf '%s\n' "${transit_allowed}"
         }
-        
+
         fabric_spoke_allowed_ips() {
           spoke_target=$1
           spoke_current=$2
@@ -20881,7 +20881,7 @@ data:
             join(",")
           ' "${cilium_nodes}"
         }
-        
+
         fabric_allocation_snapshot_hash() {
           # Reload on ownership/observation changes as well as CIDR changes. Missing
           # allocation fields are unknown, while an observed empty array is authority.
@@ -20901,7 +20901,7 @@ data:
               else {type: type} end)
           }] | sort_by(.name)' "${cilium_nodes}" | sha256sum | awk '{print $1}'
         }
-        
+
         frr_configured_prefixes() {
           config_status="$(mktemp)"
           config_metadata="$(mktemp)"
@@ -20930,7 +20930,7 @@ data:
           cat "${config_metadata}"
           rm -f "${config_status}" "${config_metadata}"
         }
-        
+
         # Exact R640 boundary prefix-list, derived from the accepted local ownership
         # computed by apply_fabric (current allocations plus the last-known ledger).
         # Do not read Node.spec.podCIDR again or invent a second ownership registry.
@@ -20961,7 +20961,7 @@ data:
           printf '%s\n' "${vip_exports}" | jq -r 'to_entries[] | "ip prefix-list ROS-R640-SERVICE-OUT seq \(100000 + (.key + 1) * 10) permit \(.value)"'
           echo 'ip prefix-list ROS-R640-SERVICE-OUT seq 200000 deny any'
         }
-        
+
         verify_routeros_boundary_exports() {
           rendered_export_rules="$(routeros_boundary_owned_prefix_lines)" || return 1
           desired_export_rules="$(printf '%s\n' "${rendered_export_rules}" | jq -Rsc '
@@ -20977,7 +20977,7 @@ data:
             all(.[]; type == "array" and rules == $expected)
           ' >/dev/null
         }
-        
+
         apply_routeros_boundary_batch() {
           routeros_batch="$(cat)"
           # Native -c fails on command errors; interactive stdin can exit zero after
