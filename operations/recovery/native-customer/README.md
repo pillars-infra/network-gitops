@@ -4,6 +4,18 @@ Use only after the customer explicitly authorizes native delivery and the origin
 writers have completed their handoff. Preserve private artifacts and checkpoints.
 Customer UIDs, credentials, topology and rendered units stay in private custody.
 
+For an existing worker whose active CRI CNI configuration already selects Cilium
+but has lost its Cilium DaemonSet selector label, first verify the CRI's actual
+configuration directory, absence of another active primary CNI, kernel/BPF and
+cgroup prerequisites, existing CiliumNode identity and compatible pool capacity.
+Apply `cilium-primary-label.patch.json` to that exact Node only after adding
+UID and resourceVersion tests to the private patch. Use server-side dry-run,
+then read back the label and wait for the existing native-owned DaemonSet to
+restore its agent. Verify a real Pod sandbox, allocated address, cross-node
+service/DNS and external traffic. Preserve the prior label state for a bounded
+rollback if enrollment fails. This does not authorize changing a foreign CNI,
+Node identity, pool ranges, kube-proxy mode or unrelated scheduling labels.
+
 For the existing `advanced-fabric-controller` Deployment, append the two pointers
 in `controller-memory-policy.json` to its recipe resource's approved pointers.
 Keep every document and other recipe field unchanged. Plan and install this
