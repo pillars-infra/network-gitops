@@ -218,6 +218,16 @@ spec:
     - {port: 24443, protocol: TCP}
     - {port: 24444, protocol: UDP}
   egress:
+  # Direct listener egress can re-enter the node's public TLS hostPort.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: among-clusters
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: among-clusters-edge
+    ports:
+    - {port: 8444, protocol: TCP}
   - to:
     - namespaceSelector:
         matchLabels: {kubernetes.io/metadata.name: kube-system}
