@@ -1,0 +1,4 @@
+[
+  "/spec/template/spec/containers/0/resources/limits/memory",
+  "/spec/template/spec/containers/0/resources/requests/memory"
+]
