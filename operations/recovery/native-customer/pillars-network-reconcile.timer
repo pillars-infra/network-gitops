@@ -1,0 +1,12 @@
+[Unit]
+Description=Reconcile the approved customer network recipe
+
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=15s
+RandomizedDelaySec=15s
+Unit=pillars-network-reconcile.service
+
+[Install]
+WantedBy=timers.target

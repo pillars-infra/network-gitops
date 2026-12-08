@@ -1,0 +1,27 @@
+# Existing native customer recovery
+
+Use only after the customer explicitly authorizes native delivery and the original
+writers have completed their handoff. Preserve private artifacts and checkpoints.
+Customer UIDs, credentials, topology and rendered units stay in private custody.
+
+For the existing `advanced-fabric-controller` Deployment, append the two pointers
+in `controller-memory-policy.json` to its recipe resource's approved pointers.
+Keep every document and other recipe field unchanged. Plan and install this
+policy-only amendment with the existing native engine and reviewed plan digest.
+After it commits, use it as the baseline and apply `controller-memory.patch.json`
+to that Deployment document. Plan and install the value upgrade separately.
+Retain the previous recipe and catalog for explicit native rollback. Do not edit
+the installation record to grant authority or force conflicting fields.
+
+Use the existing customer-owned systemd timer primitive for ongoing replay.
+Render the service template with verified absolute local paths and the successful
+plan digest. Keep its configuration, artifacts and binary root-owned and read-only
+to the unit. Only the checkpoint and receipt directories are writable. Validate
+the rendered units with `systemd-analyze verify` before enabling the timer.
+Reconcile finishes before the next five-minute interval starts; the existing
+cluster Lease and native state lock also remain mandatory. A changed recipe
+requires a newly reviewed digest and corresponding unit update.
+
+Read back the committed recipe, verify all owned workloads and inspect the actual
+customer CLI/API paths. Native delivery, timer activation and Kubernetes Ready
+are separate evidence; none establishes consumer traffic on its own.

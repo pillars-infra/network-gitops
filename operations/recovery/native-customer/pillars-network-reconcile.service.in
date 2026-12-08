@@ -1,0 +1,20 @@
+[Unit]
+Description=Pillars customer network reconciliation
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=@INSTALLER@ install --kubeconfig @KUBECONFIG@ --config @CONFIG@ --state-dir @STATE_DIR@ --receipt @RECEIPT_DIR@/latest.json --approve --expect-digest @PLAN_DIGEST@ --timeout 1800
+TimeoutStartSec=1860
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+ReadWritePaths=@STATE_DIR@ @RECEIPT_DIR@
+StandardOutput=append:@RECEIPT_DIR@/native.stdout.log
+StandardError=append:@RECEIPT_DIR@/native.stderr.log
