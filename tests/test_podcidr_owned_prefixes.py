@@ -34,7 +34,7 @@ def run_helper(tmp_path, nodes, previous=None, desired='10.42.1.0/24\n10.68.1.0/
     helper = tmp_path/'helper.sh'
     helper.write_text(source()['data']['owned-prefixes.sh'])
     inventory = tmp_path/'inventory.json'
-    inventory.write_text(json.dumps({'nodes': [{'name': n} for n in (members or [node_name, 'other'])], 'routeServers': []}))
+    inventory.write_text(json.dumps({'nodes': [{'name': n, 'asn': 65001 + i} for i, n in enumerate(members or [node_name, 'other'])], 'routeServers': []}))
     helper.write_text(helper.read_text().replace('/config/inventory.json', str(inventory)))
     snapshot = tmp_path/'snapshot.json'
     snapshot.write_text(json.dumps({'items': nodes}))
@@ -156,7 +156,62 @@ fabric_peer_next_hop 192.0.2.4
     for mode, address in [('IDENTITY', '192.0.2.1'), ('TRANSPORT', '192.0.2.2'), ('INTERCONNECT', '192.0.2.3')]:
         assert f'route-map POD-FABRIC-RR-{mode}-OUT permit 10\nmatch ip address prefix-list POD-FABRIC-OUT\nset ip next-hop {address}' in result.stdout
         assert f'no route-map POD-FABRIC-RR-{mode}-OUT permit 20' in result.stdout
-    assert result.stdout.endswith('no neighbor 192.0.2.4 attribute-unchanged next-hop\nneighbor 192.0.2.4 next-hop-self force\n')
+    assert result.stdout.endswith('no neighbor 192.0.2.4 attribute-unchanged next-hop\nneighbor 192.0.2.4 next-hop-self force\nneighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in\n')
+
+
+def test_allocated_prefix_requires_its_actual_origin_even_through_transit(tmp_path):
+    result, _, _ = run_helper(tmp_path,
+        [node(cidrs=['10.68.1.0/24']), node('other', ['10.68.2.0/24'])],
+        program='fabric_route_server_next_hop_maps 192.0.2.1 192.0.2.2 192.0.2.3\nfabric_peer_next_hop 192.0.2.4\n')
+    assert result.returncode == 0, result.stderr
+    text = result.stdout
+    assert 'bgp as-path access-list POD-FABRIC-ALLOC-AS-65002 seq 5 permit _65002$' in text
+    assert 'ip prefix-list POD-FABRIC-ALLOC-AS-65002 seq 10 permit 10.68.2.0/24' in text
+    assert ('route-map POD-FABRIC-ALLOC-IN permit 30\n'
+            'match ip address prefix-list POD-FABRIC-ALLOC-AS-65002\n'
+            'match as-path POD-FABRIC-ALLOC-AS-65002\nexit\n'
+            'route-map POD-FABRIC-ALLOC-IN deny 40\n'
+            'match ip address prefix-list POD-FABRIC-ALLOC-AS-65002\nexit') in text
+    assert text.index('POD-FABRIC-ALLOC-IN deny 40') < text.index('POD-FABRIC-ALLOC-IN permit 65000')
+    assert 'route-map POD-FABRIC-ALLOC-IN permit 65000\nmatch ip address prefix-list POD-FABRIC-OUT\nexit' in text
+
+
+@pytest.mark.parametrize('unknown', ['missing-owner', 'conflicting-prefix'])
+def test_unknown_import_authority_does_not_replace_or_detach_existing_policy(tmp_path, unknown):
+    remote = node('other', ['10.68.2.0/24'])
+    if unknown == 'missing-owner':
+        remote['metadata'].pop('ownerReferences')
+    else:
+        remote['spec']['ipam']['pools']['allocated'][0]['cidrs'] = ['10.68.1.0/24']
+    result, _, _ = run_helper(tmp_path, [node(cidrs=['10.68.1.0/24']), remote],
+        program='fabric_route_server_next_hop_maps 192.0.2.1 192.0.2.2 192.0.2.3\nfabric_peer_next_hop 192.0.2.4\n')
+    assert result.returncode == 0, result.stderr
+    assert 'POD-FABRIC-ALLOC-IN' not in result.stdout
+
+
+def test_import_policy_readback_checks_bgp_rules_not_other_daemon_or_exit_code(tmp_path):
+    expected = {'sequenceNumber': 65000, 'type': 'permit',
+                'matchClauses': ['ip address prefix-list POD-FABRIC-OUT'], 'setClauses': []}
+    zebra = json.dumps({'ZEBRA': {'POD-FABRIC-ALLOC-IN': {'rules': [expected]}}})
+    wrong = json.dumps({'BGP': {'POD-FABRIC-ALLOC-IN': {'rules': []}}})
+    result, state, _ = run_helper(tmp_path, [node(cidrs=[])], program=f'''
+fabric_allocation_import_maps >/dev/null
+host() {{ printf '%s\\n' '{zebra}' '{wrong}'; }}
+verify_fabric_allocation_import_policy
+''')
+    assert result.returncode != 0 and state is None
+
+
+def test_import_policy_readback_accepts_exact_bgp_rules_in_multi_daemon_json(tmp_path):
+    rule = {'sequenceNumber': 65000, 'type': 'permit',
+            'matchClauses': ['ip address prefix-list POD-FABRIC-OUT'], 'setClauses': []}
+    observed = json.dumps({'BGP': {'POD-FABRIC-ALLOC-IN': {'rules': [rule]}}})
+    result, _, _ = run_helper(tmp_path, [node(cidrs=[])], program=f'''
+fabric_allocation_import_maps >/dev/null
+host() {{ printf '%s\\n' '{{"ZEBRA":{{}}}}' '{observed}'; }}
+verify_fabric_allocation_import_policy
+''')
+    assert result.returncode == 0, result.stderr
 
 
 def test_authenticated_helper_mount_and_configuration_before_workload_stages():
