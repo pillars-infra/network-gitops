@@ -1,0 +1,16 @@
+{
+  "apiVersion": "recovery.re8ch.com/v1alpha1",
+  "kind": "CustomerConnectionEndpoints",
+  "spec": {
+    "consumerLocation": "re8ch-cluster-workload",
+    "endpoints": {
+      "among": "https://pillars-network-among-api.among-clusters.svc.cluster.local:8443",
+      "edgectl": "https://pillars-network-publicedge-api.regional-routing.svc.cluster.local:8443",
+      "fabricctl": "https://pillars-network-fabric-api.kube-system.svc.cluster.local:8443"
+    },
+    "transport": "existing-Service-TLS",
+    "identity": "export-existing-customer-identity",
+    "verification": "authenticate-from-real-customer-workload",
+    "loopbackEndpointsAllowed": false
+  }
+}
