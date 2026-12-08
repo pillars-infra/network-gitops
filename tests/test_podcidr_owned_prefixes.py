@@ -214,6 +214,54 @@ verify_fabric_allocation_import_policy
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize('bindings', ['',
+    'router bgp 65002 vrf foreign\n neighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in',
+    ' neighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in\n neighbor 192.0.2.5 route-map POD-FABRIC-ALLOC-IN in'])
+def test_valid_import_rules_without_exact_peer_bindings_cannot_commit(tmp_path, bindings):
+    rule = {'sequenceNumber': 65000, 'type': 'permit',
+            'matchClauses': ['ip address prefix-list POD-FABRIC-OUT'], 'setClauses': []}
+    observed = json.dumps({'BGP': {'POD-FABRIC-ALLOC-IN': {'rules': [rule]}}})
+    result, state, _ = run_helper(tmp_path, [node(cidrs=[])],
+        configured='router bgp 4200010001\n' + bindings + '\n', program=f'''
+fabric_allocation_import_maps >/dev/null
+fabric_allocation_import_peers=192.0.2.4
+host() {{
+  case "$*" in
+    *'show route-map '*) printf '%s\\n' '{observed}' ;;
+    *'show running-config'*) cat "$TEST_FRR_CONFIG" ;;
+    *) return 1 ;;
+  esac
+}}
+verify_fabric_allocation_import_policy
+''')
+    assert result.returncode != 0 and state is None
+
+
+def test_exact_default_asn_import_binding_passes_independent_readback(tmp_path):
+    rule = {'sequenceNumber': 65000, 'type': 'permit',
+            'matchClauses': ['ip address prefix-list POD-FABRIC-OUT'], 'setClauses': []}
+    observed = json.dumps({'BGP': {'POD-FABRIC-ALLOC-IN': {'rules': [rule]}}})
+    config = ('router bgp 4200010001\n address-family ipv4 unicast\n'
+              ' neighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in\n'
+              ' neighbor 192.0.2.5 password not-retained-in-metadata\n')
+    result, _, _ = run_helper(tmp_path, [node(cidrs=[])], configured=config, program=f'''
+fabric_allocation_import_maps >/dev/null
+fabric_allocation_import_peers=192.0.2.4
+host() {{
+  case "$*" in
+    *'show route-map '*) printf '%s\\n' '{observed}' ;;
+    *'show running-config'*) cat "$TEST_FRR_CONFIG" ;;
+    *) return 1 ;;
+  esac
+}}
+verify_fabric_allocation_import_policy
+frr_configured_prefixes
+''')
+    assert result.returncode == 0, result.stderr
+    assert 'import-peer 192.0.2.4' in result.stdout
+    assert 'not-retained-in-metadata' not in result.stdout
+
+
 def test_authenticated_helper_mount_and_configuration_before_workload_stages():
     cm = source()
     helper = cm['data']['owned-prefixes.sh']
@@ -569,3 +617,23 @@ printf 'configure terminal\\nend\\n' | apply_owned_frr_batch
     result, state, _ = run_helper(tmp_path, [node(cidrs=[])], previous, desired='',
                                   configured='router bgp 4200010001\n address-family ipv4 unicast\n  network 10.68.12.0/24\n', program=program)
     assert result.returncode != 0 and state == previous
+
+
+@pytest.mark.parametrize('refresh_failure', [False, True])
+def test_only_verified_import_peers_receive_soft_inbound_refresh_before_commit(tmp_path, refresh_failure):
+    program = '''
+fabric_allocation_import_ready=true
+fabric_allocation_import_peers='192.0.2.4
+192.0.2.5'
+verify_owned_prefix_reconciliation() { :; }
+host() {
+  printf '%s\\n' "$*" >> "$CALLS"
+  case "$*" in *'clear bgp 192.0.2.5 soft in'*) return FAILURE ;; esac
+}
+printf 'neighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in\\nneighbor 192.0.2.5 route-map POD-FABRIC-ALLOC-IN in\\n' | apply_owned_frr_batch
+'''.replace('FAILURE', '1' if refresh_failure else '0')
+    result, state, calls = run_helper(tmp_path, [node(cidrs=[])], desired='', program=program)
+    assert (result.returncode != 0) == refresh_failure
+    assert (state is None) == refresh_failure
+    refreshes = [line for line in calls.splitlines() if 'clear bgp' in line]
+    assert refreshes == ['vtysh -c clear bgp 192.0.2.4 soft in', 'vtysh -c clear bgp 192.0.2.5 soft in']
