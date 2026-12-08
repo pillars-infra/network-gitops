@@ -637,3 +637,24 @@ printf 'neighbor 192.0.2.4 route-map POD-FABRIC-ALLOC-IN in\\nneighbor 192.0.2.5
     assert (state is None) == refresh_failure
     refreshes = [line for line in calls.splitlines() if 'clear bgp' in line]
     assert refreshes == ['vtysh -c clear bgp 192.0.2.4 soft in', 'vtysh -c clear bgp 192.0.2.5 soft in']
+
+
+@pytest.mark.parametrize('already_exists', [False, True])
+def test_aspath_bootstrap_deletes_only_positively_existing_owned_list(tmp_path, already_exists):
+    name = 'POD-FABRIC-ALLOC-AS-65001'
+    config = ('bgp as-path access-list PROVIDER seq 5 permit .*\n'
+              + (f'bgp as-path access-list {name} seq 5 permit _65001$\n' if already_exists else '')
+              + 'router bgp 4200010001\n')
+    result, _, calls = run_helper(tmp_path, [node(cidrs=['10.68.1.0/24'])],
+                                  configured=config, program='fabric_allocation_import_maps\n')
+    assert result.returncode == 0, result.stderr
+    assert (f'no bgp as-path access-list {name}\n' in result.stdout) == already_exists
+    assert f'bgp as-path access-list {name} seq 5 permit _65001$' in result.stdout
+    assert 'PROVIDER' not in result.stdout
+    assert 'show running-config' in calls
+
+
+def test_import_bootstrap_config_read_failure_emits_no_destructive_commands(tmp_path):
+    result, state, _ = run_helper(tmp_path, [node(cidrs=['10.68.1.0/24'])],
+        program='host() { return 1; }\nfabric_allocation_import_maps\n')
+    assert result.returncode != 0 and not result.stdout and state is None
