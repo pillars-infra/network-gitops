@@ -1,7 +1,10 @@
-# The existing outer-SNI DNAT enters on loopback. TLS stays at the Gateway.
+# Preserve Kubernetes TLS end to end; application TLS stays at the Gateway.
 frontend re8ch_public_tls_loopback
     bind 127.0.0.1:443
     mode tcp
+    tcp-request inspect-delay 5s
+    tcp-request content accept if { req.ssl_hello_type 1 }
+    use_backend re8ch_k3s_controlplane if { req.ssl_sni -i kube-api.service.re8ch.com kube-api.re8ch.com }
     default_backend re8ch_public_tls_gateway
 
 backend re8ch_public_tls_gateway
