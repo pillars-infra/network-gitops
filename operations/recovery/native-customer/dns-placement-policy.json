@@ -1,0 +1,17 @@
+{
+  "apiVersion": "recovery.re8ch.com/v1alpha1",
+  "kind": "CustomerDNSPlacementRecovery",
+  "spec": {
+    "replicas": 3,
+    "minimumDistinctVerifiedNodes": 3,
+    "excludeOnlyPositivelyImpairedTransportNode": true,
+    "requireUDPQueryAndReplyEvidence": true,
+    "requireRealConsumerAcceptance": true,
+    "upgradePointers": [
+      "/spec/replicas",
+      "/spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values"
+    ],
+    "delivery": "native-two-phase-upgrade",
+    "preserveServiceAndTLSIdentities": true
+  }
+}
