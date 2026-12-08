@@ -9,9 +9,11 @@
     "requireRealConsumerAcceptance": true,
     "upgradePointers": [
       "/spec/replicas",
-      "/spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values"
+      "/spec/template/spec/affinity/nodeAffinity/requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values/1"
     ],
     "delivery": "native-two-phase-upgrade",
-    "preserveServiceAndTLSIdentities": true
+    "preserveServiceAndTLSIdentities": true,
+    "preserveNodeSelectorArrayShape": true,
+    "requireExactlyThreeEffectiveNodes": true
   }
 }
