@@ -32,6 +32,11 @@ def compact(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+def reject_native_handoff(configmap: dict) -> None:
+    if "infra.pillars.io/adoption-handoff" in configmap.get("metadata", {}).get("annotations", {}):
+        raise ValueError("legacy writer handed off to native product; native conditional rollback must release its marker first")
+
+
 def assert_state_target(state, contract):
     target=contract["spec"]["target"]
     if state.get("clusterRef", "re8ch") != target["cluster"]:
@@ -40,12 +45,27 @@ def assert_state_target(state, contract):
         raise ValueError("accepted state belongs to another cluster binding")
 
 
-def accepted_bundle(configmap: Path, contract_path: Path, allow_blocked: bool = False) -> dict[str, str]:
+def adopt_atlantic_mail_control_projection(state, contract):
+    """Translate the one historical main-control projection to its real target."""
+    target = contract["spec"]["target"]
+    if (contract["metadata"]["name"] == "networking-native-atlantic-mail-system"
+            and state.get("releaseId") == contract["metadata"]["name"]
+            and target.get("cluster") == "re8ch-atlantic"
+            and target.get("clusterBindingDigest") == "6a2cfe0779c51332a5b7da74a89fadde6252a48305f57d481208697fb2886fd2"
+            and "clusterRef" not in state
+            and "clusterBindingDigest" not in state
+            and state.get("bundleReference") == "oci://ghcr.io/pillars-infra/network-gitops-release/networking-native-atlantic-mail-system"):
+        state["clusterRef"] = target["cluster"]
+        state["clusterBindingDigest"] = target["clusterBindingDigest"]
+
+
+def accepted_bundle(configmap: Path, contract_path: Path, allow_blocked: bool = False, control_action: str | None = None) -> dict[str, str]:
     """Resolve a replay from durable acceptance, never from an arbitrary caller URL."""
     contract = yaml.safe_load(contract_path.read_text())
     validate_schema(contract, "release-contract.schema.json")
     release_id = contract["metadata"]["name"]
     cm = json.loads(configmap.read_text())
+    reject_native_handoff(cm)
     if (cm.get("metadata", {}).get("name") != state_configmap_name(release_id)
             or cm.get("metadata", {}).get("namespace") != contract["spec"]["target"]["namespace"]):
         raise ValueError("accepted state ConfigMap does not match the release target")
@@ -54,7 +74,9 @@ def accepted_bundle(configmap: Path, contract_path: Path, allow_blocked: bool = 
     assert_state_target(state, contract)
     if state["releaseId"] != release_id:
         raise ValueError("accepted state belongs to another release")
-    if (state["blocked"] and not allow_blocked) or state.get("suspended"):
+    if control_action not in {None, "suspend", "resume"}:
+        raise ValueError("unsupported writer control action")
+    if (state["blocked"] and not allow_blocked) or (state.get("suspended") and control_action not in {"suspend", "resume"}):
         raise ValueError("release is blocked or suspended")
     accepted = state.get("acceptedDigest", state.get("acceptedDigest", state.get("healthyDigest")))
     if accepted != state["appliedDigest"]:
@@ -69,6 +91,7 @@ def accepted_bundle(configmap: Path, contract_path: Path, allow_blocked: bool = 
 
 def hydrate(configmap: Path, state_dir: Path, release_id: str, contract_path: Path | None = None) -> None:
     cm = json.loads(configmap.read_text())
+    reject_native_handoff(cm)
     if contract_path:
         contract=yaml.safe_load(contract_path.read_text())
         if cm.get("metadata",{}).get("name") != state_configmap_name(release_id) or cm.get("metadata",{}).get("namespace") != contract["spec"]["target"]["namespace"]:
@@ -84,7 +107,9 @@ def hydrate(configmap: Path, state_dir: Path, release_id: str, contract_path: Pa
         if state.get('clusterBindingDigest') and not contract_path:
             raise ValueError('bound state hydrate requires its contract')
         if contract_path:
-            assert_state_target(state, yaml.safe_load(contract_path.read_text()))
+            contract = yaml.safe_load(contract_path.read_text())
+            adopt_atlantic_mail_control_projection(state, contract)
+            assert_state_target(state, contract)
         (state_dir / "state" / f"{release_id}.json").write_text(compact(state))
     if "last-result.json" in data:
         result = json.loads(data["last-result.json"])
@@ -157,6 +182,7 @@ def persist(state_dir: Path, release_id: str, namespace: str, result_path: Path,
 def state_patch(configmap: Path, state_dir: Path, release_id: str, result_path: Path, output: Path, contract_path: Path | None = None) -> None:
     """Persist changed state even after failure, without overwriting concurrent edits."""
     cm = json.loads(configmap.read_text())
+    reject_native_handoff(cm)
     metadata = cm.get("metadata", {})
     if metadata.get("name") != state_configmap_name(release_id) or not metadata.get("resourceVersion"):
         raise ValueError("state patch requires the original release ConfigMap and resourceVersion")
@@ -166,6 +192,7 @@ def state_patch(configmap: Path, state_dir: Path, release_id: str, result_path: 
     state_path = state_dir / "state" / f"{release_id}.json"
     original = cm.get("data", {})
     changed = {}
+    result = {}
     if state_path.exists():
         state = json.loads(state_path.read_text())
         validate_schema(state, "release-accepted-state.schema.json")
@@ -174,7 +201,9 @@ def state_patch(configmap: Path, state_dir: Path, release_id: str, result_path: 
         if contract:
             assert_state_target(state, contract)
             prior=json.loads(original.get('accepted-state.json','{}'))
-            if prior:assert_state_target(prior,contract)
+            if prior:
+                adopt_atlantic_mail_control_projection(prior, contract)
+                assert_state_target(prior,contract)
         if state["releaseId"] != release_id:
             raise ValueError("state patch belongs to another release")
         if state != json.loads(original.get("accepted-state.json", "{}")):
@@ -187,7 +216,18 @@ def state_patch(configmap: Path, state_dir: Path, release_id: str, result_path: 
         if result != json.loads(original.get("last-result.json", "{}")):
             changed["last-result.json"] = compact(result)
     if changed:
-        output.write_text(compact({"metadata": {"resourceVersion": metadata["resourceVersion"]}, "data": changed}))
+        patch_metadata = {"resourceVersion": metadata["resourceVersion"]}
+        if metadata.get("uid"):
+            patch_metadata["uid"] = metadata["uid"]
+        if (changed.get("accepted-state.json") and result_path.exists()
+                and result.get("outcome") == "healthy"
+                and result.get("health", {}).get("reason") == "suspend state recorded"
+                and state.get("suspended") is True):
+            if not metadata.get("uid"):
+                raise ValueError("writer handoff suspension requires the original state ConfigMap UID")
+            patch_metadata["annotations"] = {
+                "infra.pillars.io/handoff-protocol": "suspended-state-cas-marker/v1"}
+        output.write_text(compact({"metadata": patch_metadata, "data": changed}))
     else:
         output.unlink(missing_ok=True)
 
@@ -217,6 +257,7 @@ def main() -> int:
     accepted.add_argument("--configmap", type=Path, required=True)
     accepted.add_argument("--contract", type=Path, required=True)
     accepted.add_argument("--allow-blocked", action="store_true")
+    accepted.add_argument("--control-action", choices=["suspend", "resume"])
     patch = sub.add_parser("state-patch")
     patch.add_argument("--configmap", type=Path, required=True)
     patch.add_argument("--state-dir", type=Path, required=True)
@@ -228,7 +269,7 @@ def main() -> int:
     if args.command == "hydrate": hydrate(args.configmap, args.state_dir, args.release_id, args.contract)
     elif args.command == "request": request(args.contract, args.metadata, args.state_dir, args.reference, args.digest, args.output, args.action, args.force_object, args.replay_only)
     elif args.command == "persist": persist(args.state_dir, args.release_id, args.namespace, args.result, args.output, args.contract)
-    elif args.command == "accepted-bundle": print(compact(accepted_bundle(args.configmap, args.contract, args.allow_blocked)))
+    elif args.command == "accepted-bundle": print(compact(accepted_bundle(args.configmap, args.contract, args.allow_blocked, args.control_action)))
     elif args.command == "state-patch": state_patch(args.configmap, args.state_dir, args.release_id, args.result, args.output, args.contract)
     else: print(state_configmap_name(args.release_id))
     return 0

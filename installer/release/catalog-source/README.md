@@ -1,0 +1,14 @@
+This directory is the release gate for the complete product catalog. A candidate
+publish must contain `lock.json` and its exact flat `*.bundle.json` files.
+
+The lock must declare `localOnly: false`, include management and edge profiles,
+and use the literal `${PILLARS_TASK_IMAGE}` for `taskImage`. The release job binds
+that field to the multiarch task digest built from the same tagged source.
+Each bundleUrl must name its flat asset on this exact installer-v release,
+with matching files present here for independent asset publication. Local bundleFile
+references are forbidden in public locks. Every component bundle digest is verified, and local or mutable image references
+are rejected. No foundation-only fallback is published as a complete product.
+
+The lock and bundles are populated only after anonymous component-image pulls and
+full-profile acceptance. Missing inputs intentionally block candidate publication.
+Python is used only by the release builder, never by the customer runtime.

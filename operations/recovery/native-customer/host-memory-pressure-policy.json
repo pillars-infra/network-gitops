@@ -1,0 +1,21 @@
+{
+  "apiVersion": "recovery.re8ch.com/v1alpha1",
+  "kind": "HostMemoryPressurePolicy",
+  "spec": {
+    "setting": "vm.swappiness",
+    "expectedCurrentValue": 0,
+    "recoveryValue": 20,
+    "preconditions": {
+      "existingSwapRequired": true,
+      "memoryPressureObserved": true,
+      "fileIOPressureObserved": true,
+      "k3sSwapCgroupMustAllowSwap": true
+    },
+    "verification": [
+      "readBackEffectiveSetting",
+      "observeMemoryAndIOPressure",
+      "verifyNodeHeartbeatsAndNetworkWorkloads",
+      "repeatRealCustomerTraffic"
+    ]
+  }
+}

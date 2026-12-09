@@ -29,6 +29,8 @@ spec:
     - peering.re8ch.com/ManagedAccessGrant
     - peering.re8ch.com/Peer
     - peering.re8ch.com/PeerPolicy
+    - rbac.authorization.k8s.io/Role
+    - rbac.authorization.k8s.io/RoleBinding
     objectNames:
     - artc-default-kubernetes-re8ch-artc
     - artc-headlamp-admin
@@ -41,6 +43,7 @@ spec:
     - re8ch-atlantic-headlamp-admin
     - re8ch-atlantic-kubernetes-api
     - re8ch-atlantic-networking-mail-system
+    - re8ch-cloud-platform-atlantic-broker
     - re8ch-mihomos-egress
     - re8ch-qwen
     - re8ch-sijie
@@ -62,8 +65,10 @@ spec:
     - peering.re8ch.com/PeerPolicy/byoc-pilot/qwen-kubernetes-api
     - peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-atlantic-kubernetes-api
     - peering.re8ch.com/PeerPolicy/byoc-pilot/re8ch-mihomos-egress
+    - rbac.authorization.k8s.io/Role/byoc-pilot/re8ch-cloud-platform-atlantic-broker
+    - rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-broker
   inventory:
-    digest: sha256:2014b7539fb3b9dcf25981f426c7bb28063d64f4f6aeacd3dc39e6261fce7c1d
+    digest: sha256:124c4f8daf124fbe654cf85c5e8eb749b8c6a0a04620c737d9669545f1a24d79
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300

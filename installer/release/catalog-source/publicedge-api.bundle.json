@@ -1,0 +1,344 @@
+{
+  "schemaVersion": 1,
+  "componentId": "publicedge-api",
+  "resources": [
+    {
+      "resourceId": "v1/ServiceAccount/pillars-system/publicedge-api-publicedge-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {
+          "name": "publicedge-api-publicedge-api",
+          "namespace": "pillars-system"
+        },
+        "automountServiceAccountToken": false
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/publicedge-api-publicedge-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "Role",
+        "metadata": {
+          "name": "publicedge-api-publicedge-api",
+          "namespace": "pillars-system"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "configmaps"
+            ],
+            "resourceNames": [
+              "public-edge-runtime"
+            ],
+            "verbs": [
+              "get",
+              "patch"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/publicedge-api-publicedge-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "RoleBinding",
+        "metadata": {
+          "name": "publicedge-api-publicedge-api",
+          "namespace": "pillars-system"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Role",
+          "name": "publicedge-api-publicedge-api"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "publicedge-api-publicedge-api",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/publicedge-api-publicedge-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "publicedge-api-publicedge-api",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "type": "ClusterIP",
+          "selector": {
+            "app.kubernetes.io/name": "publicedge-api-publicedge-api"
+          },
+          "ports": [
+            {
+              "name": "https",
+              "port": 8443,
+              "targetPort": "https"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apps/v1/Deployment/pillars-system/publicedge-api-publicedge-api",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "publicedge-api-publicedge-api",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "replicas": 1,
+          "strategy": {
+            "type": "Recreate",
+            "rollingUpdate": null
+          },
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "publicedge-api-publicedge-api"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "publicedge-api-publicedge-api"
+              }
+            },
+            "spec": {
+              "serviceAccountName": "publicedge-api-publicedge-api",
+              "automountServiceAccountToken": false,
+              "securityContext": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "containers": [
+                {
+                  "name": "api",
+                  "image": "ghcr.io/pillars-infra/public-edge-manager-api@sha256:2a424c229649d74beb5841a32cc674b80e6623b6cc624f3916adcd9b57ed53f5",
+                  "imagePullPolicy": "IfNotPresent",
+                  "args": [
+                    "--listen",
+                    "0.0.0.0:8443",
+                    "--tls-cert",
+                    "/tls/tls.crt",
+                    "--tls-key",
+                    "/tls/tls.key",
+                    "--auth-file",
+                    "/auth/auth.json",
+                    "--kubernetes-url",
+                    "https://kubernetes.default.svc:443",
+                    "--kubernetes-ca",
+                    "/var/run/pillars-kubernetes/ca.crt",
+                    "--serviceaccount-token-file",
+                    "/var/run/pillars-kubernetes/token",
+                    "--namespace",
+                    "pillars-system",
+                    "--runtime-configmap",
+                    "public-edge-runtime"
+                  ],
+                  "ports": [
+                    {
+                      "name": "https",
+                      "containerPort": 8443
+                    }
+                  ],
+                  "readinessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/openapi.json",
+                      "port": "https"
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/openapi.json",
+                      "port": "https"
+                    },
+                    "initialDelaySeconds": 5
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "500m",
+                      "memory": "128Mi"
+                    },
+                    "requests": {
+                      "cpu": "25m",
+                      "memory": "48Mi"
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "identity",
+                      "mountPath": "/var/run/pillars-kubernetes",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "auth",
+                      "mountPath": "/auth",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "tls",
+                      "mountPath": "/tls",
+                      "readOnly": true
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "identity",
+                  "projected": {
+                    "defaultMode": 288,
+                    "sources": [
+                      {
+                        "serviceAccountToken": {
+                          "path": "token",
+                          "expirationSeconds": 3600
+                        }
+                      },
+                      {
+                        "configMap": {
+                          "name": "kube-root-ca.crt",
+                          "items": [
+                            {
+                              "key": "ca.crt",
+                              "path": "ca.crt"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "auth",
+                  "secret": {
+                    "secretName": "publicedge-api-auth",
+                    "defaultMode": 288,
+                    "items": [
+                      {
+                        "key": "auth.json",
+                        "path": "auth.json"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "tls",
+                  "secret": {
+                    "secretName": "publicedge-api-tls",
+                    "defaultMode": 288,
+                    "items": [
+                      {
+                        "key": "tls.crt",
+                        "path": "tls.crt"
+                      },
+                      {
+                        "key": "tls.key",
+                        "path": "tls.key"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ServiceAccount/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/Role/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/RoleBinding/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/publicedge-api-publicedge-api",
+      "jsonPointer": "/spec/template/spec/containers/0/args/15",
+      "expectedBase": "pillars-system"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "deployment-ready",
+      "resourceId": "apps/v1/Deployment/pillars-system/publicedge-api-publicedge-api",
+      "timeoutSeconds": 240
+    }
+  ],
+  "excludedHelmResources": []
+}

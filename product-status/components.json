@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-05T22:38:33.921507+00:00",
+  "components": [
+    {
+      "id": "publicedge",
+      "repository": "https://github.com/pillars-infra/public-edge-manager",
+      "release": {
+        "tag": "api-v0.1.0-candidate.1",
+        "url": "https://github.com/pillars-infra/public-edge-manager/releases/tag/api-v0.1.0-candidate.1",
+        "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda"
+      },
+      "documentation": {
+        "openapiURL": "https://github.com/pillars-infra/public-edge-manager/releases/download/api-v0.1.0-candidate.1/openapi.json",
+        "scalarURL": null,
+        "runtimeScalarPath": "/docs",
+        "docsURL": "https://github.com/pillars-infra/public-edge-manager/blob/71562bec634621da149b4f9bcf289568bd186bda/api/openapi.yaml"
+      },
+      "checks": {
+        "artifact": {
+          "state": "pass",
+          "scope": "anonymous published manifest + OpenAPI/native CLI/chart asset SHA256; not registry pull/signature/liveAPI",
+          "evidenceURL": "https://github.com/pillars-infra/public-edge-manager/actions/runs/47577884630",
+          "checkedAt": "2026-12-05T22:37:38.532802+00:00",
+          "expiresAt": "2026-12-06T22:37:38.532822+00:00",
+          "assetsVerified": 5
+        },
+        "openapiDocument": {
+          "state": "pass",
+          "scope": "released OpenAPI document validation and exact semantic equality with this checkout; not live API",
+          "evidenceURL": "https://github.com/pillars-infra/public-edge-manager/actions/runs/47577884630",
+          "checkedAt": "2026-12-05T22:37:38.831301+00:00",
+          "expiresAt": "2026-12-06T22:37:38.831315+00:00"
+        },
+        "apiContract": {
+          "state": "pass",
+          "scope": "native Rust API behavior unit tests; not HTTP/Kubernetes/live or full write lifecycle",
+          "evidenceURL": "https://github.com/pillars-infra/public-edge-manager/actions/runs/47577884630",
+          "checkedAt": "2026-12-05T22:37:38.833216+00:00",
+          "expiresAt": "2026-12-06T22:37:38.833221+00:00",
+          "testsPassed": 13,
+          "checkedSourceCommit": "ff5ad21f23ec7206eb2d9bbedf4053529acba958"
+        },
+        "chartOCI": {
+          "state": "unknown",
+          "scope": "anonymous OCI chart manifest/layer pull only; release tgz SHA is separate",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:38.833226+00:00",
+          "expiresAt": "2026-12-06T22:37:38.833228+00:00",
+          "reason": "OCI pull not executed by the HTTP release-asset check; no registry acceptance claimed"
+        },
+        "liveAPI": {
+          "state": "unknown",
+          "scope": "configured customer API HTTPS authenticated GET /v1/status; no mutation or business traffic",
+          "evidenceURL": "https://github.com/pillars-infra/public-edge-manager/actions/runs/47577884630",
+          "checkedAt": "2026-12-05T22:37:38.833245+00:00",
+          "expiresAt": "2026-12-06T22:37:38.833246+00:00",
+          "reason": "Live endpoint/token not configured"
+        },
+        "schemathesis": {
+          "state": "skipped",
+          "scope": "Schemathesis generated GET-only checks",
+          "evidenceURL": "https://github.com/pillars-infra/public-edge-manager/actions/runs/47577884630",
+          "checkedAt": "2026-12-05T22:37:38.833249+00:00",
+          "expiresAt": "2026-12-06T22:37:38.833250+00:00",
+          "reason": "Live probe not configured"
+        },
+        "artifactHub": {
+          "state": "unknown",
+          "scope": "Artifact Hub registration/read API only; does not gate product artifacts",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:38.833254+00:00",
+          "expiresAt": "2026-12-06T22:37:38.833255+00:00",
+          "reason": "Verified package mapping not configured"
+        }
+      },
+      "checkedSourceCommit": "ff5ad21f23ec7206eb2d9bbedf4053529acba958"
+    },
+    {
+      "id": "fabric",
+      "repository": "https://github.com/pillars-infra/advanced-fabrics-core",
+      "release": {
+        "tag": "api-v0.1.0-candidate.1",
+        "url": "https://github.com/pillars-infra/advanced-fabrics-core/releases/tag/api-v0.1.0-candidate.1",
+        "sourceCommit": "0b01baa149bd5b134498314c6c877ed9a7e14c78"
+      },
+      "documentation": {
+        "openapiURL": "https://github.com/pillars-infra/advanced-fabrics-core/releases/download/api-v0.1.0-candidate.1/openapi.json",
+        "scalarURL": null,
+        "runtimeScalarPath": "/docs",
+        "docsURL": "https://github.com/pillars-infra/advanced-fabrics-core/blob/0b01baa149bd5b134498314c6c877ed9a7e14c78/api/openapi.yaml"
+      },
+      "checks": {
+        "artifact": {
+          "state": "pass",
+          "scope": "anonymous published manifest + OpenAPI/native CLI/chart asset SHA256; not registry pull/signature/liveAPI",
+          "evidenceURL": "https://github.com/pillars-infra/advanced-fabrics-core/actions/runs/47577884374",
+          "checkedAt": "2026-12-05T22:37:47.851017+00:00",
+          "expiresAt": "2026-12-06T22:37:47.851036+00:00",
+          "assetsVerified": 5
+        },
+        "openapiDocument": {
+          "state": "pass",
+          "scope": "released OpenAPI document validation and exact semantic equality with this checkout; not live API",
+          "evidenceURL": "https://github.com/pillars-infra/advanced-fabrics-core/actions/runs/47577884374",
+          "checkedAt": "2026-12-05T22:37:48.229915+00:00",
+          "expiresAt": "2026-12-06T22:37:48.229931+00:00"
+        },
+        "apiContract": {
+          "state": "pass",
+          "scope": "native Rust API behavior unit tests; not HTTP/Kubernetes/live or full write lifecycle",
+          "evidenceURL": "https://github.com/pillars-infra/advanced-fabrics-core/actions/runs/47577884374",
+          "checkedAt": "2026-12-05T22:37:48.232177+00:00",
+          "expiresAt": "2026-12-06T22:37:48.232183+00:00",
+          "testsPassed": 5,
+          "checkedSourceCommit": "0c9b1270791698c3f0aa28be711edf5995058b23"
+        },
+        "chartOCI": {
+          "state": "unknown",
+          "scope": "anonymous OCI chart manifest/layer pull only; release tgz SHA is separate",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:48.232194+00:00",
+          "expiresAt": "2026-12-06T22:37:48.232197+00:00",
+          "reason": "OCI pull not executed by the HTTP release-asset check; no registry acceptance claimed"
+        },
+        "liveAPI": {
+          "state": "unknown",
+          "scope": "configured customer API HTTPS authenticated GET /v1/status; no mutation or business traffic",
+          "evidenceURL": "https://github.com/pillars-infra/advanced-fabrics-core/actions/runs/47577884374",
+          "checkedAt": "2026-12-05T22:37:48.232212+00:00",
+          "expiresAt": "2026-12-06T22:37:48.232214+00:00",
+          "reason": "Live endpoint/token not configured"
+        },
+        "schemathesis": {
+          "state": "skipped",
+          "scope": "Schemathesis generated GET-only checks",
+          "evidenceURL": "https://github.com/pillars-infra/advanced-fabrics-core/actions/runs/47577884374",
+          "checkedAt": "2026-12-05T22:37:48.232218+00:00",
+          "expiresAt": "2026-12-06T22:37:48.232219+00:00",
+          "reason": "Live probe not configured"
+        },
+        "artifactHub": {
+          "state": "unknown",
+          "scope": "Artifact Hub registration/read API only; does not gate product artifacts",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:48.232225+00:00",
+          "expiresAt": "2026-12-06T22:37:48.232227+00:00",
+          "reason": "Verified package mapping not configured"
+        }
+      },
+      "checkedSourceCommit": "0c9b1270791698c3f0aa28be711edf5995058b23"
+    },
+    {
+      "id": "among",
+      "repository": "https://github.com/pillars-infra/among-clusters",
+      "release": {
+        "tag": "api-v0.1.0-candidate.1",
+        "url": "https://github.com/pillars-infra/among-clusters/releases/tag/api-v0.1.0-candidate.1",
+        "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7"
+      },
+      "documentation": {
+        "openapiURL": "https://github.com/pillars-infra/among-clusters/releases/download/api-v0.1.0-candidate.1/openapi.json",
+        "scalarURL": null,
+        "runtimeScalarPath": "/docs",
+        "docsURL": "https://github.com/pillars-infra/among-clusters/blob/4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7/api/openapi.yaml"
+      },
+      "checks": {
+        "artifact": {
+          "state": "pass",
+          "scope": "anonymous published manifest + OpenAPI/native CLI/chart asset SHA256; not registry pull/signature/liveAPI",
+          "evidenceURL": "https://github.com/pillars-infra/among-clusters/actions/runs/47577883906",
+          "checkedAt": "2026-12-05T22:37:48.494774+00:00",
+          "expiresAt": "2026-12-06T22:37:48.494788+00:00",
+          "assetsVerified": 6
+        },
+        "openapiDocument": {
+          "state": "pass",
+          "scope": "released OpenAPI document validation and exact semantic equality with this checkout; not live API",
+          "evidenceURL": "https://github.com/pillars-infra/among-clusters/actions/runs/47577883906",
+          "checkedAt": "2026-12-05T22:37:48.790485+00:00",
+          "expiresAt": "2026-12-06T22:37:48.790493+00:00"
+        },
+        "apiContract": {
+          "state": "pass",
+          "scope": "native Rust API behavior unit tests; not HTTP/Kubernetes/live or full write lifecycle",
+          "evidenceURL": "https://github.com/pillars-infra/among-clusters/actions/runs/47577883906",
+          "checkedAt": "2026-12-05T22:37:48.792601+00:00",
+          "expiresAt": "2026-12-06T22:37:48.792607+00:00",
+          "testsPassed": 4,
+          "checkedSourceCommit": "8e14fb427fdf1597b15f44b503dea726b43474d6"
+        },
+        "chartOCI": {
+          "state": "unknown",
+          "scope": "anonymous OCI chart manifest/layer pull only; release tgz SHA is separate",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:48.792614+00:00",
+          "expiresAt": "2026-12-06T22:37:48.792615+00:00",
+          "reason": "OCI pull not executed by the HTTP release-asset check; no registry acceptance claimed"
+        },
+        "liveAPI": {
+          "state": "unknown",
+          "scope": "configured customer API HTTPS authenticated GET /v1/status; no mutation or business traffic",
+          "evidenceURL": "https://github.com/pillars-infra/among-clusters/actions/runs/47577883906",
+          "checkedAt": "2026-12-05T22:37:48.792635+00:00",
+          "expiresAt": "2026-12-06T22:37:48.792637+00:00",
+          "reason": "Live endpoint/token not configured"
+        },
+        "schemathesis": {
+          "state": "skipped",
+          "scope": "Schemathesis generated GET-only checks",
+          "evidenceURL": "https://github.com/pillars-infra/among-clusters/actions/runs/47577883906",
+          "checkedAt": "2026-12-05T22:37:48.792641+00:00",
+          "expiresAt": "2026-12-06T22:37:48.792642+00:00",
+          "reason": "Live probe not configured"
+        },
+        "artifactHub": {
+          "state": "unknown",
+          "scope": "Artifact Hub registration/read API only; does not gate product artifacts",
+          "evidenceURL": null,
+          "checkedAt": "2026-12-05T22:37:48.792647+00:00",
+          "expiresAt": "2026-12-06T22:37:48.792648+00:00",
+          "reason": "Verified package mapping not configured"
+        }
+      },
+      "checkedSourceCommit": "8e14fb427fdf1597b15f44b503dea726b43474d6"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+# Reviewed bootstrap declaration only; not authorized by the existing Agent executor.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-atlantic-grant-revocation-observer
+  namespace: among-clusters
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - serviceaccounts
+  resourceNames:
+  - among-clusters-re8ch-atlantic-headlamp-admin
+  - among-clusters-re8ch-atlantic-networking-mail-system
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-atlantic-grant-revocation-observer
+  namespace: among-clusters
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-atlantic-grant-revocation-observer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: User
+  name: github:repo:pillars-infra@334604858/network-gitops@1435935851:environment:release-executor-networking-atlantic
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: github-atlantic-grant-revocation-observer
+  namespace: mail-system
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - roles
+  - rolebindings
+  resourceNames:
+  - among-clusters-re8ch-atlantic-networking-mail-system
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-atlantic-grant-revocation-observer
+  namespace: mail-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: github-atlantic-grant-revocation-observer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: User
+  name: github:repo:pillars-infra@334604858/network-gitops@1435935851:environment:release-executor-networking-atlantic
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: github-atlantic-grant-revocation-observer
+rules:
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - clusterroles
+  - clusterrolebindings
+  resourceNames:
+  - among-clusters-re8ch-atlantic-headlamp-admin
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: github-atlantic-grant-revocation-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: github-atlantic-grant-revocation-observer
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: User
+  name: github:repo:pillars-infra@334604858/network-gitops@1435935851:environment:release-executor-networking-atlantic

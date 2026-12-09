@@ -1,0 +1,3 @@
+[
+  {"op":"add","path":"/metadata/labels/re8ch.com~1cilium-migrate","value":"true"}
+]

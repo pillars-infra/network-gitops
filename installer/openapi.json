@@ -1,0 +1,1619 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pillars Infra Local Installer API",
+    "version": "0.1.0-candidate",
+    "description": "Independent customer-owned installer. Discover runtime capabilities before selecting a profile. SSH bootstrap and uninstall are not implemented by these endpoints. Loopback single-user HTTP boundary; no RE8CH service-backend or external account is required."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Same-origin loopback installer endpoint"
+    }
+  ],
+  "security": [
+    {
+      "LocalSession": []
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "installerHealth",
+        "summary": "Check process availability, not cluster readiness",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Process is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "const": "ok"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Untrusted local Host or browser origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/session": {
+      "post": {
+        "operationId": "createLocalSession",
+        "summary": "Bootstrap the single-user local UI session",
+        "description": "Requires an exact allowed loopback Origin, a custom client header, and JSON. No cookies or CORS allowance. The returned token is used only in memory. Other same-OS-user processes remain outside this browser boundary.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Pillars-Client",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "local-ui"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "operationId": "installerCapabilities",
+        "summary": "Discover available providers, profiles and limitations",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/plans": {
+      "post": {
+        "operationId": "createInstallPlan",
+        "summary": "Read target identity and create an immutable plan",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "Does not apply workloads. Uses only currently supported immutable component artifacts. Node facts and provenance are server-owned. Credentials remain in engine memory until the plan is removed or the process exits.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/plans/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "forgetInstallPlan",
+        "summary": "Remove the cached plan and its credential reference",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgetPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "Idempotent. Does not cancel an already running task or delete installed resources; such a task may already hold its own credential reference."
+      }
+    },
+    "/v1/jobs": {
+      "post": {
+        "operationId": "startInstallJob",
+        "summary": "Execute an explicitly approved plan digest",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "The same planID returns the same job. A mismatching digest is rejected. No Helm or kubectl subprocess is used by the Rust apply engine.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartJob"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getInstallJob",
+        "summary": "Read persisted task progress and receipts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}/resume": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "resumeInstallJob",
+        "summary": "Continue a non-active task from its checkpoint",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "An active task is rejected. After restart, the customer must create the identical plan using the same target identity and digest to restore its in-memory credentials. No arbitrary target substitution."
+      }
+    },
+    "/v1/jobs/{id}/verify": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "verifyInstallJob",
+        "summary": "Observe current workload generations and readiness",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, unavailable plan/job/profile, identity or precondition failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Local session missing, wrong or expired; no business handler is run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host, Origin, Fetch Metadata or session bootstrap rejected before business handling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the bounded size.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON field type or shape rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "description": "Applied or ready tasks can be checked. An existing fresh consumer proof may be returned; otherwise full-profile verification can queue the final consumer step and return a queued Job. It does not silently repeat every infrastructure step."
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "installerOpenAPI",
+        "summary": "Read this local API contract",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Untrusted Host or Origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "LocalSession": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Pillars-Session",
+        "description": "Obtain via POST /v1/session from the allowed local UI origin. Keep in memory only."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "sessionToken": {
+            "type": "string",
+            "minLength": 64,
+            "description": "Process-local secret. Keep only in memory; never put in URLs, logs or persisted profiles."
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "sessionToken",
+          "expiresInSeconds"
+        ]
+      },
+      "SettingsSchema": {
+        "type": "object",
+        "description": "JSON Schema object describing declared flat string settings. Values sent in settings remain strings. No client-defined override of discovered node facts.",
+        "additionalProperties": true
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "componentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "settingsSchema": {
+            "$ref": "#/components/schemas/SettingsSchema"
+          },
+          "releaseMode": {
+            "type": "string",
+            "enum": [
+              "public",
+              "local-only"
+            ]
+          },
+          "requiresEnrollment": {
+            "type": "boolean",
+            "description": "When true, the profile needs a private owner enrollment bundle; it is not a flat setting."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "releaseID": {
+            "type": "string"
+          },
+          "releaseDigest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "available",
+          "componentIds",
+          "settingsSchema",
+          "releaseMode"
+        ]
+      },
+      "Capabilities": {
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              ]
+            },
+            "description": "Only profiles actually reported available may be selected. Legacy foundation-only engines return strings."
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "releaseError": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Catalog verification error; unavailable profiles must remain disabled."
+          },
+          "customerMode": {
+            "type": "object",
+            "properties": {
+              "profile": {
+                "const": "customer"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "transports": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "local-cli",
+                    "inline-http"
+                  ]
+                }
+              },
+              "requiresExplicitRecipe": {
+                "const": true
+              },
+              "requiresProductRecord": {
+                "const": true
+              },
+              "guiSupported": {
+                "const": false
+              }
+            },
+            "required": [
+              "profile",
+              "available",
+              "transports",
+              "requiresExplicitRecipe",
+              "requiresProductRecord",
+              "guiSupported"
+            ],
+            "description": "Customer maintenance entry point. Requires explicit recipe and product record; it is not an available GUI profile or implicit management fallback."
+          }
+        },
+        "required": [
+          "providers",
+          "profiles",
+          "limitations"
+        ]
+      },
+      "NetworkInputs": {
+        "type": "object",
+        "properties": {
+          "network.podCIDR": {
+            "type": "string",
+            "description": "Canonical IPv4 Pod CIDR; must contain discovered node Pod CIDRs."
+          },
+          "network.serviceCIDR": {
+            "type": "string",
+            "description": "Canonical IPv4 Service CIDR; must contain the discovered kubernetes Service IP."
+          },
+          "network.apiServerHost": {
+            "type": "string",
+            "description": "API host used by the network workload; separate from the kubeconfig server TLS name."
+          },
+          "network.apiServerPort": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "network.kubeProxyReplacement": {
+            "type": "string",
+            "enum": [
+              "false"
+            ],
+            "description": "Current foundation candidate supports kube-proxy coexistence only."
+          }
+        },
+        "required": [
+          "network.podCIDR",
+          "network.serviceCIDR",
+          "network.apiServerHost",
+          "network.apiServerPort",
+          "network.kubeProxyReplacement"
+        ],
+        "additionalProperties": false
+      },
+      "PlanRequest": {
+        "type": "object",
+        "properties": {
+          "kubeconfig": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Customer-owned identity with embedded CA and credential material. No insecure TLS, executable credential helper or plaintext HTTP. Never retained in receipts."
+          },
+          "inputs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkInputs"
+              },
+              {
+                "type": "object",
+                "maxProperties": 0
+              }
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "default": "foundation",
+            "description": "Explicit customer mode requires a customer recipe. Standard profiles must be available in capabilities. No implicit management fallback."
+          },
+          "namespace": {
+            "type": "string",
+            "default": "pillars-system",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          },
+          "enrollment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Enrollment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "writeOnly": true,
+            "description": "Required only by the edge profile when actually available. Management and foundation reject non-null enrollment material."
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerConfiguration"
+          },
+          "customerArtifacts": {
+            "$ref": "#/components/schemas/CustomerArtifacts"
+          }
+        },
+        "required": [
+          "kubeconfig"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "profile": {
+                  "const": "edge"
+                }
+              },
+              "required": [
+                "profile"
+              ]
+            },
+            "then": {
+              "required": [
+                "enrollment"
+              ],
+              "properties": {
+                "enrollment": {
+                  "$ref": "#/components/schemas/Enrollment"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "enrollment": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "profile": {
+                  "const": "customer"
+                }
+              },
+              "required": [
+                "profile"
+              ]
+            },
+            "then": {
+              "required": [
+                "customer",
+                "customerArtifacts"
+              ],
+              "properties": {
+                "inputs": {
+                  "maxProperties": 0
+                },
+                "settings": {
+                  "maxProperties": 0
+                },
+                "enrollment": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "inputs"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "customer"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "customerArtifacts"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "NodeFact": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "internalIPs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "podCIDRs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "inventoryState": {
+            "type": "string",
+            "description": "Reported inventory completeness, not inferred or editable by the client."
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "internalIPs",
+          "podCIDRs",
+          "ready",
+          "inventoryState"
+        ]
+      },
+      "Precheck": {
+        "type": "object",
+        "properties": {
+          "tlsVerified": {
+            "type": "boolean"
+          },
+          "nodeCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "portmapVerified": {
+            "type": "boolean"
+          },
+          "warning": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeFact"
+            }
+          },
+          "retention": {
+            "type": "object",
+            "description": "Read-only owner/configuration/identity retention preflight, not a completeness or traffic claim.",
+            "additionalProperties": true
+          },
+          "recordUID": {
+            "type": "string"
+          },
+          "recipeSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "existingIdentityReferencesVerified": {
+            "type": "boolean"
+          },
+          "legacyAuthorityRead": {
+            "const": false
+          }
+        }
+      },
+      "Component": {
+        "type": "object",
+        "description": "Server-selected component provenance, including immutable source/digest where provided. This is not a client override.",
+        "additionalProperties": true
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "planID": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "targetUID": {
+            "type": "string"
+          },
+          "resources": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "precheck": {
+            "$ref": "#/components/schemas/Precheck"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total apply and native bootstrap/verification steps, separate from resource document count."
+          },
+          "releaseMode": {
+            "type": "string",
+            "enum": [
+              "public",
+              "local-only"
+            ]
+          }
+        },
+        "required": [
+          "planID",
+          "digest",
+          "targetUID",
+          "resources",
+          "precheck"
+        ]
+      },
+      "StartJob": {
+        "type": "object",
+        "properties": {
+          "planID": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "planID",
+          "digest"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "targetUID": {
+            "type": "string"
+          },
+          "planDigest": {
+            "type": "string"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "verification": {
+            "type": "string"
+          },
+          "consumerTrafficVerified": {
+            "type": "boolean",
+            "description": "True only for the explicit task scope in consumerEvidence. Check the separate business/public/cross-cluster flags before making broader claims."
+          },
+          "profile": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "releaseDigest": {
+            "type": "string"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            }
+          },
+          "identities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityProof"
+            }
+          },
+          "consumerEvidence": {
+            "$ref": "#/components/schemas/ConsumerEvidence"
+          },
+          "lastResource": {
+            "type": "string"
+          },
+          "lastComponent": {
+            "type": "string"
+          },
+          "lastProof": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "enrollmentProof": {
+            "type": "object",
+            "description": "Non-secret enrollment result only. No private enrollment material.",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true,
+        "description": "Persisted delivery and observed verification are separate. applied does not mean workloads or consumer traffic are ready."
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "jobID": {
+            "type": "string"
+          },
+          "planID": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "applied",
+              "ready",
+              "failed",
+              "interrupted"
+            ],
+            "description": "ready is a completed full-profile consumer acceptance snapshot. It does not imply business traffic, public delegation or cross-cluster QUIC qualification."
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        },
+        "required": [
+          "jobID",
+          "planID",
+          "status",
+          "completed",
+          "total",
+          "error",
+          "receipt"
+        ],
+        "description": " Customer workload readiness remains separate from consumer/business verification."
+      },
+      "ForgetPlan": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          },
+          "credentialsReleased": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "credentialsReleased"
+        ]
+      },
+      "Enrollment": {
+        "type": "object",
+        "writeOnly": true,
+        "additionalProperties": false,
+        "required": [
+          "hubUrl",
+          "hubCa",
+          "invitationId",
+          "token",
+          "tenant",
+          "trustDomain"
+        ],
+        "properties": {
+          "hubUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Owner-reachable HTTPS Hub origin only. No credentials, query, fragment or path beyond slash."
+          },
+          "hubCa": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Public Hub CA PEM bundle only; private keys are prohibited."
+          },
+          "invitationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9-]+$"
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 32,
+            "maxLength": 1024,
+            "description": "Private one-time owner invitation token; never included in responses or receipts."
+          },
+          "tenant": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          },
+          "trustDomain": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "Owner SPIFFE trust domain, using DNS labels; not a RE8CH account."
+          }
+        }
+      },
+      "IdentityProof": {
+        "type": "object",
+        "required": [
+          "name",
+          "uid",
+          "dataSha256",
+          "retained"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "dataSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "retained": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Fingerprint only; no Secret data, tokens or private keys."
+      },
+      "ConsumerProof": {
+        "type": "object",
+        "required": [
+          "task",
+          "passed"
+        ],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "product": {
+            "type": "string"
+          },
+          "mutation": {
+            "type": "boolean"
+          },
+          "statusRead": {
+            "type": "boolean"
+          },
+          "trafficQualification": {
+            "type": "boolean"
+          },
+          "expectedTargetChecked": {
+            "type": "boolean"
+          },
+          "expectedNodesMatched": {
+            "type": "boolean"
+          },
+          "udpDNS": {
+            "type": "boolean"
+          },
+          "tcpDNS": {
+            "type": "boolean"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "ageSeconds": {
+            "type": "integer"
+          },
+          "maximumAgeSeconds": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true,
+        "description": "Actual native task output. Evidence scopes differ by task; a status read is not a data-plane or business-traffic test."
+      },
+      "ConsumerEvidence": {
+        "type": "object",
+        "required": [
+          "state",
+          "checkedAtEpoch",
+          "proofs",
+          "scope",
+          "businessTrafficVerified",
+          "publicDelegationVerified",
+          "crossClusterQuicVerified"
+        ],
+        "properties": {
+          "state": {
+            "const": "consumer_passed"
+          },
+          "checkedAtEpoch": {
+            "type": "integer",
+            "description": "Unix seconds of this acceptance snapshot."
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsumerProof"
+            }
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "businessTrafficVerified": {
+            "type": "boolean"
+          },
+          "publicDelegationVerified": {
+            "type": "boolean"
+          },
+          "crossClusterQuicVerified": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerConfiguration": {
+        "type": "object",
+        "properties": {
+          "targetUID": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipeFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baselineRecipeFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "catalogFile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipeSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "catalogSha256": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "record": {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "const": "kube-system"
+              },
+              "name": {
+                "const": "pillars-network-installation"
+              },
+              "uid": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "namespace",
+              "name",
+              "uid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "targetUID",
+          "recipeSha256",
+          "catalogSha256",
+          "record"
+        ],
+        "additionalProperties": false,
+        "description": "Explicit target/record/SHA locks. File fields are local CLI inputs only and are never opened by HTTP engine; HTTP supplies customerArtifacts inline."
+      },
+      "CustomerArtifacts": {
+        "type": "object",
+        "properties": {
+          "recipe": {
+            "type": "object"
+          },
+          "baseline": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "catalogText": {
+            "type": "string",
+            "maxLength": 1048576
+          }
+        },
+        "required": [
+          "recipe",
+          "catalogText"
+        ],
+        "additionalProperties": false,
+        "description": "Inline immutable customer artifacts. HTTP requests never open filesystem paths. The local CLI reads explicitly supplied files before calling this engine."
+      }
+    }
+  }
+}

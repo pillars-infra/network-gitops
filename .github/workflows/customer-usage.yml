@@ -1,0 +1,116 @@
+name: customer-usage
+# Opt-in read-only customer observation; native receipts retain their own hour.
+# Independent customers need no RE8CH backend or GitHub credentials in-cluster.
+on:
+  workflow_run:
+    workflows: [networking-reconcile, static-release]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '29 */6 * * *'  # fallback so a quiet customer still refreshes daily
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: customer-usage
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          customers = json.load(open('customers/customers.json'))['customers']
+          include = [dict(id=c['id'], **c['usage']) for c in customers if 'usage' in c]
+          print('matrix=' + json.dumps({'include': include}))
+          print(f'count={len(include)}')
+          PY
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer usage read failed; the usage badge keeps its last published state until it turns stale"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
+  read:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.environment }}
+    permissions: {contents: read, id-token: write}
+    env:
+      EXECUTOR_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with: {version: v1.33.1}
+      - name: Acquire dedicated reporting OIDC identity and prove it is read-only
+        env:
+          KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
+          CUSTOMER_KUBE_API_SERVER: '${{ secrets.CUSTOMER_KUBE_API_SERVER }}'
+          CUSTOMER_KUBE_API_TLS_NAME: '${{ secrets.CUSTOMER_KUBE_API_TLS_NAME }}'
+        run: |
+          set -euo pipefail
+          curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
+          token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
+          export KUBECONFIG="$RUNNER_TEMP/usage.kubeconfig"
+          EXECUTOR_TOKEN="$token" python customers/report_transport.py
+          test "$(kubectl auth can-i get /version)" = yes
+          test "$(kubectl auth can-i list nodes)" = yes
+          test "$(kubectl auth can-i get configmap/pillars-network-installation -n kube-system)" = yes
+          for denied in 'get secrets -A' 'list pods -A' 'patch nodes' 'impersonate users' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' 'patch configmap/pillars-network-installation -n kube-system'; do
+            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
+          done
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Summarize usage (raw API output never leaves memory)
+        env:
+          CUSTOMER: ${{ matrix.id }}
+          CUSTOMER_RECORD_UID: '${{ secrets.CUSTOMER_RECORD_UID }}'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/usage"
+          python3 - <<'PYREPORT'
+          import json, os, sys
+          sys.path.insert(0, 'customers')
+          import runtime_report, usage_report
+          runtime = runtime_report.collect(os.environ['CUSTOMER'], os.environ['CUSTOMER_RECORD_UID'])
+          usage = usage_report.collect(os.environ['CUSTOMER'], runtime['pillarsVersion'])
+          root = os.environ['RUNNER_TEMP'] + '/usage/'
+          for name, value in [('runtime.json', runtime), ('report.json', usage)]:
+              with open(root + name, 'w') as handle:
+                  json.dump(value, handle, sort_keys=True)
+          PYREPORT
+          { echo '```json'; cat "$RUNNER_TEMP/usage/report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: customer-usage-${{ matrix.id }}
+          path: ${{ runner.temp }}/usage/*.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer usage read failed; the usage badge keeps its last published state until it turns stale"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error

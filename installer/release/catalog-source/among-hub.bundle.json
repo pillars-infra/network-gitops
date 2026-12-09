@@ -1,0 +1,1495 @@
+{
+  "schemaVersion": 1,
+  "componentId": "among-hub",
+  "resources": [
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//clusteridentities.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "clusteridentities.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "clusteridentities",
+            "singular": "clusteridentity",
+            "kind": "ClusterIdentity",
+            "shortNames": [
+              "acid"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "additionalPrinterColumns": [
+                {
+                  "name": "Trust Domain",
+                  "type": "string",
+                  "jsonPath": ".spec.trustDomain"
+                },
+                {
+                  "name": "State",
+                  "type": "string",
+                  "jsonPath": ".status.state"
+                }
+              ],
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "clusterID",
+                        "trustDomain",
+                        "spiffeID",
+                        "bundleDigest",
+                        "publicKey"
+                      ],
+                      "properties": {
+                        "clusterID": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 63
+                        },
+                        "trustDomain": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9.-]+$"
+                        },
+                        "spiffeID": {
+                          "type": "string",
+                          "pattern": "^spiffe://"
+                        },
+                        "bundleDigest": {
+                          "type": "string",
+                          "pattern": "^sha256:[a-f0-9]{64}$"
+                        },
+                        "publicKey": {
+                          "type": "string",
+                          "minLength": 43,
+                          "maxLength": 128
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "gatewayEndpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^quic://"
+                          }
+                        },
+                        "suspended": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "Ready",
+                            "Suspended",
+                            "Revoked"
+                          ]
+                        },
+                        "lastSeenAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "observedGeneration": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "lastGeneration": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0
+                        },
+                        "lastNonce": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//peers.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "peers.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "peers",
+            "singular": "peer",
+            "kind": "Peer",
+            "shortNames": [
+              "acpeer"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "localIdentityRef",
+                        "remoteIdentityRef",
+                        "invitationRef",
+                        "transports"
+                      ],
+                      "properties": {
+                        "localIdentityRef": {
+                          "type": "string"
+                        },
+                        "remoteIdentityRef": {
+                          "type": "string"
+                        },
+                        "invitationRef": {
+                          "type": "string"
+                        },
+                        "transports": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "quic-mtls",
+                              "wireguard",
+                              "cilium",
+                              "istio"
+                            ]
+                          }
+                        },
+                        "suspended": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "PendingConfirmation",
+                            "Ready",
+                            "Suspended",
+                            "Revoked",
+                            "Failed"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "observedGeneration": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "localBundleConfirmed": {
+                          "type": "boolean"
+                        },
+                        "remoteBundleConfirmed": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//authenticatedlinks.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "authenticatedlinks.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "authenticatedlinks",
+            "singular": "authenticatedlink",
+            "kind": "AuthenticatedLink",
+            "shortNames": [
+              "aclink"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "peerRef",
+                        "transport"
+                      ],
+                      "properties": {
+                        "peerRef": {
+                          "type": "string"
+                        },
+                        "transport": {
+                          "type": "string",
+                          "enum": [
+                            "quic-mtls"
+                          ]
+                        },
+                        "localGateway": {
+                          "type": "string"
+                        },
+                        "remoteGateway": {
+                          "type": "string"
+                        },
+                        "sessionIdentity": {
+                          "type": "string",
+                          "pattern": "^spiffe://"
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "Connecting",
+                            "Ready",
+                            "Disconnected",
+                            "Blocked",
+                            "Closed",
+                            "Failed"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": [
+                            "",
+                            "NATUnreachable",
+                            "IdentityMismatch",
+                            "BundleMismatch",
+                            "PolicyDenied",
+                            "TransportError",
+                            "ObservationStale",
+                            "Revoked"
+                          ]
+                        },
+                        "latencyMillis": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 0
+                        },
+                        "lastHandshakeAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "lastObservedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "observedGeneration": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//peerpolicies.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "peerpolicies.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "peerpolicies",
+            "singular": "peerpolicy",
+            "kind": "PeerPolicy",
+            "shortNames": [
+              "acpolicy"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "peerSelector",
+                        "serviceClasses",
+                        "protocols"
+                      ],
+                      "properties": {
+                        "peerSelector": {
+                          "type": "object",
+                          "properties": {
+                            "matchNames": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "matchAllReady": {
+                              "type": "boolean",
+                              "default": false
+                            }
+                          }
+                        },
+                        "serviceClasses": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "protocols": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "http",
+                              "https",
+                              "tcp",
+                              "tls",
+                              "kubernetes-api"
+                            ]
+                          }
+                        },
+                        "ports": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 65535
+                          }
+                        },
+                        "directions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "import",
+                              "export"
+                            ]
+                          }
+                        },
+                        "maxAdvertisements": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "default": 100
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//serviceadvertisements.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "serviceadvertisements.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "serviceadvertisements",
+            "singular": "serviceadvertisement",
+            "kind": "ServiceAdvertisement",
+            "shortNames": [
+              "acadv"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "publisherRef",
+                        "serviceIdentity",
+                        "serviceClass",
+                        "protocol",
+                        "port",
+                        "targetPeers",
+                        "ttlSeconds",
+                        "generation",
+                        "policyRef"
+                      ],
+                      "properties": {
+                        "publisherRef": {
+                          "type": "string"
+                        },
+                        "serviceIdentity": {
+                          "type": "string",
+                          "pattern": "^spiffe://"
+                        },
+                        "serviceClass": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "enum": [
+                            "http",
+                            "https",
+                            "tcp",
+                            "tls",
+                            "kubernetes-api"
+                          ]
+                        },
+                        "port": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 65535
+                        },
+                        "localServiceRef": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "namespace": {
+                              "type": "string"
+                            },
+                            "portName": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "publicIngress": {
+                          "type": "object",
+                          "required": [
+                            "endpoints"
+                          ],
+                          "properties": {
+                            "endpoints": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 32,
+                              "x-kubernetes-list-type": "map",
+                              "x-kubernetes-list-map-keys": [
+                                "id"
+                              ],
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "site",
+                                  "region",
+                                  "protocol",
+                                  "address",
+                                  "port",
+                                  "hostname",
+                                  "path",
+                                  "revision"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$",
+                                    "maxLength": 63
+                                  },
+                                  "site": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 63
+                                  },
+                                  "region": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 63
+                                  },
+                                  "protocol": {
+                                    "type": "string",
+                                    "enum": [
+                                      "https"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 45
+                                  },
+                                  "port": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 65535
+                                  },
+                                  "hostname": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 253
+                                  },
+                                  "path": {
+                                    "type": "string",
+                                    "pattern": "^/[^/].*|^/$",
+                                    "maxLength": 2048
+                                  },
+                                  "revision": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "gatewayEndpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^quic://"
+                          }
+                        },
+                        "targetPeers": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "ttlSeconds": {
+                          "type": "integer",
+                          "minimum": 30,
+                          "maximum": 86400
+                        },
+                        "generation": {
+                          "type": "integer",
+                          "format": "int64",
+                          "minimum": 1
+                        },
+                        "policyRef": {
+                          "type": "string"
+                        },
+                        "catalogServiceRef": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9][a-z0-9._/-]{2,127}$"
+                        },
+                        "assetRefs": {
+                          "type": "array",
+                          "x-kubernetes-list-type": "set",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "revoked": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      },
+                      "x-kubernetes-validations": [
+                        {
+                          "rule": "!has(self.localServiceRef) || !has(self.localServiceRef.namespace)",
+                          "message": "Cross-namespace service references are forbidden; omit namespace for the local namespace"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "Active",
+                            "Expired",
+                            "Denied",
+                            "Revoked"
+                          ]
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//externalassets.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "externalassets.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "externalassets",
+            "singular": "externalasset",
+            "kind": "ExternalAsset",
+            "shortNames": [
+              "acasset"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "additionalPrinterColumns": [
+                {
+                  "name": "Owner",
+                  "type": "string",
+                  "jsonPath": ".spec.ownerTenantRef"
+                },
+                {
+                  "name": "Kind",
+                  "type": "string",
+                  "jsonPath": ".spec.kind"
+                },
+                {
+                  "name": "State",
+                  "type": "string",
+                  "jsonPath": ".status.state"
+                }
+              ],
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "ownerTenantRef",
+                        "kind",
+                        "publicKeyFingerprint",
+                        "locationRef",
+                        "capabilities"
+                      ],
+                      "properties": {
+                        "ownerTenantRef": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ssh-device"
+                          ]
+                        },
+                        "publicKeyFingerprint": {
+                          "type": "string",
+                          "pattern": "^SHA256:[A-Za-z0-9+/]{20,100}$"
+                        },
+                        "locationRef": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 253
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "x-kubernetes-list-type": "set",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          }
+                        },
+                        "labels": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 120
+                          }
+                        },
+                        "catalogServiceRefs": {
+                          "type": "array",
+                          "x-kubernetes-list-type": "set",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9._/-]{2,127}$"
+                          }
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Declared",
+                            "Verified",
+                            "Offline",
+                            "Suspended"
+                          ]
+                        },
+                        "lastVerifiedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//importedservices.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "importedservices.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "importedservices",
+            "singular": "importedservice",
+            "kind": "ImportedService",
+            "shortNames": [
+              "acimport"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "advertisementRef",
+                        "peerRef",
+                        "localServiceName"
+                      ],
+                      "properties": {
+                        "advertisementRef": {
+                          "type": "string"
+                        },
+                        "peerRef": {
+                          "type": "string"
+                        },
+                        "localServiceName": {
+                          "type": "string"
+                        },
+                        "localPort": {
+                          "type": "integer",
+                          "minimum": 1024,
+                          "maximum": 65535
+                        },
+                        "suspended": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "Ready",
+                            "Suspended",
+                            "Expired",
+                            "Failed"
+                          ]
+                        },
+                        "observedGeneration": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "advertisementUID": {
+                          "type": "string"
+                        },
+                        "advertisementGeneration": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "advertisementResourceVersion": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "publicIngress": {
+                          "type": "object",
+                          "x-kubernetes-preserve-unknown-fields": true
+                        },
+                        "serviceRef": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apiextensions.k8s.io/v1/CustomResourceDefinition//managedaccessgrants.peering.re8ch.com",
+      "ownership": "shared-crd",
+      "stage": "crd",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": {
+          "name": "managedaccessgrants.peering.re8ch.com"
+        },
+        "spec": {
+          "group": "peering.re8ch.com",
+          "scope": "Namespaced",
+          "names": {
+            "plural": "managedaccessgrants",
+            "singular": "managedaccessgrant",
+            "kind": "ManagedAccessGrant",
+            "shortNames": [
+              "acgrant"
+            ]
+          },
+          "versions": [
+            {
+              "name": "v1alpha1",
+              "served": true,
+              "storage": true,
+              "subresources": {
+                "status": {}
+              },
+              "schema": {
+                "openAPIV3Schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "type": "object",
+                      "required": [
+                        "peerRef",
+                        "advertisementRef",
+                        "expiresAt",
+                        "rules"
+                      ],
+                      "x-kubernetes-validations": [
+                        {
+                          "rule": "self.scope == 'Cluster' || (has(self.namespaces) && size(self.namespaces) > 0)",
+                          "message": "Namespaced grants require at least one namespace"
+                        }
+                      ],
+                      "properties": {
+                        "peerRef": {
+                          "type": "string"
+                        },
+                        "advertisementRef": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "Namespaced",
+                            "Cluster"
+                          ],
+                          "default": "Namespaced"
+                        },
+                        "namespaces": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rules": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "apiGroups",
+                              "resources",
+                              "verbs"
+                            ],
+                            "properties": {
+                              "apiGroups": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "resources": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "resourceNames": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "verbs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "get",
+                                    "list",
+                                    "watch",
+                                    "create",
+                                    "update",
+                                    "patch",
+                                    "delete",
+                                    "bind",
+                                    "escalate",
+                                    "impersonate",
+                                    "*"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "approved": {
+                          "type": "boolean",
+                          "default": false
+                        },
+                        "revoked": {
+                          "type": "boolean",
+                          "default": false
+                        }
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "AwaitingLocalApproval",
+                            "Provisioning",
+                            "Active",
+                            "Expired",
+                            "Revoked",
+                            "Failed"
+                          ]
+                        },
+                        "credentialRef": {
+                          "type": "string"
+                        },
+                        "lastRenewedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "v1/ServiceAccount/pillars-system/among-clusters-hub",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ServiceAccount",
+        "metadata": {
+          "name": "among-clusters-hub",
+          "namespace": "pillars-system"
+        }
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//among-clusters-hub",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+          "name": "among-clusters-hub"
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "peering.re8ch.com"
+            ],
+            "resources": [
+              "clusteridentities",
+              "clusteridentities/status",
+              "peers",
+              "peers/status",
+              "authenticatedlinks",
+              "authenticatedlinks/status",
+              "peerpolicies",
+              "serviceadvertisements",
+              "serviceadvertisements/status",
+              "importedservices",
+              "importedservices/status",
+              "managedaccessgrants",
+              "managedaccessgrants/status",
+              "externalassets",
+              "externalassets/status"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch",
+              "create",
+              "update",
+              "patch",
+              "delete"
+            ]
+          },
+          {
+            "apiGroups": [
+              ""
+            ],
+            "resources": [
+              "secrets",
+              "services"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "create",
+              "update",
+              "patch"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRole//among-clusters-view",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+          "name": "among-clusters-view",
+          "labels": {
+            "rbac.authorization.k8s.io/aggregate-to-view": "true"
+          }
+        },
+        "rules": [
+          {
+            "apiGroups": [
+              "peering.re8ch.com"
+            ],
+            "resources": [
+              "clusteridentities",
+              "peers",
+              "authenticatedlinks",
+              "peerpolicies",
+              "serviceadvertisements",
+              "importedservices",
+              "managedaccessgrants",
+              "externalassets"
+            ],
+            "verbs": [
+              "get",
+              "list",
+              "watch"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//among-clusters-hub",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRoleBinding",
+        "metadata": {
+          "name": "among-clusters-hub"
+        },
+        "roleRef": {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "ClusterRole",
+          "name": "among-clusters-hub"
+        },
+        "subjects": [
+          {
+            "kind": "ServiceAccount",
+            "name": "among-clusters-hub",
+            "namespace": "pillars-system"
+          }
+        ]
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/among-clusters-hub",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "among-clusters-hub",
+          "labels": {
+            "app.kubernetes.io/name": "among-clusters-hub"
+          },
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "type": "NodePort",
+          "selector": {
+            "app.kubernetes.io/name": "among-clusters-hub"
+          },
+          "ports": [
+            {
+              "name": "http",
+              "port": 443,
+              "targetPort": "http",
+              "nodePort": 31645
+            },
+            {
+              "name": "metrics",
+              "port": 9090,
+              "targetPort": "metrics"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-hub",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "among-clusters-hub",
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "replicas": 1,
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "among-clusters-hub"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "among-clusters-hub"
+              }
+            },
+            "spec": {
+              "serviceAccountName": "among-clusters-hub",
+              "securityContext": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "containers": [
+                {
+                  "name": "hub",
+                  "image": "ghcr.io/pillars-infra/among-clusters@sha256:a82d2dd6dedfc39ddd9859dcf09292b41510189fbc80ea85aecc9a3202898428",
+                  "imagePullPolicy": "IfNotPresent",
+                  "command": [
+                    "/hub"
+                  ],
+                  "env": [
+                    {
+                      "name": "HUB_TLS_CERT_FILE",
+                      "value": "/tls/tls.crt"
+                    },
+                    {
+                      "name": "HUB_TLS_KEY_FILE",
+                      "value": "/tls/tls.key"
+                    },
+                    {
+                      "name": "POD_IP",
+                      "valueFrom": {
+                        "fieldRef": {
+                          "fieldPath": "status.podIP"
+                        }
+                      }
+                    },
+                    {
+                      "name": "ADMIN_TOKEN",
+                      "valueFrom": {
+                        "secretKeyRef": {
+                          "name": "among-hub-admin",
+                          "key": "token"
+                        }
+                      }
+                    },
+                    {
+                      "name": "MANAGED_ACCESS_ENABLED",
+                      "value": "false"
+                    },
+                    {
+                      "name": "RECONCILE_INTERVAL",
+                      "value": "60s"
+                    }
+                  ],
+                  "ports": [
+                    {
+                      "name": "http",
+                      "containerPort": 8080
+                    },
+                    {
+                      "name": "metrics",
+                      "containerPort": 9090
+                    }
+                  ],
+                  "readinessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/healthz",
+                      "port": "http"
+                    }
+                  },
+                  "livenessProbe": {
+                    "httpGet": {
+                      "scheme": "HTTPS",
+                      "path": "/healthz",
+                      "port": "http"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "resources": {
+                    "limits": {
+                      "cpu": "500m",
+                      "memory": "256Mi"
+                    },
+                    "requests": {
+                      "cpu": "50m",
+                      "memory": "64Mi"
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "tls",
+                      "mountPath": "/tls",
+                      "readOnly": true
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "tls",
+                  "secret": {
+                    "secretName": "among-hub-tls",
+                    "defaultMode": 288
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ServiceAccount/pillars-system/among-clusters-hub",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "rbac.authorization.k8s.io/v1/ClusterRoleBinding//among-clusters-hub",
+      "jsonPointer": "/subjects/0/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/among-clusters-hub",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-hub",
+      "jsonPointer": "/metadata/namespace",
+      "expectedBase": "pillars-system"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "deployment-ready",
+      "resourceId": "apps/v1/Deployment/pillars-system/among-clusters-hub",
+      "timeoutSeconds": 240
+    }
+  ],
+  "excludedHelmResources": []
+}

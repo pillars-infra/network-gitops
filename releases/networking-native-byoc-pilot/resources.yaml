@@ -119,7 +119,7 @@ spec:
   approved: true
   expiresAt: '2027-11-20T23:59:59Z'
   peerRef: re8ch-atlantic
-  revoked: false
+  revoked: true
   rules:
   - apiGroups:
     - '*'
@@ -143,7 +143,7 @@ spec:
   namespaces:
   - mail-system
   peerRef: re8ch-atlantic
-  revoked: false
+  revoked: true
   rules:
   - apiGroups:
     - ''
@@ -216,6 +216,17 @@ spec:
     - stalwart-idp-flk
     resources:
     - statefulsets
+    verbs:
+    - get
+    - patch
+    - update
+    - delete
+  - apiGroups:
+    - ''
+    resourceNames:
+    - stalwart-flk-2
+    resources:
+    - pods
     verbs:
     - get
     - patch
@@ -377,3 +388,71 @@ spec:
   - tcp
   serviceClasses:
   - network.egress.mihomo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    peering.re8ch.com/reviewed-grant-uid: 38dfc3fb-3792-4dae-87e9-6be9bad42f2c
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+  name: re8ch-cloud-platform-atlantic-broker
+  namespace: byoc-pilot
+rules:
+- apiGroups:
+  - peering.re8ch.com
+  resourceNames:
+  - re8ch-atlantic-cloud-admin
+  resources:
+  - managedaccessgrants
+  verbs:
+  - get
+  - use
+- apiGroups:
+  - peering.re8ch.com
+  resourceNames:
+  - re8ch-atlantic-default-kubernetes
+  resources:
+  - serviceadvertisements
+  verbs:
+  - get
+- apiGroups:
+  - peering.re8ch.com
+  resourceNames:
+  - re8ch-atlantic-default-kubernetes-re8ch-atlantic
+  resources:
+  - importedservices
+  verbs:
+  - get
+- apiGroups:
+  - peering.re8ch.com
+  resourceNames:
+  - re8ch-atlantic
+  resources:
+  - peers
+  verbs:
+  - get
+- apiGroups:
+  - peering.re8ch.com
+  resourceNames:
+  - re8ch
+  resources:
+  - clusteridentities
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: among-clusters
+  name: re8ch-cloud-platform-atlantic-broker
+  namespace: byoc-pilot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: re8ch-cloud-platform-atlantic-broker
+subjects:
+- kind: ServiceAccount
+  name: re8ch-cloud-platform
+  namespace: ai-operations

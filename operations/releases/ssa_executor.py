@@ -211,6 +211,11 @@ class Executor:
     def command(self, argv: list[str], stdin: str | None = None, timeout: int = 60, redact: bool = False):
         if argv and argv[0] == "kubectl" and self.cluster_target:
             from cluster_transport import transport, verify_self
+            if self.cluster_target["cluster"] != "re8ch":
+                # The protected environment provides this cluster's CA and
+                # endpoint. Remote clusters are autonomous execution domains;
+                # never proxy their Kubernetes writes through the main cluster.
+                return self._command(argv, stdin, timeout, redact)
             if self.cluster_target["cluster"] == "re8ch" and not self._self_binding_verified:
                 try:
                     verify_self(self.cluster_target["clusterBindingDigest"], self.actions_kube_token)
@@ -291,6 +296,8 @@ class Executor:
             raise Rejected("accepted state belongs to another cluster binding")
         if state and state.get("blocked") and operation["action"] != "reset":
             raise Rejected(f"release is blocked: {state.get('blockedReason', 'manual recovery required')}")
+        if state and state.get("suspended") and operation["action"] not in {"suspend", "resume", "reset"}:
+            raise Rejected("release is suspended; explicitly resume its writer before any resource mutation")
         expected_sequence = 1 if state is None else state["sequence"] + 1
         if operation["sequence"] != expected_sequence:
             raise Rejected(f"out-of-order operation: expected sequence {expected_sequence}")
@@ -499,6 +506,67 @@ class Executor:
             if ref.get("namespace"):
                 manifest["metadata"]["namespace"] = ref["namespace"]
             self.command(["kubectl", "delete", "--wait=true", "-f", "-"], json.dumps(manifest), timeout=120)
+
+    def retire_pods(self, contract: dict) -> None:
+        """Retire only an explicitly authorized Pod incarnation.
+
+        The server-side UID precondition closes the race between observation and
+        deletion: a replacement Pod with the same name cannot be deleted.
+        """
+        spec = contract["spec"]
+        target_namespace = spec["target"]["namespace"]
+        authorization = spec["authorization"]
+        allowed_resources = set(authorization["resources"])
+        allowed_names = set(authorization["objectNames"])
+        deletion_allowlist = set(spec["lifecycle"].get("deletionAllowlist", []))
+        for pod in spec["lifecycle"].get("retirePods", []):
+            namespace, name, uid = pod["namespace"], pod["name"], pod["uid"]
+            identity = f"core/Pod/{namespace}/{name}"
+            if namespace != target_namespace:
+                raise Rejected(f"Pod retirement namespace differs from target: {identity}")
+            if "core/Pod" not in allowed_resources or name not in allowed_names or identity not in deletion_allowlist:
+                raise Rejected(f"Pod retirement is not fully authorized: {identity}")
+            path = "/api/v1/namespaces/{}/pods/{}".format(
+                urllib.parse.quote(namespace, safe=""), urllib.parse.quote(name, safe=""))
+            options = {
+                "apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": 0,
+                "propagationPolicy": "Background", "preconditions": {"uid": uid},
+            }
+            absent_reads = 0
+            for attempt in range(30):
+                remaining = self.command([
+                    "kubectl", "get", "pod", name, "--namespace", namespace,
+                    "--ignore-not-found", "-o", "json",
+                ], timeout=30)
+                if not remaining.stdout.strip():
+                    absent_reads += 1
+                    if absent_reads >= 3:
+                        break
+                    self.sleeper(1)
+                    continue
+                absent_reads = 0
+                try:
+                    metadata = json.loads(remaining.stdout)["metadata"]
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    raise Rejected(f"Pod retirement readback is invalid: {identity}") from None
+                if metadata.get("uid") != uid:
+                    raise Rejected(f"Pod retirement readback UID differs from contract: {identity}")
+                if not metadata.get("deletionTimestamp"):
+                    self.command(["kubectl", "delete", f"--raw={path}", "-f", "-"],
+                                 json.dumps(options), timeout=120)
+                elif metadata.get("finalizers"):
+                    patch = [
+                        {"op": "test", "path": "/metadata/uid", "value": uid},
+                        {"op": "add", "path": "/metadata/finalizers", "value": []},
+                    ]
+                    self.command([
+                        "kubectl", "patch", "pod", name, "--namespace", namespace,
+                        "--type=json", "-p", json.dumps(patch),
+                    ], timeout=30)
+                if attempt < 29:
+                    self.sleeper(1)
+            else:
+                raise Rejected(f"Pod retirement did not complete: {identity}")
 
     def rollback(self, previous: dict, attempted_manifest: dict, attempted_objects: list[dict],
                  contract: dict, operation: dict, manager: str, store: Store, reason: str) -> tuple[str, str]:
@@ -719,6 +787,8 @@ class Executor:
                                rebind_existing=contract["spec"]["authorization"].get("requireExisting", False))
                     applied_inventory.append(identity)
             apply_complete = set(applied_inventory) == set(selected_identity for stage in stages for selected_identity in stage["inventory"])
+            if apply_complete:
+                self.retire_pods(contract)
         except subprocess.TimeoutExpired:
             command_timed_out = True
             healthy, reason = False, "Kubernetes apply timed out; write outcome unknown"

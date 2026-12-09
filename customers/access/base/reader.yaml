@@ -1,0 +1,32 @@
+# Opt-in usage read for managed customers. Platform bootstrap, applied once by
+# the customer's cluster admin (`kubectl apply -k customers/access/overlays/<id>`),
+# never by the runtime SSA executor. Remove both objects to opt out.
+# It grants only the dedicated reporting identity coarse node/version reads.
+# Delivery identities retain their own separate grants and are never reused.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pillars-usage-reader
+  labels: {app.kubernetes.io/part-of: pillars}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+rules:
+  - apiGroups: ['']
+    resources: [nodes]
+    verbs: [list]
+  - nonResourceURLs: [/version]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pillars-usage-reader
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pillars-usage-reader
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: OVERLAY-SETS-READER

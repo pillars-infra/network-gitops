@@ -11,10 +11,7 @@ data:
     rule-providers:
       cn-ip: {type: file, behavior: classical, path: /etc/mihomo/rules/cn-ip-rules.yaml}
     proxies:
-      # The LA nodes moved to re8ch-atlantic.  Consume their exported Service
-      # through AmongCluster instead of probing the now-empty main-cluster
-      # per-node Service.
-      - {name: ATLANTIC, type: socks5, server: mihomos-global-exit-atlantic.egress-fabric.svc.cluster.local, port: 1080}
+      - {name: ATLANTIC, type: anytls, server: direct-la.access.re8ch.com, port: 443, password: __ATLANTIC_PASSWORD__, sni: direct-la.access.re8ch.com, skip-cert-verify: false, client-fingerprint: chrome}
       - {name: OVERSEAS-FLK, type: socks5, server: mihomos-global-exit-overseas-flk.egress-fabric.svc.cluster.local, port: 1080}
     proxy-groups:
       - name: GLOBAL

@@ -29,6 +29,10 @@ DEDICATED_NATIVE_RELEASES={
     'core/ConfigMap/egress-fabric/mihomos-node-configs': 'networking-native-mihomo-routing',
     'core/Service/egress-fabric/mihomos-global-exit-atlantic': 'networking-native-mihomo-routing',
 }
+RELEASE_MANAGED_RBAC={
+    'rbac.authorization.k8s.io/Role/byoc-pilot/re8ch-cloud-platform-atlantic-broker',
+    'rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-broker',
+}
 # Reviewed bootstrap bridge adopted in place by the existing ImportedService.
 # Keep the source as migration evidence, but never statically reapply its result.
 CONTROLLER_OWNED_RUNTIME_RESULTS={
@@ -70,7 +74,10 @@ def classify(document):
         validate_envelope(document)
     if document['kind']=='Secret':return 'secret'
     if document['kind']=='Job':return 'one-shot-operation'
-    if document['kind'] in {'Role','RoleBinding','ClusterRole','ClusterRoleBinding'}:return 'platform-bootstrap-rbac'
+    if document['kind'] in {'Role','RoleBinding','ClusterRole','ClusterRoleBinding'}:
+        if identity in RELEASE_MANAGED_RBAC:
+            return None
+        return 'platform-bootstrap-rbac'
     if document['kind'] in {'HelmRelease','HelmChart'}:return 'cloud-helm-render'
     if document['apiVersion'].split('/')[0] in {'source.toolkit.fluxcd.io','kustomize.toolkit.fluxcd.io','helm.toolkit.fluxcd.io','notification.toolkit.fluxcd.io','image.toolkit.fluxcd.io'}:return 'flux-source-metadata'
     if not document['metadata'].get('namespace'):return 'cluster-network-authority'
@@ -144,7 +151,7 @@ def project(documents, prefix="networking-native", source_context=None):
         inventory=sorted(object_identity(o) for o in objects)
         lifecycle={'prune':False,'healthTimeoutSeconds':300,'protectedKinds':['Namespace','CustomResourceDefinition','PersistentVolume','PersistentVolumeClaim','StorageClass'],'deletionAllowlist':[]}
         if name in OBSERVED_READINESS_RELEASES:lifecycle['readinessPolicy']='observe'
-        if name in {'networking-native-kube-system', 'networking-native-ops', 'networking-helm-public-edge-manager-regional-routing'}:
+        if name in {'networking-native-kube-system', 'networking-native-ops', 'networking-native-regional-routing', 'networking-helm-public-edge-manager-regional-routing'}:
             # Projected scripts and envFrom are consumed at process startup. A
             # workload checksum is not proof its ConfigMap was installed first.
             lifecycle['stages'] = [
@@ -165,7 +172,13 @@ def project(documents, prefix="networking-native", source_context=None):
         files[f'{folder}/kustomization.yaml']='apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [resources.yaml]\n'
         permissions=defaultdict(set)
         for o in objects:permissions[(api_group(o['apiVersion']),PLURALS.get(o['kind'],o['kind'].lower()+'s'))].add(o['metadata']['name'])
-        rules=[{'apiGroups':['' if group=='core' else group],'resources':[resource],'resourceNames':sorted(names),'verbs':['get','patch']} for (group,resource),names in sorted(permissions.items())]
+        rules=[]
+        for (group,resource),names in sorted(permissions.items()):
+            verbs=['get','patch']
+            # Binding authorizes the referenced Role, not the RoleBinding object.
+            if group == 'rbac.authorization.k8s.io' and resource == 'roles': verbs.extend(['escalate', 'bind'])
+            rules.append({'apiGroups':['' if group=='core' else group],'resources':[resource],
+                          'resourceNames':sorted(names),'verbs':verbs})
         if name in recreatable_releases:
             # Kubernetes cannot authorize create by resourceName because the
             # object does not exist yet.  The signed ReleaseContract supplies
@@ -174,7 +187,7 @@ def project(documents, prefix="networking-native", source_context=None):
         state=state_configmap_name(name)
         rules.append({'apiGroups':[''],'resources':['configmaps'],'resourceNames':[state],'verbs':['get','patch']})
         releases.append({'releaseId':name,'contract':f'contracts/{name}.yaml','namespace':namespace,'inventory':inventory,'rules':rules,'stateConfigMap':{'apiVersion':'v1','kind':'ConfigMap','metadata':{'name':state,'namespace':namespace},'data':{}}})
-    ledger={'version':1,'source':'clusters/re8ch','executionGroup':'re8ch:release-executor:networking','verbsNote':'Existing-object adoption uses get/patch only. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap; no bind/escalate authority is requested.','releases':releases,'platformBootstrap':sorted(bootstrap,key=object_identity),'omitted':sorted(omitted,key=lambda x:x['identity'])}
+    ledger={'version':1,'source':'clusters/re8ch','executionGroup':'re8ch:release-executor:networking','verbsNote':'Existing-object adoption uses get/patch only. The exact Atlantic broker Role additionally receives resourceName-scoped escalate/bind; its RoleBinding remains get/patch-only so the reviewed grant UID can rotate without restoring a broad bootstrap writer. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. All other Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap.','releases':releases,'platformBootstrap':sorted(bootstrap,key=object_identity),'omitted':sorted(omitted,key=lambda x:x['identity'])}
     files['operations/releases/native-authority.json']=json.dumps(ledger,indent=2)+'\n'
     return files,ledger
 

@@ -8,7 +8,7 @@ spec:
   advertisementRef: re8ch-atlantic-default-kubernetes
   peerRef: re8ch-atlantic
   approved: true
-  revoked: false
+  revoked: true
   expiresAt: '2027-11-24T23:59:59Z'
   scope: Namespaced
   namespaces: [mail-system]
@@ -36,6 +36,10 @@ spec:
   - apiGroups: [apps]
     resources: [statefulsets]
     resourceNames: [stalwart-flk, stalwart-idp-flk]
+    verbs: [get, patch, update, delete]
+  - apiGroups: ['']
+    resources: [pods]
+    resourceNames: [stalwart-flk-2]
     verbs: [get, patch, update, delete]
   - apiGroups: [cert-manager.io]
     resources: [certificates]

@@ -30,39 +30,139 @@ def test_atlantic_mux_waits_for_fragmented_client_hello():
     gateway = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "among-clusters-gateway")
     checksum = hashlib.sha256(routes["data"]["haproxy.cfg"].encode()).hexdigest()
     assert gateway["spec"]["template"]["metadata"]["annotations"]["networking.re8ch.com/haproxy-config-sha256"] == checksum
+    edge = next(obj for obj in objects if obj and obj.get("kind") == "DaemonSet" and obj["metadata"]["name"] == "among-clusters-edge")
+    assert edge["spec"]["template"]["metadata"]["annotations"]["networking.re8ch.com/haproxy-config-sha256"] == checksum
 
 
-def test_atlantic_stalwart_public_edge_is_local_and_uses_db_rw_sso():
+def test_atlantic_stalwart_and_webmail_have_distinct_local_public_edge_backends():
     root = Path(__file__).resolve().parents[1]
     among_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text()))
     routes = next(obj for obj in among_objects if obj and obj.get("kind") == "ConfigMap" and obj["metadata"]["name"] == "among-clusters-edge-sni")
     assert "use_backend local_stalwart if { req.ssl_sni -i id.re8ch.com }" in routes["data"]["haproxy.cfg"]
     assert "use_backend local_webmail if { req.ssl_sni -i mail.re8ch.com }" in routes["data"]["haproxy.cfg"]
-    assert "stalwart-webmail.mail-system.svc.cluster.local:443" in routes["data"]["haproxy.cfg"]
     assert "stalwart.mail-system.svc.cluster.local:443" in routes["data"]["haproxy.cfg"]
+    assert "stalwart-webmail.mail-system.svc.cluster.local:443" in routes["data"]["haproxy.cfg"]
     policy = next(obj for obj in among_objects if obj and obj.get("kind") == "NetworkPolicy" and obj["metadata"]["name"] == "among-clusters-edge")
     mail_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to", [{}])[0].get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name") == "mail-system")
     assert {port["port"] for port in mail_egress["ports"]} == {443, 8443}
+    hostnetwork_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to") == [{"ipBlock": {"cidr": "10.250.0.105/32"}}])
+    assert hostnetwork_egress["ports"] == [{"protocol": "TCP", "port": 443}]
 
     mail_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
-    certificate = next(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
-    assert certificate["spec"]["dnsNames"] == ["mail.re8ch.com", "id.re8ch.com"]
+    assert not any(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
+    direct = next(obj for obj in mail_objects if obj and obj.get("kind") == "Service" and obj["metadata"]["name"] == "stalwart-direct-mail")
+    assert direct["spec"]["externalIPs"] == ["2.28.106.230"]
+    assert direct["spec"]["externalTrafficPolicy"] == "Local"
     deployment = next(obj for obj in mail_objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
-    env = {item["name"]: item.get("value") for item in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
+    containers = {item["name"]: item for item in deployment["spec"]["template"]["spec"]["containers"]}
+    assert containers["tls-proxy"]["ports"] == [{"containerPort": 8443, "name": "https", "protocol": "TCP"}]
+    webmail_service = next(obj for obj in mail_objects if obj and obj.get("kind") == "Service" and obj["metadata"]["name"] == "stalwart-webmail")
+    assert {item["name"]: item["port"] for item in webmail_service["spec"]["ports"]} == {"http": 80, "https": 443}
+    env = {item["name"]: item.get("value") for item in containers["webmail"]["env"]}
     assert env["OAUTH_CLIENT_ID"] == "705c1168-43d8-4ec3-980a-0327a59c7fc6"
     assert env["OAUTH_ISSUER_URL"] == "https://db-rw.re8ch.com/auth/v1"
 
 
-def test_atlantic_stalwart_mail_ports_bypass_the_broken_service_dataplane():
+def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
+    root = Path(__file__).resolve().parents[1]
+    objects = list(yaml.safe_load_all((root / "releases/networking-native-byoc-pilot/resources.yaml").read_text()))
+    grant = next(obj for obj in objects if obj and obj.get("kind") == "ManagedAccessGrant" and obj["metadata"]["name"] == "re8ch-atlantic-networking-mail-system")
+    rule = next(item for item in grant["spec"]["rules"] if item.get("resources") == ["pods"])
+    assert rule == {
+        "apiGroups": [""],
+        "resourceNames": ["stalwart-flk-2"],
+        "resources": ["pods"],
+        "verbs": ["get", "patch", "update", "delete"],
+    }
+
+    atlantic_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-among-clusters/resources.yaml").read_text()))
+    approval = next(obj for obj in atlantic_objects if obj and obj.get("kind") == "ConfigMap" and obj["metadata"]["name"] == "among-clusters-approval-re8ch-atlantic-networking-mail-system")
+    assert approval["data"]["generation"] == "6"
+
+
+def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
+    root = Path(__file__).resolve().parents[1]
+    objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
+    deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
+    pod = deployment["spec"]["template"]["spec"]
+    assert deployment["spec"]["template"]["metadata"]["annotations"] == {
+        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-post-unblock-diagnostic",
+    }
+    assert pod["hostPID"] is True
+    cleanup = pod["initContainers"][0]
+    assert cleanup["name"] == "capture-exact-stalwart-diagnostic"
+    assert cleanup["securityContext"] == {
+        "allowPrivilegeEscalation": True,
+        "privileged": True,
+        "runAsGroup": 0,
+        "runAsNonRoot": False,
+        "runAsUser": 0,
+        "seccompProfile": {"type": "Unconfined"},
+    }
+    script = cleanup["args"][0]
+    assert "kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f" in script
+    assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in script
+    assert "0::/system.slice/k3s-agent.service" in script
+    assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in script
+    assert 'inspect "$container"' in script and 'inspectp "$sandbox"' in script
+    assert 'logs --tail=400 "$container"' in script
+    assert 'ps -a -q --pod "$pod"' in script
+    assert 'stalwart-flk-*|stalwart-idp-flk-*' in script
+    assert "[redacted-email]" in script and "[redacted-token]" in script
+    assert "rmp --force" not in script and "kill -" not in script
+    mounts = {item["name"]: item for item in cleanup["volumeMounts"]}
+    assert mounts == {
+        "host-k3s-data": {"mountPath": "/var/lib/rancher/k3s/data", "name": "host-k3s-data", "readOnly": True},
+        "host-k3s-runtime": {"mountPath": "/run/k3s/containerd", "name": "host-k3s-runtime"},
+        "host-pod-logs": {"mountPath": "/var/log/pods", "name": "host-pod-logs", "readOnly": True},
+    }
+    volumes = {item["name"]: item for item in pod["volumes"]}
+    assert volumes["host-k3s-data"]["hostPath"] == {"path": "/var/lib/rancher/k3s/data", "type": "Directory"}
+    assert volumes["host-k3s-runtime"]["hostPath"] == {"path": "/run/k3s/containerd", "type": "Directory"}
+    assert volumes["host-pod-logs"]["hostPath"] == {"path": "/var/log/pods", "type": "Directory"}
+
+
+def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
     pod = statefulset["spec"]["template"]["spec"]
+    assert statefulset["spec"]["ordinals"] == {"start": 2}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
+    assert pod["hostNetwork"] is True
+    assert "hostPID" not in pod
+    assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
+    assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
+    assert "https" not in ports
+    assert statefulset["spec"]["template"]["metadata"]["annotations"][
+        "incident.re8ch.com/https-listener-reload"
+    ] == "issue-345-clean-replica"
+    container = pod["containers"][0]
+    mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
+    volumes = {volume["name"]: volume for volume in pod["volumes"]}
+    assert mounts["logs"] == "/var/log/stalwart"
+    assert volumes["logs"]["emptyDir"] == {}
+    assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
+    assert "host-k3s-data" not in volumes
+    assert "host-k3s-runtime" not in volumes
+    assert not any(obj for obj in objects if obj and obj.get("kind") == "Pod")
     for name, number in {"smtp": 25, "smtps": 465, "submission": 587, "imaps": 993, "sieve": 4190}.items():
         assert ports[name]["containerPort"] == number
-        assert ports[name]["hostPort"] == number
+        assert "hostPort" not in ports[name]
+
+
+def test_atlantic_mail_bootstrap_rbac_is_limited_to_the_exact_stuck_pod():
+    root = Path(__file__).resolve().parents[1]
+    objects = list(yaml.safe_load_all((root / "operations/releases/atlantic-platform-bootstrap-rbac.yaml").read_text()))
+    role = next(obj for obj in objects if obj and obj.get("kind") == "Role" and obj["metadata"]["name"] == "github-cloud-ssa-atlantic-mail-system")
+    pod_rules = [rule for rule in role["rules"] if rule["resources"] == ["pods"]]
+    assert pod_rules == [{
+        "apiGroups": [""],
+        "resources": ["pods"],
+        "resourceNames": ["stalwart-flk-3"],
+        "verbs": ["get", "patch", "delete"],
+    }]
 
 
 def test_select_fails_over_and_persists_selected_endpoint(tmp_path, monkeypatch):

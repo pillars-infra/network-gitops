@@ -10,6 +10,8 @@ TRANSIENT_MARKERS = (
     "server is currently unable to handle the request",
     "service unavailable",
     "gateway timeout",
+    "server misbehaving",
+    "temporary failure in name resolution",
 )
 
 

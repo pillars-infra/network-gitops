@@ -64,6 +64,10 @@ spec:
     egressMasqueradeInterfaces: eth0
     envoy:
       enabled: false
+      # The pinned pre-v1.20.1 source lock predates the ADS policy-map lifetime
+      # fix. Retain independent resource streams until the image lock is
+      # upgraded and soaked through a separate release.
+      xdsMode: split
       nodeSelector:
         kubernetes.io/os: linux
         re8ch.com/cilium-migrate: "true"
@@ -146,6 +150,10 @@ spec:
     k8sServiceHost: 127.0.0.1
     k8sServicePort: 6444
     kubeProxyReplacement: "true"
+    # Each short-lived Job receives a unique name. That generated label is not
+    # selected by reviewed policies and must not allocate a fresh identity for
+    # every execution.
+    labels: '!batch\.kubernetes\.io/job-name$ !job-name$'
     localRedirectPolicy: true
     nodeSelector:
       kubernetes.io/os: linux
@@ -188,6 +196,16 @@ spec:
     # Agent rollouts must follow an actual pod-template change, not every Helm
     # reconciliation of cluster-scoped networking resources.
     rollOutCiliumPods: false
+    # Reserve steady-state reconciliation capacity while retaining bounded
+    # headroom for endpoint regeneration and policy updates.
+    resources:
+      requests: {cpu: 500m}
+      limits: {cpu: "4"}
+    # Two disconnected nodes already consume the unavailable budget. Keep one
+    # additional slot so reviewed agent template changes can still roll out.
+    updateStrategy:
+      rollingUpdate:
+        maxUnavailable: 3
     routingMode: native
     tunnelPort: 8473
     tunnelProtocol: vxlan

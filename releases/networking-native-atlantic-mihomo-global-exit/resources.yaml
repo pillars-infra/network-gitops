@@ -108,6 +108,16 @@ spec:
     - {port: 1080, protocol: TCP}
     - {port: 1080, protocol: UDP}
   egress:
+  # Same-node public HTTPS is checked after hostPort DNAT to the edge Pod.
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: among-clusters
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: among-clusters-edge
+    ports:
+    - {port: 8444, protocol: TCP}
   - to:
     - namespaceSelector:
         matchLabels:

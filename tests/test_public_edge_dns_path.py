@@ -59,3 +59,63 @@ def test_public_queries_do_not_fall_back_to_legacy_axfr_data(monkeypatch):
         assert target == ns['EDGE']
         assert target != ns['BIND']
     assert seen == [('198.18.2.1', True)] * 4
+
+
+def test_local_first_keeps_geo_ecs_and_each_transport(monkeypatch):
+    import struct
+    ns = router(monkeypatch)
+    query = struct.pack('!HHHHHH', 42, 0x0100, 1, 0, 0, 0)
+    reply = struct.pack('!HHHHHH', 42, 0x8400, 1, 0, 1, 0)
+    classified, targets = [], []
+    ns['classify'] = lambda source: classified.append(source) or '198.18.2.1'
+    ns['set_ecs'] = lambda packet, address, replace=False: packet
+    ns['exchange'] = lambda packet, target, tcp: targets.append((target, tcp)) or reply
+    for tcp in (False, True):
+        assert ns['forward_query'](query, '192.0.2.20', tcp) == reply
+    assert targets == [(ns['LOCAL_EDGE'], False), (ns['LOCAL_EDGE'], True)]
+    assert classified == ['192.0.2.20', '192.0.2.20']
+
+
+def test_local_failure_or_invalid_dns_uses_service_without_sticky_selection(monkeypatch):
+    import struct
+    ns = router(monkeypatch)
+    query = struct.pack('!HHHHHH', 42, 0x0100, 1, 0, 0, 0)
+    reply = struct.pack('!HHHHHH', 42, 0x8400, 1, 0, 1, 0)
+    ns['routed'] = lambda packet, source: (packet, ns['EDGE'])
+    for failure in (OSError('backend unreachable'), TimeoutError('read timeout'),
+                    struct.pack('!HHHHHH', 42, 0x8002, 1, 0, 0, 0),
+                    struct.pack('!HHHHHH', 99, 0x8400, 1, 0, 0, 0)):
+        for tcp in (False, True):
+            calls = []
+            def exchange(packet, target, transport):
+                calls.append((target, transport))
+                if target == ns['LOCAL_EDGE']:
+                    if isinstance(failure, Exception): raise failure
+                    return failure
+                return reply
+            ns['exchange'] = exchange
+            assert ns['forward_query'](query, '192.0.2.20', tcp) == reply
+            assert calls == [(ns['LOCAL_EDGE'], tcp), (ns['EDGE'], tcp)]
+    # Local recovery is used on the next request; a failed local read isn't sticky.
+    calls = []
+    ns['exchange'] = lambda packet, target, tcp: calls.append(target) or reply
+    assert ns['forward_query'](query, '192.0.2.20', False) == reply
+    assert calls == [ns['LOCAL_EDGE']]
+
+
+def test_all_backends_down_does_not_serve_stale_zone_or_false_success(monkeypatch):
+    import pytest
+    import struct
+    ns = router(monkeypatch)
+    ns['routed'] = lambda packet, source: (packet, ns['EDGE'])
+    query = struct.pack('!HHHHHH', 42, 0x0100, 1, 0, 0, 0)
+    calls = []
+    def exchange(packet, target, tcp):
+        calls.append(target)
+        raise OSError('down')
+    ns['exchange'] = exchange
+    for tcp in (False, True):
+        with pytest.raises(OSError, match='no authoritative'):
+            ns['forward_query'](query, '192.0.2.20', tcp)
+    assert calls == [ns['LOCAL_EDGE'], ns['EDGE']] * 2
+    assert ns['BIND'] not in calls

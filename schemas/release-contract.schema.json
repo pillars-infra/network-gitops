@@ -96,6 +96,18 @@
             "readinessPolicy": {"enum": ["block", "observe"], "default": "block"},
             "protectedKinds": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
             "deletionAllowlist": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+            "retirePods": {
+              "type": "array", "uniqueItems": true,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["namespace", "name", "uid"],
+                "properties": {
+                  "namespace": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63},
+                  "name": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", "maxLength": 253},
+                  "uid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
+                }
+              }
+            },
             "healthChecks": {
               "type": "array", "uniqueItems": true,
               "items": {

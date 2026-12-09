@@ -48,11 +48,11 @@ metadata:
   labels:
     app.kubernetes.io/part-of: among-clusters
   annotations:
-    peering.re8ch.com/reviewed-grant-uid: d9fae24e-cea9-4014-8c93-0837bd8e7e60
+    peering.re8ch.com/reviewed-grant-uid: 38dfc3fb-3792-4dae-87e9-6be9bad42f2c
 rules:
 - apiGroups: [peering.re8ch.com]
   resources: [managedaccessgrants]
-  resourceNames: [re8ch-atlantic-headlamp-admin]
+  resourceNames: [re8ch-atlantic-cloud-admin]
   verbs: [get, use]
 - apiGroups: [peering.re8ch.com]
   resources: [serviceadvertisements]
