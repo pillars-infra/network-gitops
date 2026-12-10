@@ -152,7 +152,7 @@ jobs:
           set -euo pipefail
           root="$RUNNER_TEMP/executor-state"; install -d "$RUNNER_TEMP/pulled" "$root/state" "$root/results/$RELEASE_ID"
           state_name="$(python operations/releases/operation_materialize.py state-name --release-id "$RELEASE_ID")"
-          kubectl get configmap "$state_name" -n "$TARGET_NAMESPACE" --ignore-not-found -o json > "$RUNNER_TEMP/state-cm.json"
+          python operations/releases/read_state_configmap.py --namespace "$TARGET_NAMESPACE" --release-id "$RELEASE_ID" --output "$RUNNER_TEMP/state-cm.json"
           if [[ ! -s "$RUNNER_TEMP/state-cm.json" ]] || ! jq -e '.data["accepted-state.json"] // empty' "$RUNNER_TEMP/state-cm.json" >/dev/null; then
             echo "No accepted artifact for $RELEASE_ID; initial publication requires the protected publish workflow." >> "$GITHUB_STEP_SUMMARY"
             exit 0
