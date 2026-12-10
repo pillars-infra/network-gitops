@@ -25,6 +25,31 @@
         "environment": "release-customer-report-re8ch",
         "audience": "https://kube-api.re8ch.com/release-customer-report-re8ch",
         "staleAfterHours": 24
+      },
+      "network": {
+        "sites": [
+          {
+            "id": "cn-east",
+            "city": "Shanghai",
+            "lat": 31,
+            "lng": 121,
+            "role": "gateway"
+          },
+          {
+            "id": "cn-south",
+            "city": "Guangzhou",
+            "lat": 23,
+            "lng": 113,
+            "role": "worker"
+          },
+          {
+            "id": "cn-central",
+            "city": "Changsha",
+            "lat": 28,
+            "lng": 113,
+            "role": "control"
+          }
+        ]
       }
     },
     {

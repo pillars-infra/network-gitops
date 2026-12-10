@@ -1,0 +1,33 @@
+# Opt-in public network view. Separate from the usage grant: apply it only if
+# the customer also opts into the network view (see customers/USAGE.md).
+# It lets the dedicated reporting identity GET through the proxy of ONE
+# metrics Service. The reporter runs a fixed PromQL allowlist through it
+# (customers/network_report.py QUERIES). Remove both objects to opt out.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pillars-network-report-reader
+  namespace: OVERLAY-SETS-NAMESPACE
+  labels: {app.kubernetes.io/part-of: pillars}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+rules:
+  - apiGroups: ['']
+    resources: [services/proxy]
+    resourceNames: [OVERLAY-SETS-SERVICE]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pillars-network-report-reader
+  namespace: OVERLAY-SETS-NAMESPACE
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pillars-network-report-reader
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: OVERLAY-SETS-READER

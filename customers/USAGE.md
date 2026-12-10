@@ -54,6 +54,37 @@ The public renderer accepts artifacts solely from the main-branch reporting
 workflow and rejects mismatched customer declarations. Raw API output stays in
 memory and is never printed or written to the artifact.
 
+## Opt-in public network view
+
+Separate from usage: a customer that also wants to appear on the public
+network map (cluster website) adds `network.sites` to its entry in
+`customers.json` and applies the extra `customers/access/network` component in
+its overlay. The `customer-network` workflow runs hourly with the **same**
+dedicated reporting identity.
+
+The extra grant is `get` on the proxy of one named metrics Service (Role in
+that Service's namespace, exact `resourceNames`). Through it the workflow runs
+only the fixed PromQL in `customers/network_report.py` (`QUERIES`: Advanced
+Fabric per-path RTT p50/p95 and probe loss), and first proves that listing
+Services, other Service or Pod proxies, writes, Secrets and impersonation are
+denied. Node-to-site membership is the masked environment secret
+`CUSTOMER_NETWORK_SITES`; it is used in memory and never published.
+
+| Public field | Example | Excluded |
+| --- | --- | --- |
+| site `city`, `lat`, `lng` | `Shanghai`, `31`, `121` | addresses, providers, exact coordinates |
+| site `nodes` | `1-3` | node names, exact count |
+| site `role` | `gateway` | labels, namespaces |
+| link hourly `p50Ms`, `p95Ms` | `23.0` | per-probe samples, node pairs |
+| link hourly `reachability` | `0.99` | probe targets |
+| customer | rendered as `Cluster 1` | customer name or id |
+
+Paths inside one site and nodes without a declared site are dropped. Pages
+re-validates every report, drops reports older than three hours, and publishes
+`customer-network/network.json`. To opt out of the network view only, remove
+`network` from the customer entry and the `pillars-network-report-reader`
+Role/RoleBinding.
+
 ## Status meaning and opting out
 
 - **Native reconcile applied**: a recent successful native receipt. This does
