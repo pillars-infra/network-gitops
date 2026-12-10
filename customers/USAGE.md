@@ -59,7 +59,7 @@ memory and is never printed or written to the artifact.
 Separate from usage: a customer that also wants to appear on the public
 network map (cluster website) adds `network.sites` to its entry in
 `customers.json` and applies the extra `customers/access/network` component in
-its overlay. The `customer-network` workflow runs hourly with the **same**
+its overlay. The `network` job of the `customer-usage` workflow runs hourly with the **same**
 dedicated reporting identity.
 
 The extra grant is `get` on the named Advanced Fabric conformance-probe result

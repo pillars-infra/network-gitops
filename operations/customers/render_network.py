@@ -2,7 +2,7 @@
 """Merge opted-in customer network reports into one public document.
 
 Reads only the newest `customer-network-<id>` artifact produced by the
-main-branch customer-network workflow, re-validates it with the same allowlist
+main-branch customer-usage workflow (network job), re-validates it with the same allowlist
 as the collector, renames customers to opaque cluster ids, and writes the
 cluster-website schema (`pillars-network-public-v1`). Reports older than the
 declared freshness window are left out rather than shown as current.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "customers" / "customers.json"
-WORKFLOW = ".github/workflows/customer-network.yml"
+WORKFLOW = ".github/workflows/customer-usage.yml"
 SCHEMA = "pillars-network-public-v1"
 
 
