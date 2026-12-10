@@ -433,3 +433,36 @@ async fn real_approved_live_env_and_route_array_baseline() -> Result<()> {
     private_json(&out.join("summary.json"),&json!({"scope":"real dedicated kind synthetic original source differs from explicitly approved live Deployment env and Ingress route array; no production signature acceptance claimed","namespace":ns,"state":result["state"],"strictModeRejectedDrift":true,"approvedLiveModePassed":true,"uidRetained":true,"allLiveSpecsUnchanged":true,"envPreserved":true,"routeArrayPreserved":true,"rawOriginalSourceUnchanged":true,"signedSourceProvenanceOnly":true,"versionUpgraded":false,"productionMutationPerformed":false}))?;
     Ok(())
 }
+
+#[tokio::test]
+#[ignore="requires guarded dedicated kind; tests exact Apply ownership CAS without list reordering"]
+async fn real_apply_handoff_preserves_associative_list_order()->Result<()>{
+ let file=std::path::PathBuf::from(std::env::var("PILLARS_ADOPTION_TEST_KUBECONFIG")?);let target=std::env::var("PILLARS_ADOPTION_TEST_TARGET_UID")?;let output=std::path::PathBuf::from(std::env::var("PILLARS_ADOPTION_TEST_PRIVATE_OUTPUT")?);std::fs::create_dir_all(&output)?;
+ let(client,server)=kube(&std::fs::read_to_string(&file)?)?;ensure!(get(&client,&server,"/api/v1/namespaces/kube-system").await?["metadata"]["uid"]==target,"wrong target");let nodes=get(&client,&server,"/api/v1/nodes").await?;ensure!(nodes["items"].as_array().is_some_and(|a|a.len()==1&&a[0]["metadata"]["name"]=="pillars-infra-acceptance-control-plane"),"not dedicated kind");
+ let ns=format!("apply-cas-{}",uuid::Uuid::new_v4().simple());let response=client.post(format!("{server}/api/v1/namespaces")).json(&json!({"apiVersion":"v1","kind":"Namespace","metadata":{"name":ns}})).send().await?;ensure!(response.status().is_success(),"namespace create failed");
+ let path=format!("/apis/apps/v1/namespaces/{ns}/deployments/example");let state_path=format!("/api/v1/namespaces/{ns}/configmaps/synthetic-state");let desired=json!({"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"example","namespace":ns},"spec":{"replicas":0,"selector":{"matchLabels":{"app":"apply-cas"}},"template":{"metadata":{"labels":{"app":"apply-cas"}},"spec":{"containers":[{"name":"app","image":"example.invalid/fixture@sha256:1111111111111111111111111111111111111111111111111111111111111111","env":[{"name":"Z_LAST","value":"z"},{"name":"A_FIRST","value":"a"}]}]}}}});
+ let _created=ssa(&client,&server,&path,&desired,"helm",false).await?;
+ let outside=json!([{"op":"add","path":"/metadata/annotations","value":{"outside.example/keep":"unchanged"}}]);
+ let response=client.patch(format!("{server}{path}")).query(&[("fieldManager","helm")]).header("Content-Type","application/json-patch+json").body(serde_json::to_vec(&outside)?).send().await?;ensure!(response.status().is_success(),"outside fixture patch failed");
+ let mut object=get(&client,&server,&path).await?;for _ in 0..40{if object["status"]["observedGeneration"]==object["metadata"]["generation"]{break}tokio::time::sleep(Duration::from_millis(100)).await;object=get(&client,&server,&path).await?;}
+ ensure!(object["metadata"]["managedFields"].as_array().unwrap().iter().any(|e|e["manager"]=="helm"&&e["operation"]=="Apply"),"fixture did not establish Apply owner");
+ let state=ssa(&client,&server,&state_path,&json!({"apiVersion":"v1","kind":"ConfigMap","metadata":{"namespace":ns,"name":"synthetic-state","annotations":{"infra.pillars.io/handoff-protocol":"suspended-state-cas-marker/v1"}},"data":{"accepted-state.json":json!({"releaseId":"synthetic-apply-cas","suspended":true,"acceptedDigest":"sha256:synthetic","appliedDigest":"sha256:synthetic"}).to_string()}}),"legacy-state",false).await?;
+ let pin=|path:&str,v:&Value|Pin{path:path.into(),uid:v["metadata"]["uid"].as_str().unwrap().into(),resource_version:v["metadata"]["resourceVersion"].as_str().unwrap().into(),content_sha256:hash(&serde_json::to_vec(&content(v).unwrap()).unwrap()),previous_installation:None,allowed_managers:BTreeSet::from(["helm".into(),"kube-controller-manager".into(),"legacy-state".into()]),relinquish_managers:BTreeSet::from(["helm".into()])};
+ let policy=Policy{target_uid:target.clone(),objects:vec![pin(&path,&object)],handoff:Handoff{pin:pin(&state_path,&state),release_id:Some("synthetic-apply-cas".into()),accepted_digest:Some("sha256:synthetic".into()),applied_digest:Some("sha256:synthetic".into())}};let digest=hash(&serde_json::to_vec(&policy)?);let snapshot=Snapshot{target_uid:target.clone(),objects:vec![Observed{path:path.clone(),document:object.clone()}],handoff:Observed{path:state_path,document:state}};let receipt=output.join("receipt.json");reserve(&policy,&file,&digest,&receipt).await?;
+ let outcome=reconcile_preserved(&policy,&snapshot,&artifact::Prepared{objects:vec![desired],rendered_sha256:"synthetic-real-api-not-signature".into()},&file,&receipt).await;
+ let after=get(&client,&server,&path).await?;ensure!(after["metadata"]["uid"]==object["metadata"]["uid"]&&after["spec"]==object["spec"],"Apply test changed spec/UID");ensure!(after["metadata"]["annotations"]["outside.example/keep"]=="unchanged","outside field changed");
+ ensure!(manager_fields(&after,"helm").iter().any(|p|p.contains("outside.example/keep")),"outside Apply ownership lost");
+ ensure!(outcome.is_ok(),"Apply handoff failed: {:?}",outcome.as_ref().err());
+ let overlap=manager_fields(&after,"helm").intersection(&manager_fields(&after,NATIVE_MANAGER)).count();
+ // Exercise the same exact CAS at the subsequent standard customer-owner handoff.
+ let mut standard=content(&after)?;standard["metadata"]["uid"]=after["metadata"]["uid"].clone();standard["metadata"]["resourceVersion"]=after["metadata"]["resourceVersion"].clone();
+ let coowned=ssa(&client,&server,&path,&standard,"pillars-installer",false).await?;
+ ensure!(coowned["spec"]==after["spec"],"standard coownership reordered approved lists");
+ let transferred=manager_fields(&coowned,NATIVE_MANAGER);
+ let body=ownership_relinquish_patch(&coowned,NATIVE_MANAGER,"pillars-installer",&transferred)?;
+ let preview=patch(&client,&server,&path,&body,true).await?;
+ ensure!(content(&preview)?==content(&coowned)?,"finalizer CAS preview changed approved values");
+ let final_owned=patch(&client,&server,&path,&body,false).await?;
+ ensure!(content(&final_owned)?==content(&coowned)?&&manager_fields(&final_owned,NATIVE_MANAGER).is_empty(),"final customer-owner CAS failed");
+ let report=json!({"scope":"real dedicated kind Apply owner with deliberately nonlexical env list","namespace":ns,"success":outcome.is_ok(),"error":outcome.as_ref().err().map(|e|e.to_string()),"legacyDesiredFieldOverlap":overlap,"uidRetained":true,"specUnchanged":true,"outsideFieldAndOwnerRetained":true,"standardCustomerOwnerCASPassed":true,"productionMutationPerformed":false});private_json(&output.join("summary.json"),&report)?;println!("{}",report);Ok(())
+}
