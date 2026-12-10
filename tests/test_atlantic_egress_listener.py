@@ -94,3 +94,33 @@ def test_atlantic_quic_prefers_la_public_mesh_relays_with_r640_fallback():
     assert any({'ipBlock': {'cidr': '223.159.210.222/32'}} in rule.get('to', [])
                and {'protocol': 'UDP', 'port': 8443} in rule.get('ports', [])
                for rule in policy['spec']['egress'])
+
+
+def test_sni_edge_is_explicitly_allowed_into_the_anytls_backend():
+    """Public CIDR ingress does not cover Cilium's in-cluster Pod identities."""
+    edge_objects = objects('releases/networking-native-atlantic-among-clusters/resources.yaml')
+    edge = next(o for o in edge_objects if o['kind'] == 'DaemonSet'
+                and o['metadata']['name'] == 'among-clusters-edge')
+    access_objects = objects('releases/networking-native-atlantic-personal-access/resources.yaml')
+    backend = next(o for o in access_objects if o['kind'] == 'Service'
+                   and o['metadata']['name'] == 'personal-access-atlantic')
+    port = next(p['port'] for p in backend['spec']['ports'] if p['name'] == 'anytls')
+    policy = next(o for o in access_objects if o['kind'] == 'NetworkPolicy'
+                  and o['metadata']['name'] == 'personal-access-atlantic')
+    edge_peer = {
+        'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': edge['metadata']['namespace']}},
+        'podSelector': {'matchLabels': edge['spec']['selector']['matchLabels']},
+    }
+    assert any(rule.get('from') == [edge_peer]
+               and rule.get('ports') == [{'port': port, 'protocol': 'TCP'}]
+               for rule in policy['spec']['ingress']), 'The edge-to-backend hop needs a label-selected ingress rule'
+    assert policy['spec']['podSelector']['matchLabels'] == backend['spec']['selector']
+    edge_policy = next(o for o in edge_objects if o['kind'] == 'NetworkPolicy'
+                       and o['metadata']['name'] == 'among-clusters-edge')
+    backend_peer = {
+        'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': backend['metadata']['namespace']}},
+        'podSelector': {'matchLabels': backend['spec']['selector']},
+    }
+    assert any(backend_peer in rule.get('to', [])
+               and {'port': port, 'protocol': 'TCP'} in rule.get('ports', [])
+               for rule in edge_policy['spec']['egress']), 'Both policy directions must permit the same backend'
