@@ -32,6 +32,22 @@ and empty `expectedUID`. Planning requires absence. Execution uses atomic POST;
 a conflict is refused, never adopted. The returned UID is committed to the
 product record and is mandatory on later reconciliations.
 
+An explicitly new `apiextensions.k8s.io/v1` CRD may be appended with
+`ownership: "shared-crd"`, `retain: true`, `creation: "must-be-absent"` and
+empty `expectedUID`. The native engine creates it once with atomic POST,
+commits its returned UID, and waits for that exact compatible CRD to become
+Established before proceeding. A preexisting unrecorded definition is refused.
+Later reconciles only check its UID and schema compatibility; they never patch
+or delete it. A names conflict or establishment timeout retains the checkpoint
+and prevents dependent resources from being applied. This does not enable new
+Namespace creation or relax any existing retained-resource upgrade rules.
+
+An absent namespaced `v1/ConfigMap` may likewise be initialized explicitly as
+`init-once`, `retain: true` and `must-be-absent`. After its UID is committed,
+customer API/CLI edits to its data are retained; reconciliation never resets
+this runtime configuration. This allowance does not apply to Secrets,
+Namespaces or any unrecorded preexisting ConfigMap.
+
 Each existing-resource write checks its UID and uses current resourceVersion
 with non-forced server-side apply under `pillars-installer`. The existing
 cluster Lease and private state lock coordinate the operation. The product
