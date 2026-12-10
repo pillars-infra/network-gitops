@@ -22,8 +22,8 @@
       },
       "usage": {
         "cluster": "re8ch-main",
-        "environment": "release-reconciler-networking",
-        "audience": "https://kube-api.re8ch.com/release-reconciler-networking",
+        "environment": "release-customer-report-re8ch",
+        "audience": "https://kube-api.re8ch.com/release-customer-report-re8ch",
         "staleAfterHours": 24
       }
     },
@@ -33,7 +33,8 @@
       "relationship": "customer",
       "products": [
         "network-gitops",
-        "among-clusters"
+        "among-clusters",
+        "public-edge-manager"
       ],
       "intentRoot": "clusters/re8ch",
       "delivery": {
@@ -45,7 +46,7 @@
       },
       "usage": {
         "cluster": "re8ch-atlantic",
-        "environment": "release-executor-networking-atlantic",
+        "environment": "release-customer-report-atlantic",
         "audience": "https://kube-api.re8ch.com/release-executor-networking-atlantic",
         "staleAfterHours": 24
       }

@@ -65,3 +65,17 @@ a historical recipe revision that differs from the live controller counter,
 then reconciles twice and verifies unchanged recipe bytes, UID, spec and live
 revision. It never starts a rollout or injects a failure. Detailed output belongs
 in a new private directory. Python/kubectl are test-only dependencies.
+
+## Native lifecycle declaration
+
+A successful customer reconcile atomically commits `runtimeReceipt` in the existing
+installation record after every recipe task completes under its healthy lease.
+It contains only the compiled release/source version, `outcome: applied`,
+`verification: not_inferred` and UTC observation hour. A failed apply or rejected
+record CAS does not refresh the previous successful declaration. This is proof
+of native delivery, not workload readiness or consumer traffic. Older kernels
+without this producer cannot create fresh declarations.
+
+Nothing is sent to Pillars by this write. Public reporting remains opt-in; a
+dedicated read identity may reduce this exact record to its public allowlist.
+The record, recipe, identity references and exact event times remain private.

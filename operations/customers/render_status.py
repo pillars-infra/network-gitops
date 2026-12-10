@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Render coarse public customer delivery status from GitHub Actions results.
+"""Render independent native-reconcile, usage and legacy-delivery evidence.
 
-Source of truth: customers/customers.json (who) + the customer's delivery
-workflow runs on the default branch (what happened). Output is a shields.io
-endpoint document per customer plus an index. Following the public evidence
-privacy contract, outputs carry only a coarse state and a run link: no exact
-timestamps, job names, namespaces or topology.
+Native state comes only from a validated lifecycle declaration produced by the
+released kernel, never a recent read of an old ready record or Actions success.
+Legacy failures remain separately visible. Public output excludes raw customer
+records, topology, precise event times and identity mappings.
 """
 from __future__ import annotations
 
@@ -27,6 +26,10 @@ _spec = importlib.util.spec_from_file_location(
     "usage_report", ROOT / "customers" / "usage_report.py")
 usage_report = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(usage_report)
+_runtime_spec = importlib.util.spec_from_file_location("runtime_report", ROOT / "customers/runtime_report.py")
+runtime_report = importlib.util.module_from_spec(_runtime_spec)
+_runtime_spec.loader.exec_module(runtime_report)
+
 
 # state -> (badge message, shields color)
 STATES = {
@@ -103,7 +106,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def latest_usage(customer: dict, token: str | None) -> dict | None:
+def latest_report(customer: dict, token: str | None, member: str = "report.json") -> tuple[dict, str] | None:
     """Download and re-validate the newest customer-usage-<id> artifact."""
     if not token:
         return None
@@ -112,6 +115,14 @@ def latest_usage(customer: dict, token: str | None) -> dict | None:
                      "&per_page=1", token)["artifacts"]
     if not artifacts or artifacts[0].get("expired"):
         return None
+    run_id = artifacts[0].get("workflow_run", {}).get("id")
+    if not run_id:
+        raise ValueError("report artifact has no workflow provenance")
+    producer = _get(f"/repos/{repo}/actions/runs/{run_id}", token)
+    if (producer.get("path") != ".github/workflows/customer-usage.yml"
+            or producer.get("head_branch") != customer["delivery"]["branch"]
+            or producer.get("event") not in {"schedule", "workflow_dispatch", "workflow_run"}):
+        raise ValueError("report artifact was not produced by the trusted reporting workflow")
     request = urllib.request.Request(artifacts[0]["archive_download_url"], headers={
         "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"})
     try:  # GitHub answers 302 to signed storage; never forward the token there
@@ -123,10 +134,40 @@ def latest_usage(customer: dict, token: str | None) -> dict | None:
             raise
     with urllib.request.urlopen(location, timeout=30) as response:
         archive = zipfile.ZipFile(io.BytesIO(response.read()))
-    report = usage_report.validate(json.loads(archive.read("report.json")))
+    if member not in archive.namelist():
+        return None
+    value = json.loads(archive.read(member))
+    report = (runtime_report.validate(value) if member == "runtime.json" else usage_report.validate(value))
     if report["customer"] != customer["id"]:
         raise ValueError("usage report belongs to another customer")
-    return report
+    return report, producer["html_url"]
+
+
+def latest_usage(customer: dict, token: str | None) -> dict | None:
+    evidence = latest_report(customer, token)
+    return evidence[0] if evidence else None
+
+
+def latest_runtime(customer: dict, token: str | None) -> tuple[dict | None, str | None]:
+    evidence = latest_report(customer, token, "runtime.json")
+    return evidence if evidence else (None, None)
+
+
+def runtime_state(report: dict | None, now: dt.datetime, stale_hours: int) -> str:
+    if not report:
+        return "not-reporting"
+    observed = dt.datetime.strptime(report["observedHour"], "%Y-%m-%dT%H:00Z").replace(tzinfo=dt.timezone.utc)
+    if now - observed > dt.timedelta(hours=stale_hours + 1):
+        return "stale"
+    return "applied"
+
+
+def runtime_endpoint(name: str, state: str) -> dict:
+    message, color = {"off": ("reporting off", "lightgrey"),
+                      "not-reporting": ("not reporting", "lightgrey"),
+                      "stale": ("stale", "lightgrey"),
+                      "applied": ("native reconcile applied", "brightgreen")}[state]
+    return {"schemaVersion": 1, "label": name, "message": message, "color": color, "cacheSeconds": 1800}
 
 
 def _get(path: str, token: str | None) -> dict:
@@ -161,8 +202,19 @@ def render(registry: dict, out: Path, token: str | None, now: dt.datetime) -> di
         except Exception as error:  # status must degrade to unknown, never fail Pages
             print(f"::warning::{customer['id']}: {error}")
             run, state = None, "unknown"
+        (out / f"{customer['id']}-delivery.json").write_text(
+            json.dumps(endpoint(customer["name"] + " legacy delivery", state), indent=2) + "\n")
+        runtime, native_evidence_url = None, None
+        try:
+            if "usage" in customer:
+                runtime, native_evidence_url = latest_runtime(customer, token)
+        except Exception as error:
+            print(f"::warning::{customer['id']} runtime: {error}")
+        native_state = runtime_state(runtime, now, customer["usage"]["staleAfterHours"]) if "usage" in customer else "off"
         (out / f"{customer['id']}.json").write_text(
-            json.dumps(endpoint(customer["name"], state), indent=2) + "\n")
+            json.dumps(runtime_endpoint(customer["name"], native_state), indent=2) + "\n")
+        (out / f"{customer['id']}-native.json").write_text(
+            json.dumps(runtime_endpoint(customer["name"], native_state), indent=2) + "\n")
         report, usage = None, None
         if "usage" in customer:
             try:
@@ -174,7 +226,10 @@ def render(registry: dict, out: Path, token: str | None, now: dt.datetime) -> di
                 json.dumps(usage_endpoint(customer["name"], report, usage), indent=2) + "\n")
         index["customers"].append({
             "id": customer["id"], "name": customer["name"],
-            "relationship": customer["relationship"], "state": state,
+            "relationship": customer["relationship"], "state": native_state,
+            "runtime": {"state": native_state, "report": runtime,
+                        "evidenceURL": native_evidence_url or f"https://github.com/{d['repository']}/actions/workflows/customer-usage.yml"},
+            "legacyDelivery": {"state": state, "evidenceURL": run["html_url"] if run else None},
             "usage": {"state": usage, "report": report} if usage else None,
             "evidenceURL": run["html_url"] if run else
             f"https://github.com/{d['repository']}/actions/workflows/{d['workflow']}",

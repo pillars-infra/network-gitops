@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 FROM rust:1.91-alpine@sha256:45c1c35cd364b8055e9e86f8ecd3e8c874b2dcb658d8a4f94b5d111aa0d651a2 AS build
+ARG RELEASE_VERSION=
+ENV PILLARS_RELEASE_VERSION=${RELEASE_VERSION}
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src

@@ -6,4 +6,9 @@ patches:
     patch: |-
       - op: replace
         path: /subjects/0/name
-        value: github:repo:pillars-infra@334604858/network-gitops@1435935851:environment:release-reconciler-networking
+        value: pillars-customer-report:re8ch
+  - target: {kind: RoleBinding, name: pillars-runtime-report-reader}
+    patch: |-
+      - op: replace
+        path: /subjects/0/name
+        value: pillars-customer-report:re8ch

@@ -1,15 +1,13 @@
 name: customer-usage
-# Event-driven usage sync: after every delivery to a customer, read /version
-# and the node list through the delivery identity that customer already trusts
-# (opt-in grant in customers/access), keep only the allowlisted coarse summary
-# and hand it to Pages as a short-lived artifact. Nothing runs in the cluster.
+# Opt-in read-only customer observation; native receipts retain their own hour.
+# Independent customers need no RE8CH backend or GitHub credentials in-cluster.
 on:
   workflow_run:
     workflows: [networking-reconcile, static-release]
     types: [completed]
     branches: [main]
   schedule:
-    - cron: '29 4 * * *'  # fallback so a quiet customer still refreshes daily
+    - cron: '29 */6 * * *'  # fallback so a quiet customer still refreshes daily
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,37 +59,48 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
         with: {version: v1.33.1}
-      - run: python -m pip install --disable-pip-version-check 'PyYAML>=6.0.2'
-      - name: Acquire existing OIDC identity and prove it is read-only
+      - name: Acquire dedicated reporting OIDC identity and prove it is read-only
         env:
           KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
-          TARGET_CLUSTER: ${{ matrix.cluster }}
+          CUSTOMER_KUBE_API_SERVER: '${{ secrets.CUSTOMER_KUBE_API_SERVER }}'
+          CUSTOMER_KUBE_API_TLS_NAME: '${{ secrets.CUSTOMER_KUBE_API_TLS_NAME }}'
         run: |
           set -euo pipefail
           curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
           token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
           export KUBECONFIG="$RUNNER_TEMP/usage.kubeconfig"
-          EXECUTOR_TOKEN="$token" python operations/releases/kube_endpoint.py
+          EXECUTOR_TOKEN="$token" python customers/report_transport.py
+          test "$(kubectl auth can-i get /version)" = yes
           test "$(kubectl auth can-i list nodes)" = yes
-          for denied in 'get secrets -A' 'list pods -A' 'patch nodes' 'impersonate users'; do
+          test "$(kubectl auth can-i get configmap/pillars-network-installation -n kube-system)" = yes
+          for denied in 'get secrets -A' 'list pods -A' 'patch nodes' 'impersonate users' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' 'patch configmap/pillars-network-installation -n kube-system'; do
             read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
           done
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
       - name: Summarize usage (raw API output never leaves memory)
         env:
           CUSTOMER: ${{ matrix.id }}
-          REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CUSTOMER_RECORD_UID: '${{ secrets.CUSTOMER_RECORD_UID }}'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/usage"
-          python3 -I customers/usage_report.py collect --customer "$CUSTOMER" \
-            --pillars-version "main+${REVISION:0:7}" > "$RUNNER_TEMP/usage/report.json"
+          python3 - <<'PYREPORT'
+          import json, os, sys
+          sys.path.insert(0, 'customers')
+          import runtime_report, usage_report
+          runtime = runtime_report.collect(os.environ['CUSTOMER'], os.environ['CUSTOMER_RECORD_UID'])
+          usage = usage_report.collect(os.environ['CUSTOMER'], runtime['pillarsVersion'])
+          root = os.environ['RUNNER_TEMP'] + '/usage/'
+          for name, value in [('runtime.json', runtime), ('report.json', usage)]:
+              with open(root + name, 'w') as handle:
+                  json.dump(value, handle, sort_keys=True)
+          PYREPORT
           { echo '```json'; cat "$RUNNER_TEMP/usage/report.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: customer-usage-${{ matrix.id }}
-          path: ${{ runner.temp }}/usage/report.json
+          path: ${{ runner.temp }}/usage/*.json
           retention-days: 7
           if-no-files-found: error
       - name: Preserve workflow failure evidence

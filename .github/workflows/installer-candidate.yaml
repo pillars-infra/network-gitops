@@ -33,7 +33,9 @@ jobs:
       - name: Native tests and static binaries
         run: |
           mkdir -p dist/binaries
-          docker buildx build installer -f installer/Dockerfile.installer --target binaries --output type=local,dest=dist/binaries --build-arg REVISION="$GITHUB_SHA"
+          release_version="0.1.0+${GITHUB_SHA:0:7}"
+          if [[ "$GITHUB_REF" == refs/tags/installer-v* ]]; then release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"; fi
+          docker buildx build installer -f installer/Dockerfile.installer --target binaries --output type=local,dest=dist/binaries --build-arg REVISION="$GITHUB_SHA" --build-arg RELEASE_VERSION="$release_version"
           for binary in dist/binaries/pillars-installer dist/binaries/pillars-task dist/binaries/pillars-adoption; do
             file "$binary"
             readelf -l "$binary" > "$RUNNER_TEMP/elf-program-headers"
@@ -48,8 +50,9 @@ jobs:
       - name: Same-source native images
         if: startsWith(github.ref, 'refs/tags/installer-v')
         run: |
+          release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"
           for target in installer task; do
-            docker buildx build installer -f installer/Dockerfile.installer --target "$target" --build-arg REVISION="$GITHUB_SHA" --provenance=mode=max --sbom=true --push -t "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME-${{ matrix.arch }}" --metadata-file "dist/$target-${{ matrix.arch }}.json"
+            docker buildx build installer -f installer/Dockerfile.installer --target "$target" --build-arg REVISION="$GITHUB_SHA" --build-arg RELEASE_VERSION="$release_version" --provenance=mode=max --sbom=true --push -t "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME-${{ matrix.arch }}" --metadata-file "dist/$target-${{ matrix.arch }}.json"
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -92,6 +95,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Merge immutable native platform images
         run: |
+          release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"
           for target in installer task; do
             amd64=$(jq -r '."containerimage.digest"' "dist/$target-amd64.json")
             arm64=$(jq -r '."containerimage.digest"' "dist/$target-arm64.json")
