@@ -1,3 +1,4 @@
+mod async_cli;
 mod bundle_cache;
 mod customer_recipe;
 mod api_identity;
@@ -541,6 +542,11 @@ async fn forget_plan(State(a):State<App>,Path(id):Path<String>)->Json<Value>{
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let stop=Arc::new(tokio::sync::Notify::new());let notifier=stop.clone();tokio::spawn(async move{stop_signal().await;STOPPING.store(true,std::sync::atomic::Ordering::SeqCst);notifier.notify_one();});
+    match async_cli::run_if_requested().await {
+        Ok(true) => { drain_jobs().await; return Ok(()); },
+        Ok(false) => {},
+        Err(e) => { if stopping() { drain_jobs().await; } return Err(e); }
+    }
     match cli::run_if_requested().await{Ok(true)=>{drain_jobs().await;return Ok(())},Ok(false)=>{},Err(e)=>{if stopping(){drain_jobs().await;}return Err(e)}}
     let a=app_state(PathBuf::from(std::env::var("PILLARS_STATE_DIR").unwrap_or("./state".into()))).await?;
     let security=local_security::LocalSecurity::new(&std::env::var("PILLARS_UI_ORIGINS").unwrap_or("http://127.0.0.1:17900,http://localhost:17900".into()))?;
