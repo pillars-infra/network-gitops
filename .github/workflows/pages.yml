@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ["site/**", "product-status/**", "customers/**", "operations/customers/**", ".github/workflows/pages.yml"]
   workflow_run:
-    workflows: [networking-reconcile, customer-usage, customer-network]
+    workflows: [networking-reconcile, customer-usage]
     types: [completed]
     branches: [main]
   schedule:
