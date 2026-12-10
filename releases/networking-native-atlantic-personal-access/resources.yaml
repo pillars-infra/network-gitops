@@ -212,6 +212,17 @@ spec:
       app.kubernetes.io/name: personal-access-atlantic
   policyTypes: [Ingress, Egress]
   ingress:
+  # Cilium ipBlock peers exclude Pod identities. The SNI edge is an explicit
+  # in-cluster consumer, separate from the public HostPort listeners below.
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: among-clusters
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: among-clusters-edge
+    ports:
+    - {port: 24443, protocol: TCP}
   - from:
     - ipBlock: {cidr: 0.0.0.0/0}
     ports:
