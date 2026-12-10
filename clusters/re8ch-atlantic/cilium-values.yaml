@@ -44,10 +44,37 @@ cni:
   install: true
   exclusive: true
   uninstall: false
-  # k3s' containerd reads CNI config/binaries from its own data dir, not /etc/cni.
-  # Pre-flight step 3 in the runbook confirms these against each node's containerd config.toml.
-  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
-  binPath: /var/lib/rancher/k3s/data/cni
+  # Match crictl info's effective config.cni, including containerd defaults.
+  # Reading config.toml alone misses defaults when no CNI section is present.
+  confPath: /etc/cni/net.d
+  binPath: /opt/cni/bin
+  # kube-proxy is retained, so HostPort requires the CNI portmap chain.
+  chainingMode: portmap
+# Cilium installs cilium-cni, but not the portmap plugin. Use this node's
+# installed K3s multicall binary; do not depend on an old versioned symlink.
+extraVolumes:
+  - name: host-opt-cni
+    hostPath: {path: /opt/cni/bin, type: DirectoryOrCreate}
+  - name: host-k3s-current-bin
+    hostPath: {path: /var/lib/rancher/k3s/data/current/bin, type: Directory}
+extraInitContainers:
+  - name: install-hostport-plugin
+    image: quay.io/cilium/cilium-ci:latest@sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26
+    imagePullPolicy: IfNotPresent
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        test -x /k3s-bin/cni
+        if ! test -x /opt-cni/portmap; then
+          rm -f /opt-cni/portmap
+          cp /k3s-bin/cni /opt-cni/portmap
+          chmod 755 /opt-cni/portmap
+        fi
+    securityContext: {runAsUser: 0}
+    volumeMounts:
+      - {name: host-opt-cni, mountPath: /opt-cni}
+      - {name: host-k3s-current-bin, mountPath: /k3s-bin, readOnly: true}
 bpf:
   masquerade: false
 envoy:
