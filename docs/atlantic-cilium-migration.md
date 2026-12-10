@@ -1,6 +1,9 @@
 # Atlantic: flannel → Cilium migration runbook
 
-Status: **prepared, not executed.** The cutover needs an agreed maintenance window.
+Status: **maintenance-managed Cilium configuration.** This source is not automatically
+reconciled by the customer installer. A merge is not runtime adoption. Every CNI
+change needs the gates below and an explicit maintenance rollout; retain the
+last working artifact until real proxy consumers pass acceptance.
 
 ## Why
 
@@ -40,9 +43,19 @@ until CoreDNS is back.
    change) or keep it out of the first wave. Also open UDP 51871 in host/provider firewalls.
 2. Kernel has WireGuard (`modprobe wireguard`), BPF fs mountable — all nodes run a
    7.x kernel.
-3. On each node read `/var/lib/rancher/k3s/agent/etc/containerd/config.toml` and confirm
-   CNI `conf_dir`/`bin_dir` equal `cni.confPath`/`cni.binPath` in the values file.
-4. Render and server-side dry-run from an operator machine:
+3. On **every node**, inspect `k3s crictl info`, including `config.cni.confDir`,
+   `config.cni.binDirs` (or `binDir`) and `cniconfig.Networks`. The effective paths
+   must equal `cni.confPath`/`cni.binPath` in the values file. A generated
+   `config.toml` with no CNI section uses containerd defaults, not K3s data paths.
+   Run `python3 operations/releases/atlantic_cni_preflight.py` on every node.
+   Fail the release on any mismatch or missing/dangling portmap executable.
+   For an initial bootstrap, provision the node's installed K3s CNI multicall
+   binary as portmap in the effective binary directory before starting cutover.
+   Do not enable kube-proxy replacement as an incidental HostPort repair.
+4. Require the exact reviewed main commit to pass `validate`. Render once with
+   the locked Helm version and vendored chart, record the source revision and
+   manifest checksum, and retain that same artifact for dry-run, apply and
+   rollback. Never rebuild between preflight and delivery. From an operator machine:
    ```
    helm template cilium charts/cilium-1.21.0-dev.tgz -n kube-system \
      -f clusters/re8ch-atlantic/cilium-values.yaml --include-crds > /tmp/atlantic-cilium.yaml
@@ -65,9 +78,31 @@ until CoreDNS is back.
 5. Restart all non-hostNetwork pods so they get Cilium endpoints:
    `kubectl get pods -A -o json | jq -r '.items[]|select(.spec.hostNetwork!=true)|"\(.metadata.namespace) \(.metadata.name)"' | xargs -n2 sh -c 'kubectl delete pod -n $0 $1 --wait=false'`
    (CoreDNS first.)
-6. Re-enable the installer timer and confirm its next run is `applied`.
+6. Do not resume the installer timer or declare the release successful until
+   the installed-state gates and real consumer acceptance below pass. On failure,
+   stop the rollout and restore the last working CNI artifact before continuing.
+   Re-enable the installer timer only after those gates pass and confirm its next
+   run is `applied`. The customer installer does not reconcile this Cilium source.
 
-## Verification (evidence for the PR / thread)
+## Verification (required release gates)
+
+- On every node run `python3 operations/releases/atlantic_cni_preflight.py --installed`.
+  This verifies the effective paths, executable plugin, on-disk ordered chain,
+  port mapping capability and the chain actually loaded by containerd. A Ready
+  agent or a newly written file is insufficient.
+- Inspect every non-hostNetwork workload declaring `hostPort`. Recreate its pods
+  only after that node passes the installed CNI gate. Verify the TCP and UDP
+  mappings against the **current sandbox identity**, not just its IP (an old IP
+  can already belong to a different pod). Inspect both nft and legacy tables
+  where present. Retain a private backup, then remove only proven retired CNI
+  mapping references; never flush shared NAT or firewall tables.
+- From an independent client probe the existing public proxy and edge listeners.
+  `--probe HOST:TCP_PORT` can gate TCP establishment; it does not prove TLS,
+  authentication, UDP forwarding or routed internet access.
+- On the real consumer reconnect its existing profile, require a successful
+  external HTTPS request and verify its selected proxy/egress. Test UDP with the
+  actual configured protocol. An automatic fallback or VPN "Connected" alone
+  must not pass acceptance. Preserve credentials and raw runtime evidence privately.
 
 - `cilium` DaemonSet desired = ready on all nodes; `cilium-operator`, `hubble-relay` Ready.
 - `kubectl -n kube-system exec ds/cilium -- cilium-dbg status` shows Encryption: Wireguard,
@@ -76,7 +111,22 @@ until CoreDNS is back.
 - Mail SMTP/IMAP probe and edge endpoint probes match the baseline.
 - `hubble observe --server <relay> --last 20` returns flows from more than one node.
 
-## Rollback (≈10 minutes, no data loss)
+## Updating Cilium after migration
+
+Use the same gates for every later chart, image, node/runtime or CNI-path change.
+Keep `kubeProxyReplacement=false` paired with `cni.chainingMode=portmap` and the
+portmap installation init container. CI renders the actual vendored chart and
+rejects missing HostPort support, wrong mounts and unpinned init images. Its init
+script is exercised against missing, installed and dangling plugin cases.
+Roll at most one Cilium agent at a time. Keep management access independent of
+the consumer proxy. Stop on the first failed node or consumer gate.
+
+For an existing Cilium deployment, roll back to the **last working Cilium
+artifact**, then repeat installed-state and consumer gates. Reverting to the
+pre-repair values would remove HostPort support again. The flannel reversal below
+is reserved for a full migration rollback.
+
+## Full migration rollback (≈10 minutes, no data loss)
 
 1. `kubectl delete -f /tmp/atlantic-cilium.yaml`.
 2. On every node: remove `<confPath>/05-cilium.conflist`, `ip link del cilium_vxlan; ip link del cilium_wg0`
