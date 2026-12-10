@@ -1,0 +1,101 @@
+# Cilium for the Atlantic cluster (re8ch-atlantic), replacing k3s' embedded flannel.
+#
+# Rendered from the same vendored chart and pinned images as clusters/re8ch/cilium-release.yaml
+# (charts/cilium-1.21.0-dev.tgz, see operations/releases/helm-lock.json), so both clusters run
+# one Cilium build. Values differ only where Atlantic's topology differs from re8ch:
+#
+#   re8ch                                   | Atlantic (this file)
+#   ----------------------------------------|---------------------------------------------------
+#   native routing over a private fabric    | VXLAN tunnel; nodes talk over the public internet
+#   no transparent encryption               | WireGuard, to keep today's flannel wireguard-native
+#                                           | confidentiality between sites
+#   multi-pool IPAM                         | ipam=kubernetes: reuse the 10.72.x.0/24 podCIDRs k3s
+#                                           | already assigned, so no pod/route renumbering
+#   kube-proxy replacement                  | kube-proxy kept (k3s embedded); smaller change
+#   Hubble relay + UI                       | Hubble relay only (website network view consumer)
+#
+# The migration itself is a maintenance procedure, not a GitOps apply:
+# see docs/atlantic-cilium-migration.md. tests/test_atlantic_cilium.py renders this file
+# with the vendored chart and checks the invariants above.
+cluster:
+  name: re8ch-atlantic
+  id: 2
+k8sServiceHost: 127.0.0.1   # k3s per-node supervisor/apiserver load balancer
+k8sServicePort: 6444
+image:
+  repository: quay.io/cilium/cilium-ci
+  tag: latest
+  digest: sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26
+  useDigest: true
+  pullPolicy: IfNotPresent
+routingMode: tunnel
+tunnelProtocol: vxlan
+tunnelPort: 8473
+encryption:
+  enabled: true
+  type: wireguard
+ipam:
+  mode: kubernetes
+k8s:
+  requireIPv4PodCIDR: true
+ipv4NativeRoutingCIDR: 10.72.0.0/16
+kubeProxyReplacement: "false"
+cni:
+  install: true
+  exclusive: true
+  uninstall: false
+  # k3s' containerd reads CNI config/binaries from its own data dir, not /etc/cni.
+  # Pre-flight step 3 in the runbook confirms these against each node's containerd config.toml.
+  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
+  binPath: /var/lib/rancher/k3s/data/cni
+bpf:
+  masquerade: false
+envoy:
+  enabled: false
+labels: '!batch\.kubernetes\.io/job-name$ !job-name$'
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+updateStrategy:
+  rollingUpdate:
+    maxUnavailable: 1
+operator:
+  replicas: 1
+  image:
+    repository: quay.io/cilium/operator
+    suffix: -ci
+    tag: b790b432054017f157d678d9f6f1619ae0dc046c
+    genericDigest: sha256:5a003fb797d490c2f9557cbd0ef4129a7d6ef20cb803f66e668a4cd8d2a894fb
+    useDigest: true
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: "true"
+  tolerations:
+    - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+    - {key: node.kubernetes.io/not-ready, operator: Exists}
+  unmanagedPodWatcher:
+    restart: false
+hubble:
+  enabled: true
+  tls:
+    auto:
+      enabled: true
+      # Certificates are generated in-cluster; nothing secret is rendered into git.
+      method: cronJob
+  relay:
+    enabled: true
+    replicas: 1
+    image:
+      repository: quay.io/cilium/hubble-relay-ci
+      tag: latest
+      digest: sha256:424b1228033d34fae4f204a418fc66b5b6826b389ba03c4b08d9a6021e4d7285
+      useDigest: true
+      pullPolicy: IfNotPresent
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: "true"
+    tolerations:
+      - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+    resources:
+      limits: {cpu: 500m, memory: 256Mi}
+      requests: {cpu: 50m, memory: 64Mi}
+  ui:
+    enabled: false
