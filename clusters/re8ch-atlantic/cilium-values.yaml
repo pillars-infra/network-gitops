@@ -44,15 +44,37 @@ cni:
   install: true
   exclusive: true
   uninstall: false
-  # hostPort support without kube-proxy replacement: flannel's conflist carried the
-  # portmap plugin; without this, every hostPort (personal-access, among-clusters edge 443)
-  # silently stopped after the 2026-12-10 cutover. Needs portmap in binPath on each node.
-  chainingMode: portmap
-  # With --flannel-backend=none, k3s renders containerd's config.toml WITHOUT its own
-  # conf_dir/bin_dir, so containerd falls back to the upstream defaults below. (Observed
-  # during the 2026-12-10 cutover: k3s' data dir paths left the control plane NotReady.)
+  # Match crictl info's effective config.cni, including containerd defaults.
+  # Reading config.toml alone misses defaults when no CNI section is present.
   confPath: /etc/cni/net.d
   binPath: /opt/cni/bin
+  # kube-proxy is retained, so HostPort requires the CNI portmap chain.
+  chainingMode: portmap
+# Cilium installs cilium-cni, but not the portmap plugin. Use this node's
+# installed K3s multicall binary; do not depend on an old versioned symlink.
+extraVolumes:
+  - name: host-opt-cni
+    hostPath: {path: /opt/cni/bin, type: DirectoryOrCreate}
+  - name: host-k3s-current-bin
+    hostPath: {path: /var/lib/rancher/k3s/data/current/bin, type: Directory}
+extraInitContainers:
+  - name: install-hostport-plugin
+    image: quay.io/cilium/cilium-ci:latest@sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26
+    imagePullPolicy: IfNotPresent
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        test -x /k3s-bin/cni
+        if ! test -x /opt-cni/portmap; then
+          rm -f /opt-cni/portmap
+          cp /k3s-bin/cni /opt-cni/portmap
+          chmod 755 /opt-cni/portmap
+        fi
+    securityContext: {runAsUser: 0}
+    volumeMounts:
+      - {name: host-opt-cni, mountPath: /opt-cni}
+      - {name: host-k3s-current-bin, mountPath: /k3s-bin, readOnly: true}
 bpf:
   masquerade: false
 envoy:
