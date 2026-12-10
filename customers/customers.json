@@ -29,25 +29,54 @@
       "network": {
         "sites": [
           {
-            "id": "cn-east",
+            "id": "cn-hunan",
+            "city": "Hunan",
+            "lat": 28,
+            "lng": 113,
+            "role": "control",
+            "regions": [
+              "cn-hunan"
+            ]
+          },
+          {
+            "id": "cn-hubei",
+            "city": "Hubei",
+            "lat": 31,
+            "lng": 114,
+            "role": "worker",
+            "regions": [
+              "cn-hubei"
+            ]
+          },
+          {
+            "id": "cn-shanghai",
             "city": "Shanghai",
             "lat": 31,
             "lng": 121,
-            "role": "gateway"
+            "role": "gateway",
+            "regions": [
+              "cn-shanghai"
+            ]
           },
           {
-            "id": "cn-south",
-            "city": "Guangzhou",
+            "id": "cn-zhejiang",
+            "city": "Zhejiang",
+            "lat": 30,
+            "lng": 120,
+            "role": "worker",
+            "regions": [
+              "cn-zhejiang"
+            ]
+          },
+          {
+            "id": "cn-guangdong",
+            "city": "Guangdong",
             "lat": 23,
             "lng": 113,
-            "role": "worker"
-          },
-          {
-            "id": "cn-central",
-            "city": "Changsha",
-            "lat": 28,
-            "lng": 113,
-            "role": "control"
+            "role": "gateway",
+            "regions": [
+              "cn-guangdong"
+            ]
           }
         ]
       }

@@ -62,28 +62,34 @@ network map (cluster website) adds `network.sites` to its entry in
 its overlay. The `customer-network` workflow runs hourly with the **same**
 dedicated reporting identity.
 
-The extra grant is `get` on the proxy of one named metrics Service (Role in
-that Service's namespace, exact `resourceNames`). Through it the workflow runs
-only the fixed PromQL in `customers/network_report.py` (`QUERIES`: Advanced
-Fabric per-path RTT p50/p95 and probe loss), and first proves that listing
-Services, other Service or Pod proxies, writes, Secrets and impersonation are
-denied. Node-to-site membership is the masked environment secret
-`CUSTOMER_NETWORK_SITES`; it is used in memory and never published.
+The extra grant is `get` on the named Advanced Fabric conformance-probe result
+ConfigMaps (`advanced-fabric-probe-<node>-host|pod` in `kube-system`, exact
+`resourceNames`). It cannot list ConfigMaps or read any other object; the
+workflow proves those denials, and that a metrics-store proxy is denied,
+before collecting. Nodes join a declared site by their
+`topology.kubernetes.io/region` label (already readable via `list nodes`), so
+no node-to-site mapping is stored anywhere.
 
 | Public field | Example | Excluded |
 | --- | --- | --- |
 | site `city`, `lat`, `lng` | `Shanghai`, `31`, `121` | addresses, providers, exact coordinates |
 | site `nodes` | `1-3` | node names, exact count |
 | site `role` | `gateway` | labels, namespaces |
-| link hourly `p50Ms`, `p95Ms` | `23.0` | per-probe samples, node pairs |
-| link hourly `reachability` | `0.99` | probe targets |
+| link hourly `p50Ms`, `p95Ms` | `34.2` | per-probe samples, node pairs, ports |
+| link hourly `reachability` | `1.0` | probe targets, error kinds |
 | customer | rendered as `Cluster 1` | customer name or id |
 
-Paths inside one site and nodes without a declared site are dropped. Pages
-re-validates every report, drops reports older than three hours, and publishes
-`customer-network/network.json`. To opt out of the network view only, remove
-`network` from the customer entry and the `pillars-network-report-reader`
-Role/RoleBinding.
+Per node pair the best-reaching probe plane (host or pod network) counts:
+its success ratio is the pair's reachability and its p50/p95 the pair's
+latency; a site pair takes the median over its node pairs. A site pair with
+no successful probe in the hour has no latency and draws no arc, but still
+counts in the overall reachability. Paths inside one
+site, nodes in undeclared regions and probe results older than 30 minutes are
+dropped. Pages re-validates every report, accumulates hours into a rolling
+seven-day history, drops clusters whose report is older than three hours, and
+publishes `customer-network/network.json`. To opt out of the network view only,
+remove `network` from the customer entry and the
+`pillars-network-report-reader` Role/RoleBinding.
 
 ## Status meaning and opting out
 

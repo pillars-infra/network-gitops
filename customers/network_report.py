@@ -2,20 +2,23 @@
 """Declared, opt-in Pillars network report for the public network view.
 
 Runs in the reporting workflow with the customer's dedicated read-only OIDC
-identity. The customer's opt-in grant adds only `get` on the proxy of ONE
-metrics Service. Through it this module runs a FIXED set of PromQL range
-queries (QUERIES below; nothing else is accepted), joins nodes to the
-customer's declared sites in memory, and reduces everything to city-level
-site-to-site hourly series.
+identity. Besides the usage grant (`list nodes`), the customer's opt-in
+network grant adds only `get` on the named Advanced Fabric conformance-probe
+ConfigMaps (`advanced-fabric-probe-<node>-<plane>` in kube-system). Those
+already hold fresh per-path TCP probe results. This module reads them in
+memory, maps nodes to declared sites by their `topology.kubernetes.io/region`
+label, and reduces everything to one hourly point per city-level site pair.
+The Pages renderer accumulates hours into a rolling 7-day history.
 
 Reported (allowlist, enforced by validate()):
   sites[]   id, city, lat/lng rounded to 1 degree, node-count bucket, role
-            (all declared publicly in customers.json; node membership is a
-            masked environment secret and never leaves memory)
-  links[]   from/to site ids with hourly p50/p95 latency (ms) and
-            reachability (1 - probe loss)
-  history   the same series aggregated over all links, whole UTC hours, <=168
-Never reported: node names, IPs, namespaces, labels, per-probe samples,
+            (declared publicly in customers.json)
+  links[]   from/to site ids with p50/p95 latency (ms) and reachability
+  history   the same values aggregated over all links
+Per node pair, the best-reaching probe plane (host or pod) counts: its
+success ratio is the pair's reachability, its p50/p95 the pair's latency. A
+site pair takes the median over its node pairs.
+Never reported: node names, IPs, ports, namespaces, labels, per-probe samples,
 customer name (the public renderer replaces ids with "Cluster N").
 """
 from __future__ import annotations
@@ -28,7 +31,6 @@ import re
 import statistics
 import subprocess
 import sys
-import urllib.parse
 
 API_VERSION = "network.pillars-infra.github.io/v1"
 HOURS = 168
@@ -38,13 +40,13 @@ SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 CITY = re.compile(r"[\w .,'-]{1,40}")
 HOUR = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:00Z")
 
-# The only queries this reporter can run. Path metrics come from Advanced
-# Fabric node-measurement (advanced_fabric_path_rtt_ms / _path_loss_ratio).
-QUERIES = {
-    "p50Ms": 'avg by (node, target_node) (avg_over_time(advanced_fabric_path_rtt_ms{quantile="0.5"}[1h]))',
-    "p95Ms": 'avg by (node, target_node) (max_over_time(advanced_fabric_path_rtt_ms{quantile="0.95"}[1h]))',
-    "loss": 'avg by (node, target_node) (avg_over_time(advanced_fabric_path_loss_ratio[1h]))',
-}
+REGION_LABEL = "topology.kubernetes.io/region"
+PLANES = ("host", "pod")
+PROBE_NAMESPACE = "kube-system"
+
+
+def probe_configmap(node: str, plane: str) -> str:
+    return f"advanced-fabric-probe-{node}-{plane}"
 
 
 def node_bucket(count: int) -> str:
@@ -65,46 +67,53 @@ def _round(value: float | None, digits: int) -> float | None:
     return round(value, digits)
 
 
-def summarize(customer: str, declared_sites: list[dict], membership: dict[str, str],
-              results: dict[str, list[dict]], now: dt.datetime) -> dict:
-    """Pure reduction from query results to the public document.
+def summarize(customer: str, declared_sites: list[dict], node_regions: dict[str, str],
+              probe_results: list[dict], now: dt.datetime) -> dict:
+    """Pure reduction from probe results to one public hourly point.
 
-    membership maps node name -> declared site id. Unmapped nodes are dropped.
-    Paths inside one site are dropped (the globe draws site-to-site arcs).
-    Per hour, a site pair's value is the median over its node pairs.
+    node_regions maps node name -> topology region label. Nodes whose region
+    no declared site claims are dropped, as are paths inside one site.
     """
-    hours = hours_until(now)
-    index = {hour: i for i, hour in enumerate(hours)}
-    sites = {s["id"]: s for s in declared_sites}
+    hour = now.replace(minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:00Z")
+    region_site = {region: s["id"] for s in declared_sites for region in s["regions"]}
+    membership = {node: region_site[r] for node, r in node_regions.items() if r in region_site}
     members: dict[str, int] = {}
-    for node, site in membership.items():
-        if site in sites:
-            members[site] = members.get(site, 0) + 1
-    samples: dict[tuple[str, str], dict[str, list[list[float]]]] = {}
-    for key in ("p50Ms", "p95Ms", "loss"):
-        for row in results.get(key, []):
-            labels = row.get("metric", {})
-            a, b = membership.get(labels.get("node")), membership.get(labels.get("target_node"))
-            if a not in sites or b not in sites or a == b:
+    for site in membership.values():
+        members[site] = members.get(site, 0) + 1
+    # best plane per (source node, target node)
+    best: dict[tuple[str, str], dict] = {}
+    for result in probe_results:
+        for path in result.get("paths", []):
+            a, b = membership.get(path.get("sourceNode")), membership.get(path.get("targetNode"))
+            if a is None or b is None or a == b:
                 continue
-            pair = tuple(sorted((a, b)))
-            slot = samples.setdefault(pair, {k: [[] for _ in hours] for k in ("p50Ms", "p95Ms", "loss")})
-            for stamp, value in row.get("values", []):
-                hour = dt.datetime.fromtimestamp(float(stamp), dt.timezone.utc).strftime("%Y-%m-%dT%H:00Z")
-                number = float(value)
-                if hour in index and math.isfinite(number) and number >= 0:
-                    slot[key][index[hour]].append(number)
-    med = lambda rows: statistics.median(rows) if rows else None  # noqa: E731
+            attempts = int(path.get("attempts") or 0)
+            if attempts <= 0:
+                continue
+            ratio = min(1.0, max(0.0, int(path.get("successes") or 0) / attempts))
+            key = (path["sourceNode"], path["targetNode"])
+            current = best.get(key)
+            if current is None or ratio > current["ratio"] or (
+                    ratio == current["ratio"] and (path.get("p50Ms") or math.inf) < (current["p50"] or math.inf)):
+                best[key] = {"pair": tuple(sorted((a, b))), "ratio": ratio,
+                             "p50": path.get("p50Ms") if ratio > 0 else None,
+                             "p95": path.get("p95Ms") if ratio > 0 else None}
+    pairs: dict[tuple[str, str], dict[str, list[float]]] = {}
+    for value in best.values():
+        slot = pairs.setdefault(value["pair"], {"p50": [], "p95": [], "ratio": []})
+        slot["ratio"].append(value["ratio"])
+        for key in ("p50", "p95"):
+            number = value[key]
+            if isinstance(number, (int, float)) and not isinstance(number, bool) and math.isfinite(number) and number >= 0:
+                slot[key].append(float(number))
     links = []
-    for (a, b), slot in sorted(samples.items()):
-        p50 = [_round(med(v), 1) for v in slot["p50Ms"]]
-        if all(v is None for v in p50):
+    for (a, b), slot in sorted(pairs.items()):
+        if not slot["p50"]:
             continue
-        loss = [med(v) for v in slot["loss"]]
         links.append({"from": a, "to": b, "history": {
-            "p50Ms": p50,
-            "p95Ms": [_round(med(v), 1) for v in slot["p95Ms"]],
-            "reachability": [None if v is None else _round(max(0.0, min(1.0, 1 - v)), 4) for v in loss],
+            "p50Ms": [_round(statistics.median(slot["p50"]), 1)],
+            "p95Ms": [_round(statistics.median(slot["p95"]), 1) if slot["p95"] else None],
+            "reachability": [_round(statistics.median(slot["ratio"]), 4)],
         }})
     used = {s for link in links for s in (link["from"], link["to"])}
     public_sites = [{
@@ -113,20 +122,20 @@ def summarize(customer: str, declared_sites: list[dict], membership: dict[str, s
     } for s in declared_sites if s["id"] in used]
 
     def across(key, digits):
-        out = []
-        for i in range(len(hours)):
-            values = [link["history"][key][i] for link in links if link["history"][key][i] is not None]
-            out.append(_round(statistics.median(values), digits) if values else None)
-        return out
+        values = [link["history"][key][0] for link in links if link["history"][key][0] is not None]
+        return [_round(statistics.median(values), digits) if values else None]
 
+    # Reachability covers every measured site pair, including pairs with no
+    # successful probe this hour (those have no latency, so draw no arc).
+    pair_reach = [statistics.median(slot["ratio"]) for slot in pairs.values() if slot["ratio"]]
     return validate({
         "apiVersion": API_VERSION,
         "customer": customer,
-        "observedHour": hours[-1],
+        "observedHour": hour,
         "sites": public_sites,
         "links": links,
-        "history": {"t": hours, "p50Ms": across("p50Ms", 1), "p95Ms": across("p95Ms", 1),
-                    "reachability": across("reachability", 4)},
+        "history": {"t": [hour], "p50Ms": across("p50Ms", 1), "p95Ms": across("p95Ms", 1),
+                    "reachability": [_round(statistics.median(pair_reach), 4) if pair_reach else None]},
     })
 
 
@@ -185,34 +194,41 @@ def load_declaration(customer: str) -> list[dict]:
 
 
 def collect(customer: str, now: dt.datetime | None = None) -> dict:
-    """Run QUERIES through the granted Service proxy with the current KUBECONFIG.
-    Raw responses and node membership stay in memory; only the reduced,
-    validated report is returned."""
+    """Read node region labels and the named probe ConfigMaps with the current
+    KUBECONFIG. Raw objects (which carry addresses) stay in memory; only the
+    reduced, validated report is returned. A missing or unreadable probe
+    ConfigMap is skipped, never guessed."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    service = os.environ["CUSTOMER_METRICS_SERVICE"]      # namespace/name:port
-    prefix = os.environ.get("CUSTOMER_METRICS_PATH", "")  # e.g. /select/0/prometheus
-    membership = json.loads(os.environ["CUSTOMER_NETWORK_SITES"])  # {node: site}
-    match = re.fullmatch(r"([a-z0-9-]{1,63})/([a-z0-9-]{1,63}):(\d{1,5})", service)
-    if not match or not re.fullmatch(r"(/[A-Za-z0-9_.-]+)*", prefix):
-        raise ValueError("invalid metrics service declaration")
-    namespace, name, port = match.groups()
-    end = now.replace(minute=0, second=0, microsecond=0)
-    start = end - dt.timedelta(hours=HOURS - 1)
-    results = {}
-    for key, expr in QUERIES.items():
-        query = urllib.parse.urlencode({"query": expr, "start": int(start.timestamp()),
-                                        "end": int(end.timestamp()), "step": "3600"})
-        path = (f"/api/v1/namespaces/{namespace}/services/{name}:{port}/proxy"
-                f"{prefix}/api/v1/query_range?{query}")
-        result = subprocess.run(["kubectl", "--request-timeout=30s", "get", f"--raw={path}"],
-                                capture_output=True, text=True, timeout=60)
+
+    def kubectl(*args: str) -> dict | None:
+        result = subprocess.run(["kubectl", "--request-timeout=15s", *args],
+                                capture_output=True, text=True, timeout=30)
         if result.returncode:
-            raise RuntimeError(f"metrics query {key} failed (exit {result.returncode})")
-        body = json.loads(result.stdout)
-        if body.get("status") != "success":
-            raise RuntimeError(f"metrics query {key} rejected")
-        results[key] = body["data"]["result"]
-    return summarize(customer, load_declaration(customer), membership, results, now)
+            return None
+        return json.loads(result.stdout)
+
+    nodes = kubectl("get", "nodes", "--chunk-size=500", "-o", "json")
+    if nodes is None:
+        raise RuntimeError("node list failed")
+    node_regions = {n["metadata"]["name"]: n["metadata"].get("labels", {}).get(REGION_LABEL, "")
+                    for n in nodes.get("items", [])}
+    results = []
+    for node in sorted(node_regions):
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?", node):
+            continue
+        for plane in PLANES:
+            obj = kubectl("get", "configmap", probe_configmap(node, plane), "-n", PROBE_NAMESPACE, "-o", "json")
+            if not obj:
+                continue
+            try:
+                result = json.loads(obj.get("data", {}).get("result.json", ""))
+            except ValueError:
+                continue
+            observed = dt.datetime.fromisoformat(str(result.get("observedAt", "")).replace("Z", "+00:00")) \
+                if result.get("observedAt") else None
+            if observed and now - observed <= dt.timedelta(minutes=30):
+                results.append(result)
+    return summarize(customer, load_declaration(customer), node_regions, results, now)
 
 
 if __name__ == "__main__":

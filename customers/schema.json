@@ -125,7 +125,7 @@
               "sites"
             ],
             "additionalProperties": false,
-            "description": "Opt-in public network view. Sites are city-level; node membership is a masked environment secret.",
+            "description": "Opt-in public network view. Sites are city/province-level; nodes join a site by their topology.kubernetes.io/region label.",
             "properties": {
               "sites": {
                 "type": "array",
@@ -138,7 +138,8 @@
                     "city",
                     "lat",
                     "lng",
-                    "role"
+                    "role",
+                    "regions"
                   ],
                   "additionalProperties": false,
                   "properties": {
@@ -166,6 +167,15 @@
                         "control",
                         "worker"
                       ]
+                    },
+                    "regions": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                      },
+                      "description": "topology.kubernetes.io/region values whose nodes belong to this site"
                     }
                   }
                 }

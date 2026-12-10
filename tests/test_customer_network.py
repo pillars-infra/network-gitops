@@ -19,41 +19,44 @@ def load(name, path):
 network_report = load("network_report", "customers/network_report.py")
 render_network = load("render_network", "operations/customers/render_network.py")
 NOW = dt.datetime(2026, 12, 10, 9, 41, tzinfo=dt.timezone.utc)
-SITES = [{"id": "cn-east", "city": "Shanghai", "lat": 31, "lng": 121, "role": "gateway"},
-         {"id": "cn-south", "city": "Guangzhou", "lat": 23, "lng": 113, "role": "worker"},
-         {"id": "eu", "city": "Helsinki", "lat": 60, "lng": 25, "role": "control"}]
-MEMBERS = {"node-a": "cn-east", "node-b": "cn-east", "node-c": "cn-south"}
+SITES = [{"id": "hunan", "city": "Hunan", "lat": 28, "lng": 113, "role": "control", "regions": ["cn-hunan"]},
+         {"id": "sh", "city": "Shanghai", "lat": 31, "lng": 121, "role": "gateway", "regions": ["cn-shanghai"]},
+         {"id": "eu", "city": "Helsinki", "lat": 60, "lng": 25, "role": "worker", "regions": ["fi-hel1"]}]
+REGIONS = {"node-a": "cn-hunan", "node-b": "cn-hunan", "node-c": "cn-shanghai", "node-x": "cn-unverified"}
 
 
-def series(node, target, values):
-    end = NOW.replace(minute=0, second=0, microsecond=0)
-    start = end - dt.timedelta(hours=len(values) - 1)
-    return {"metric": {"node": node, "target_node": target, "instance": "10.0.0.1:9100"},
-            "values": [[(start + dt.timedelta(hours=i)).timestamp(), str(v)] for i, v in enumerate(values)]}
+def path(src, dst, plane, successes, p50, p95):
+    return {"sourceNode": src, "targetNode": dst, "targetPlane": plane, "address": "10.0.0.9", "port": 4241,
+            "attempts": 20, "successes": successes, "p50Ms": p50, "p95Ms": p95}
 
 
-def report():
-    results = {
-        "p50Ms": [series("node-a", "node-c", [20, 22]), series("node-b", "node-c", [30, 24]),
-                  series("node-a", "node-b", [1, 1]), series("node-x", "node-c", [999, 999])],
-        "p95Ms": [series("node-a", "node-c", [40, 41])],
-        "loss": [series("node-a", "node-c", [0, 0.01])],
-    }
-    return network_report.summarize("re8ch", SITES, MEMBERS, results, NOW)
+def probes():
+    return [
+        {"sourceNode": "node-a", "paths": [
+            path("node-a", "node-c", "host", 0, None, None),       # host plane down
+            path("node-a", "node-c", "pod", 20, 34.0, 37.0),       # pod plane reaches
+            path("node-a", "node-b", "host", 20, 8.0, 9.0),        # intra-site: dropped
+            path("node-a", "node-x", "host", 20, 1.0, 1.0)]},      # undeclared region: dropped
+        {"sourceNode": "node-b", "paths": [path("node-b", "node-c", "host", 19, 30.0, 33.0)]},
+    ]
 
 
-def test_reduces_to_city_level_site_pairs_without_node_identity():
+def report(now=NOW):
+    return network_report.summarize("re8ch", SITES, REGIONS, probes(), now)
+
+
+def test_reduces_to_site_pairs_without_node_identity():
     body = report()
     text = json.dumps(body)
-    for private in ("node-a", "node-b", "node-c", "node-x", "10.0.0.1", "instance"):
+    for private in ("node-a", "node-b", "node-c", "node-x", "10.0.0.9", "4241", "cn-hunan"):
         assert private not in text
-    assert [s["id"] for s in body["sites"]] == ["cn-east", "cn-south"]  # unused site dropped
+    assert [s["id"] for s in body["sites"]] == ["hunan", "sh"]
     assert body["sites"][0]["nodes"] == "1-3"
-    [link] = body["links"]  # intra-site and unmapped paths dropped
-    assert (link["from"], link["to"]) == ("cn-east", "cn-south")
-    assert link["history"]["p50Ms"][-2:] == [25.0, 23.0]  # median over node pairs
-    assert link["history"]["reachability"][-1] == 0.99
-    assert body["observedHour"] == "2026-12-10T09:00Z" and len(body["history"]["t"]) == 168
+    [link] = body["links"]
+    assert (link["from"], link["to"]) == ("hunan", "sh")
+    assert link["history"]["p50Ms"] == [32.0]          # median of best planes 34 and 30
+    assert link["history"]["reachability"] == [0.975]  # median of 1.0 and 0.95
+    assert body["history"]["t"] == ["2026-12-10T09:00Z"]
 
 
 def test_validate_rejects_fields_outside_allowlist():
@@ -67,37 +70,46 @@ def test_validate_rejects_fields_outside_allowlist():
         network_report.validate(body)
 
 
-def test_collect_runs_only_the_fixed_queries_through_the_declared_proxy(monkeypatch):
+def test_collect_reads_only_nodes_and_named_probe_configmaps(monkeypatch):
     calls = []
 
     class Result:
-        returncode = 0
-        stdout = json.dumps({"status": "success", "data": {"result": []}})
+        def __init__(self, stdout, code=0):
+            self.stdout, self.returncode = stdout, code
 
-    monkeypatch.setattr(network_report.subprocess, "run", lambda argv, **_: calls.append(argv) or Result())
-    monkeypatch.setenv("CUSTOMER_METRICS_SERVICE", "observability-system/vmselect-re8ch-metrics:8481")
-    monkeypatch.setenv("CUSTOMER_METRICS_PATH", "/select/0/prometheus")
-    monkeypatch.setenv("CUSTOMER_NETWORK_SITES", json.dumps(MEMBERS))
+    def fake_run(argv, **_):
+        calls.append(argv[2:])
+        if argv[3] == "nodes":
+            return Result(json.dumps({"items": [{"metadata": {"name": n, "labels": {network_report.REGION_LABEL: r}}}
+                                                for n, r in REGIONS.items()]}))
+        name = argv[4]
+        result = next((p for p in probes() if f"-{p['sourceNode']}-host" in name), None)
+        if not result:
+            return Result("", 1)
+        return Result(json.dumps({"data": {"result.json": json.dumps({**result, "observedAt": "2026-12-10T09:35:00Z"})}}))
+
+    monkeypatch.setattr(network_report.subprocess, "run", fake_run)
+    monkeypatch.setattr(network_report, "load_declaration", lambda _: SITES)
     body = network_report.collect("re8ch", NOW)
-    assert body["links"] == []
-    assert len(calls) == len(network_report.QUERIES)
-    for argv in calls:
-        assert argv[3].startswith("--raw=/api/v1/namespaces/observability-system/services/"
-                                  "vmselect-re8ch-metrics:8481/proxy/select/0/prometheus/api/v1/query_range?")
-    monkeypatch.setenv("CUSTOMER_METRICS_SERVICE", "observability-system/x:1/../../secrets")
-    with pytest.raises(ValueError):
-        network_report.collect("re8ch", NOW)
+    assert body["links"][0]["history"]["p50Ms"] == [32.0]
+    assert calls[0][:2] == ["get", "nodes"]
+    for argv in calls[1:]:
+        assert argv[:2] == ["get", "configmap"] and argv[2].startswith("advanced-fabric-probe-")
+        assert argv[3:5] == ["-n", "kube-system"]
 
 
-def test_merge_renames_customers_and_drops_stale_reports():
-    fresh = report()
-    stale = dict(report(), customer="atlantic", observedHour="2026-12-09T09:00Z")
-    doc = render_network.merge([fresh, stale], NOW)
-    assert doc["schemaVersion"] == "pillars-network-public-v1" and not doc["stale"]
-    assert doc["clusters"] == [{"id": "c1", "label": "Cluster 1"}]
-    assert "re8ch" not in json.dumps(doc) and "atlantic" not in json.dumps(doc)
-    assert doc["links"][0]["id"] == "c1-cn-east~c1-cn-south"
-    assert render_network.merge([stale], NOW)["stale"] is True
+def test_merge_accumulates_history_and_renames_customers():
+    first = render_network.merge([report(NOW - dt.timedelta(hours=1))], NOW - dt.timedelta(hours=1))
+    second = render_network.merge([report()], NOW, previous=json.loads(json.dumps(first)))
+    assert second["schemaVersion"] == "pillars-network-public-v1" and not second["stale"]
+    assert second["history"]["t"] == ["2026-12-10T08:00Z", "2026-12-10T09:00Z"]
+    assert second["clusters"] == [{"id": "c1", "label": "Cluster 1"}]
+    assert "re8ch" not in json.dumps(second)
+    [link] = second["links"]
+    assert link["id"] == "c1-hunan~c1-sh" and link["history"]["p50Ms"] == [32.0, 32.0]
+    # no fresh report: history kept, document marked stale
+    later = render_network.merge([], NOW + dt.timedelta(hours=5), previous=second)
+    assert later["stale"] and later["history"]["t"] == second["history"]["t"]
 
 
 def test_declared_sites_and_network_grant_are_narrow():
@@ -105,10 +117,13 @@ def test_declared_sites_and_network_grant_are_narrow():
     for customer in (c for c in registry["customers"] if "network" in c):
         assert "usage" in customer  # network rides on the usage identity
         for site in customer["network"]["sites"]:
-            assert isinstance(site["lat"], int) and isinstance(site["lng"], int)
+            assert isinstance(site["lat"], int) and isinstance(site["lng"], int) and site["regions"]
         overlay = yaml.safe_load((ROOT / f"customers/access/overlays/{customer['id']}/kustomization.yaml").read_text())
         assert "../../network" in overlay.get("components", [])
+        names = next(p for p in overlay["patches"] if p["target"]["kind"] == "Role")["patch"]
+        assert all(n.startswith("advanced-fabric-probe-") for n in yaml.safe_load(names)[0]["value"])
     docs = list(yaml.safe_load_all((ROOT / "customers/access/network/network-reader.yaml").read_text()))
     assert [d["kind"] for d in docs] == ["Role", "RoleBinding"]
-    assert docs[0]["rules"] == [{"apiGroups": [""], "resources": ["services/proxy"],
-                                 "resourceNames": ["OVERLAY-SETS-SERVICE"], "verbs": ["get"]}]
+    assert docs[0]["metadata"]["namespace"] == "kube-system"
+    assert docs[0]["rules"] == [{"apiGroups": [""], "resources": ["configmaps"],
+                                 "resourceNames": ["OVERLAY-SETS-PROBE-CONFIGMAPS"], "verbs": ["get"]}]

@@ -67,36 +67,61 @@ def latest_network(customer: dict, token: str | None) -> dict | None:
     return report
 
 
-def merge(reports: list[dict], now: dt.datetime, stale_after_hours: int = 3) -> dict:
-    """Pure merge. Clusters become c1..cN in registry order; site ids are
-    prefixed with the opaque cluster id; customer ids are dropped."""
-    fresh = []
-    for report in reports:
-        observed = dt.datetime.strptime(report["observedHour"], "%Y-%m-%dT%H:00Z").replace(tzinfo=dt.timezone.utc)
-        if now - observed <= dt.timedelta(hours=stale_after_hours):
-            fresh.append(report)
-    if not fresh:
-        return {"schemaVersion": SCHEMA, "stale": True, "generatedAt": now.strftime("%Y-%m-%dT%H:00Z"),
-                "clusters": [], "sites": [], "links": [], "history": {"t": []}}
-    t = max((r["history"]["t"] for r in fresh), key=lambda rows: rows[-1])
-    position = {hour: i for i, hour in enumerate(t)}
+def _hour(value: str) -> dt.datetime:
+    return dt.datetime.strptime(value, "%Y-%m-%dT%H:00Z").replace(tzinfo=dt.timezone.utc)
 
-    def align(report, values):
-        out = [None] * len(t)
-        for hour, value in zip(report["history"]["t"], values):
-            if hour in position:
-                out[position[hour]] = value
-        return out
 
-    clusters, sites, links = [], [], []
+def merge(reports: list[dict], now: dt.datetime, previous: dict | None = None,
+          stale_after_hours: int = 3) -> dict:
+    """Pure merge into the public document, accumulating a rolling history.
+
+    Each report carries the current hour. Hours already published in
+    `previous` are kept (newest wins for the same hour), trimmed to 168.
+    Clusters become c1..cN in registry order; customer ids are dropped.
+    """
+    fresh = [r for r in reports if now - _hour(r["observedHour"]) <= dt.timedelta(hours=stale_after_hours)]
+    previous = previous if previous and previous.get("schemaVersion") == SCHEMA else None
+    series: dict[str, dict[str, dict[str, float | None]]] = {}
+    endpoints: dict[str, tuple[str, str]] = {}
+    sites: dict[str, dict] = {}
+    hours: set[str] = set()
+    if previous:
+        for site in previous.get("sites", []):
+            sites[site["id"]] = {k: site.get(k) for k in ("id", "cluster", "city", "lat", "lng", "nodes", "role")}
+        prev_t = previous.get("history", {}).get("t", [])
+        hours.update(prev_t)
+        for link in previous.get("links", []):
+            endpoints[link["id"]] = (link["from"], link["to"])
+            slot = series.setdefault(link["id"], {})
+            for key, values in link["history"].items():
+                if key in ("p50Ms", "p95Ms", "reachability"):
+                    for hour, value in zip(prev_t, values or []):
+                        slot.setdefault(hour, {})[key] = value
     for n, report in enumerate(fresh, start=1):
         cid = f"c{n}"
-        clusters.append({"id": cid, "label": f"Cluster {n}"})
-        sites += [{**site, "id": f"{cid}-{site['id']}", "cluster": cid} for site in report["sites"]]
-        links += [{"id": f"{cid}-{link['from']}~{cid}-{link['to']}", "from": f"{cid}-{link['from']}",
-                   "to": f"{cid}-{link['to']}",
-                   "history": {key: align(report, values) for key, values in link["history"].items()}}
-                  for link in report["links"]]
+        hour = report["observedHour"]
+        hours.add(hour)
+        for site in report["sites"]:
+            sites[f"{cid}-{site['id']}"] = {**site, "id": f"{cid}-{site['id']}", "cluster": cid}
+        for link in report["links"]:
+            lid = f"{cid}-{link['from']}~{cid}-{link['to']}"
+            endpoints[lid] = (f"{cid}-{link['from']}", f"{cid}-{link['to']}")
+            series.setdefault(lid, {})[hour] = {key: values[0] for key, values in link["history"].items()}
+    t = sorted(h for h in hours if now - _hour(h) < dt.timedelta(hours=168))[-168:]
+    if not t:
+        return {"schemaVersion": SCHEMA, "stale": True, "generatedAt": now.strftime("%Y-%m-%dT%H:00Z"),
+                "clusters": [], "sites": [], "links": [], "history": {"t": []}}
+    links = []
+    for lid, by_hour in sorted(series.items()):
+        history = {key: [by_hour.get(h, {}).get(key) for h in t] for key in ("p50Ms", "p95Ms", "reachability")}
+        if all(v is None for v in history["p50Ms"]):
+            continue
+        a, b = endpoints[lid]
+        if a in sites and b in sites:
+            links.append({"id": lid, "from": a, "to": b, "history": history})
+    used = {x for link in links for x in (link["from"], link["to"])}
+    kept_sites = [site for sid, site in sorted(sites.items()) if sid in used]
+    clusters = sorted({site["cluster"] for site in kept_sites}, key=lambda c: int(c[1:]))
 
     def across(key, digits):
         out = []
@@ -105,10 +130,23 @@ def merge(reports: list[dict], now: dt.datetime, stale_after_hours: int = 3) -> 
             out.append(round(values[len(values) // 2], digits) if values else None)
         return out
 
-    return {"schemaVersion": SCHEMA, "stale": False, "generatedAt": t[-1], "step": "1h",
-            "clusters": clusters, "sites": sites, "links": links,
+    return {"schemaVersion": SCHEMA, "stale": now - _hour(t[-1]) > dt.timedelta(hours=stale_after_hours),
+            "generatedAt": t[-1], "step": "1h",
+            "clusters": [{"id": c, "label": f"Cluster {c[1:]}"} for c in clusters],
+            "sites": kept_sites, "links": links,
             "history": {"t": t, "p50Ms": across("p50Ms", 1), "p95Ms": across("p95Ms", 1),
                         "reachability": across("reachability", 4)}}
+
+
+def fetch_previous(url: str) -> dict | None:
+    """The last published document; Pages replaces the site on every deploy,
+    so the rolling history is carried forward from the public copy."""
+    try:
+        with urllib.request.urlopen(url, timeout=20) as response:
+            return json.loads(response.read())
+    except Exception as error:  # first publication, or Pages unavailable
+        print(f"::warning::previous network document unavailable: {error}")
+        return None
 
 
 def main() -> None:
@@ -127,7 +165,8 @@ def main() -> None:
                 reports.append(report)
         except Exception as error:  # Pages must degrade, never fail
             print(f"::warning::{customer['id']} network: {error}")
-    document = merge(reports, dt.datetime.now(dt.timezone.utc))
+    previous = fetch_previous(f"{registry['publicStatusBase'].rsplit('/', 1)[0]}/customer-network/network.json")
+    document = merge(reports, dt.datetime.now(dt.timezone.utc), previous)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "network.json").write_text(json.dumps(document, separators=(",", ":")) + "\n")
     print(f"network: {len(document['clusters'])} clusters, {len(document['sites'])} sites, "
