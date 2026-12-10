@@ -576,102 +576,11 @@ spec:
     type: RollingUpdate
   template:
     metadata:
-      annotations:
-        incident.re8ch.com/stalwart-orphan-cleanup: issue-382-post-unblock-diagnostic
       labels:
         app.kubernetes.io/component: webmail
         app.kubernetes.io/name: stalwart-webmail
     spec:
       automountServiceAccountToken: false
-      hostPID: true
-      initContainers:
-        - args:
-            - |
-              cri=/var/lib/rancher/k3s/data/current/bin/crictl
-              endpoint=unix:///run/k3s/containerd/containerd.sock
-              retired_cgroup=kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f
-              expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'
-
-              diagnostic=/run/k3s/containerd/re8ch-mail-382-diagnostic.txt
-              : > "$diagnostic"
-              {
-                echo '=== mail-system sandboxes ==='
-                $cri --runtime-endpoint "$endpoint" pods --namespace mail-system -o json 2>&1 |
-                  grep -E '"(id|name|namespace|uid|attempt|state|createdAt)"' | head -400
-              } >> "$diagnostic"
-              for pod in $($cri --runtime-endpoint "$endpoint" pods -q --namespace mail-system); do
-                pod_name="$($cri --runtime-endpoint "$endpoint" inspectp "$pod" 2>/dev/null |
-                  sed -n 's/.*"name": "\([^"]*\)".*/\1/p' | head -1)"
-                case "$pod_name" in stalwart-flk-*|stalwart-idp-flk-*) ;; *) continue ;; esac
-                for runtime_container in $($cri --runtime-endpoint "$endpoint" ps -a -q --pod "$pod"); do
-                  {
-                    echo "=== $pod_name container status ==="
-                    $cri --runtime-endpoint "$endpoint" inspect "$runtime_container" 2>&1 |
-                      grep -E '"(id|name|attempt|state|reason|message|exitCode|createdAt|startedAt|finishedAt)"' | head -200
-                    echo "=== $pod_name recent log ==="
-                    $cri --runtime-endpoint "$endpoint" logs --tail=300 "$runtime_container" 2>&1 |
-                      sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[redacted-email]/g; s/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/[redacted-token]/g'
-                  } >> "$diagnostic"
-                done
-              done
-              matches=0
-              for proc in /proc/[0-9]*; do
-                [ -r "$proc/cgroup" ] || continue
-                grep -q "$retired_cgroup" "$proc/cgroup" || continue
-                [ "$(tr '\000' ' ' < "$proc/cmdline" | sed 's/ $//')" = "$expected" ] || continue
-
-                matches=$((matches + 1))
-                parent="$(awk '{print $4}' "$proc/stat")"
-                [ "$(cat "/proc/$parent/cgroup")" = '0::/system.slice/k3s-agent.service' ] || exit 1
-                parent_actual="$(tr '\000' ' ' < "/proc/$parent/cmdline" | sed 's/ $//')"
-                case "$parent_actual" in
-                  /var/lib/rancher/k3s/data/*/bin/containerd-shim-runc-v2\ -namespace\ k8s.io\ -id\ *\ -address\ /run/k3s/containerd/containerd.sock) ;;
-                  *) exit 1 ;;
-                esac
-                sandbox="${parent_actual#* -id }"
-                sandbox="${sandbox%% *}"
-                [ "${#sandbox}" -eq 64 ] || exit 1
-                case "$sandbox" in *[!0-9a-f]*) exit 1 ;; esac
-                container="$(sed -n 's|.*cri-containerd-\([0-9a-f]\{64\}\)\.scope|\1|p' "$proc/cgroup")"
-                [ "${#container}" -eq 64 ] || exit 1
-                {
-                  echo '=== container status ==='
-                  $cri --runtime-endpoint "$endpoint" inspect "$container" 2>&1 |
-                    grep -E '"(id|name|attempt|state|reason|message|exitCode|createdAt|startedAt|finishedAt)"' | head -200
-                  echo '=== sandbox status ==='
-                  $cri --runtime-endpoint "$endpoint" inspectp "$sandbox" 2>&1 |
-                    grep -E '"(id|name|namespace|uid|attempt|state|reason|message|createdAt)"' | head -200
-                  echo '=== recent container log ==='
-                  $cri --runtime-endpoint "$endpoint" logs --tail=400 "$container" 2>&1 |
-                    sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[redacted-email]/g; s/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/[redacted-token]/g'
-                } >> "$diagnostic"
-              done
-              [ "$matches" -eq 1 ]
-              chmod 0644 "$diagnostic"
-          command:
-            - /bin/sh
-            - -ceu
-          image: alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
-          imagePullPolicy: IfNotPresent
-          name: capture-exact-stalwart-diagnostic
-          resources: {}
-          securityContext:
-            allowPrivilegeEscalation: true
-            privileged: true
-            runAsGroup: 0
-            runAsNonRoot: false
-            runAsUser: 0
-            seccompProfile:
-              type: Unconfined
-          volumeMounts:
-            - mountPath: /var/lib/rancher/k3s/data
-              name: host-k3s-data
-              readOnly: true
-            - mountPath: /run/k3s/containerd
-              name: host-k3s-runtime
-            - mountPath: /var/log/pods
-              name: host-pod-logs
-              readOnly: true
       containers:
         - env:
             - name: OAUTH_ONLY
@@ -841,15 +750,3 @@ spec:
           name: nginx-cache
         - emptyDir: {}
           name: nginx-run
-        - hostPath:
-            path: /var/lib/rancher/k3s/data
-            type: Directory
-          name: host-k3s-data
-        - hostPath:
-            path: /run/k3s/containerd
-            type: Directory
-          name: host-k3s-runtime
-        - hostPath:
-            path: /var/log/pods
-            type: Directory
-          name: host-pod-logs

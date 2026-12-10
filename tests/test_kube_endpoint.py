@@ -80,47 +80,18 @@ def test_atlantic_mail_release_grant_bounds_stale_pod_recovery():
     assert approval["data"]["generation"] == "6"
 
 
-def test_atlantic_webmail_captures_only_the_exact_stalwart_diagnostic():
+def test_atlantic_webmail_has_no_host_access_after_incident_382():
+    """The issue-382 one-shot diagnostic matched a single process in a retired cgroup and
+    exited 1 once that process was gone, which blocked every later webmail rollout
+    (observed after the 2026-12-10 Cilium cutover recreated the Pod)."""
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     deployment = next(obj for obj in objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     pod = deployment["spec"]["template"]["spec"]
-    assert deployment["spec"]["template"]["metadata"]["annotations"] == {
-        "incident.re8ch.com/stalwart-orphan-cleanup": "issue-382-post-unblock-diagnostic",
-    }
-    assert pod["hostPID"] is True
-    cleanup = pod["initContainers"][0]
-    assert cleanup["name"] == "capture-exact-stalwart-diagnostic"
-    assert cleanup["securityContext"] == {
-        "allowPrivilegeEscalation": True,
-        "privileged": True,
-        "runAsGroup": 0,
-        "runAsNonRoot": False,
-        "runAsUser": 0,
-        "seccompProfile": {"type": "Unconfined"},
-    }
-    script = cleanup["args"][0]
-    assert "kubepods-burstable-pod7691b6d5_6181_44f2_9edd_499f30f5bd2f" in script
-    assert "expected='/usr/local/bin/stalwart --config /etc/stalwart/config.json'" in script
-    assert "0::/system.slice/k3s-agent.service" in script
-    assert "containerd-shim-runc-v2\\ -namespace\\ k8s.io\\ -id\\ *" in script
-    assert 'inspect "$container"' in script and 'inspectp "$sandbox"' in script
-    assert 'logs --tail=400 "$container"' in script
-    assert 'ps -a -q --pod "$pod"' in script
-    assert 'stalwart-flk-*|stalwart-idp-flk-*' in script
-    assert "[redacted-email]" in script and "[redacted-token]" in script
-    assert "rmp --force" not in script and "kill -" not in script
-    mounts = {item["name"]: item for item in cleanup["volumeMounts"]}
-    assert mounts == {
-        "host-k3s-data": {"mountPath": "/var/lib/rancher/k3s/data", "name": "host-k3s-data", "readOnly": True},
-        "host-k3s-runtime": {"mountPath": "/run/k3s/containerd", "name": "host-k3s-runtime"},
-        "host-pod-logs": {"mountPath": "/var/log/pods", "name": "host-pod-logs", "readOnly": True},
-    }
-    volumes = {item["name"]: item for item in pod["volumes"]}
-    assert volumes["host-k3s-data"]["hostPath"] == {"path": "/var/lib/rancher/k3s/data", "type": "Directory"}
-    assert volumes["host-k3s-runtime"]["hostPath"] == {"path": "/run/k3s/containerd", "type": "Directory"}
-    assert volumes["host-pod-logs"]["hostPath"] == {"path": "/var/log/pods", "type": "Directory"}
-
+    assert "annotations" not in deployment["spec"]["template"]["metadata"]
+    assert "hostPID" not in pod
+    assert "initContainers" not in pod
+    assert not [v for v in pod["volumes"] if "hostPath" in v]
 
 def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
     root = Path(__file__).resolve().parents[1]
