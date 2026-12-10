@@ -1,0 +1,107 @@
+name: customer-network
+# Opt-in public network view. Same dedicated read-only reporting identity as
+# customer-usage, plus the customer's separate network grant (get on the named
+# Advanced Fabric probe-result ConfigMaps). Reduces to city-level sites in
+# memory and uploads only the validated network.json (seven-day retention).
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: customer-network
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: plan
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          customers = json.load(open('customers/customers.json'))['customers']
+          include = [dict(id=c['id'], **c['usage']) for c in customers if 'usage' in c and 'network' in c]
+          print('matrix=' + json.dumps({'include': include}))
+          print(f'count={len(include)}')
+          PY
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer network read failed; the public network view drops this cluster once its report is older than three hours"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
+  read:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: ${{ matrix.environment }}
+    permissions: {contents: read, id-token: write}
+    env:
+      EXECUTOR_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with: {version: v1.33.1}
+      - name: Acquire dedicated reporting OIDC identity and prove its network grant is narrow
+        env:
+          KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
+          CUSTOMER_KUBE_API_SERVER: '${{ secrets.CUSTOMER_KUBE_API_SERVER }}'
+          CUSTOMER_KUBE_API_TLS_NAME: '${{ secrets.CUSTOMER_KUBE_API_TLS_NAME }}'
+        run: |
+          set -euo pipefail
+          curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
+          token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
+          export KUBECONFIG="$RUNNER_TEMP/network.kubeconfig"
+          EXECUTOR_TOKEN="$token" python customers/report_transport.py
+          test "$(kubectl auth can-i list nodes)" = yes
+          node="$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')"
+          test "$(kubectl auth can-i get "configmap/advanced-fabric-probe-$node-host" -n kube-system)" = yes
+          for denied in 'get secrets -A' 'list pods -A' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' "patch configmap/advanced-fabric-probe-$node-host -n kube-system" 'get services --subresource=proxy -A' 'impersonate users'; do
+            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
+          done
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Summarize network (raw probe objects never leave memory)
+        env:
+          CUSTOMER: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/network"
+          python3 customers/network_report.py collect "$CUSTOMER" > "$RUNNER_TEMP/network/network.json"
+          python3 - "$RUNNER_TEMP/network/network.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"{len(r['sites'])} sites, {len(r['links'])} links, p50 {r['history']['p50Ms'][-1]} ms, reachability {r['history']['reachability'][-1]}")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: customer-network-${{ matrix.id }}
+          path: ${{ runner.temp }}/network/network.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer network read failed; the public network view drops this cluster once its report is older than three hours"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error

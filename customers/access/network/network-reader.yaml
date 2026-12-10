@@ -1,0 +1,35 @@
+# Opt-in public network view. Separate from the usage grant: apply it only if
+# the customer also opts into the network view (see customers/USAGE.md).
+# It lets the dedicated reporting identity GET the named Advanced Fabric
+# conformance-probe result ConfigMaps (advanced-fabric-probe-<node>-<plane>),
+# nothing else in the namespace: no list, no other ConfigMaps, no Secrets.
+# The overlay enumerates the names; add a node's two names when it joins.
+# Remove both objects to opt out.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pillars-network-report-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [OVERLAY-SETS-PROBE-CONFIGMAPS]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pillars-network-report-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pillars-network-report-reader
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: OVERLAY-SETS-READER

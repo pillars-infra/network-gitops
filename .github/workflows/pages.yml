@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths: ["site/**", "product-status/**", "customers/**", "operations/customers/**", ".github/workflows/pages.yml"]
   workflow_run:
-    workflows: [networking-reconcile, customer-usage]
+    workflows: [networking-reconcile, customer-usage, customer-network]
     types: [completed]
     branches: [main]
   schedule:
@@ -40,6 +40,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 operations/customers/render_status.py --out site/customer-status
+      - name: Render anonymised network view
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 operations/customers/render_network.py --out site/customer-network
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:

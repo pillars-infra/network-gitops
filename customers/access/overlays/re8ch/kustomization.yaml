@@ -1,6 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources: [../../base]
+components: [../../network]
 patches:
   - target: {kind: ClusterRoleBinding, name: pillars-usage-reader}
     patch: |-
@@ -8,6 +9,16 @@ patches:
         path: /subjects/0/name
         value: pillars-customer-report:re8ch
   - target: {kind: RoleBinding, name: pillars-runtime-report-reader}
+    patch: |-
+      - op: replace
+        path: /subjects/0/name
+        value: pillars-customer-report:re8ch
+  - target: {kind: Role, name: pillars-network-report-reader}
+    patch: |-
+      - op: replace
+        path: /rules/0/resourceNames
+        value: ['advanced-fabric-probe-a1-wsl-zt-host', 'advanced-fabric-probe-a1-wsl-zt-pod', 'advanced-fabric-probe-amdwsl-zt-host', 'advanced-fabric-probe-amdwsl-zt-pod', 'advanced-fabric-probe-b1-wsl-zt-host', 'advanced-fabric-probe-b1-wsl-zt-pod', 'advanced-fabric-probe-domain-ex-host', 'advanced-fabric-probe-domain-ex-pod', 'advanced-fabric-probe-muaya-ecs-host', 'advanced-fabric-probe-muaya-ecs-pod', 'advanced-fabric-probe-muaya-lightweight-host', 'advanced-fabric-probe-muaya-lightweight-pod', 'advanced-fabric-probe-r640-host', 'advanced-fabric-probe-r640-pod', 'advanced-fabric-probe-suxunji-host', 'advanced-fabric-probe-suxunji-pod', 'advanced-fabric-probe-vm-20-12-ubuntu-host', 'advanced-fabric-probe-vm-20-12-ubuntu-pod', 'advanced-fabric-probe-zan-host', 'advanced-fabric-probe-zan-pod']
+  - target: {kind: RoleBinding, name: pillars-network-report-reader}
     patch: |-
       - op: replace
         path: /subjects/0/name

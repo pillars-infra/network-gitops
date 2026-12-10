@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Merge opted-in customer network reports into one public document.
+
+Reads only the newest `customer-network-<id>` artifact produced by the
+main-branch customer-network workflow, re-validates it with the same allowlist
+as the collector, renames customers to opaque cluster ids, and writes the
+cluster-website schema (`pillars-network-public-v1`). Reports older than the
+declared freshness window are left out rather than shown as current.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import importlib.util
+import io
+import json
+import os
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+REGISTRY = ROOT / "customers" / "customers.json"
+WORKFLOW = ".github/workflows/customer-network.yml"
+SCHEMA = "pillars-network-public-v1"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+network_report = _load("network_report", ROOT / "customers" / "network_report.py")
+render_status = _load("render_status", ROOT / "operations" / "customers" / "render_status.py")
+
+
+def latest_network(customer: dict, token: str | None) -> dict | None:
+    if not token:
+        return None
+    repo = customer["delivery"]["repository"]
+    artifacts = render_status._get(
+        f"/repos/{repo}/actions/artifacts?name=customer-network-{customer['id']}&per_page=1", token)["artifacts"]
+    if not artifacts or artifacts[0].get("expired"):
+        return None
+    run_id = artifacts[0].get("workflow_run", {}).get("id")
+    producer = render_status._get(f"/repos/{repo}/actions/runs/{run_id}", token) if run_id else {}
+    if (producer.get("path") != WORKFLOW or producer.get("head_branch") != customer["delivery"]["branch"]
+            or producer.get("event") not in {"schedule", "workflow_dispatch"}):
+        raise ValueError("network artifact was not produced by the trusted reporting workflow")
+    request = urllib.request.Request(artifacts[0]["archive_download_url"], headers={
+        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"})
+    try:  # never forward the token to signed storage
+        urllib.request.build_opener(render_status._NoRedirect).open(request, timeout=20)
+        return None
+    except urllib.error.HTTPError as redirect:
+        location = redirect.headers.get("Location")
+        if redirect.code not in (301, 302, 307) or not location:
+            raise
+    with urllib.request.urlopen(location, timeout=30) as response:
+        archive = zipfile.ZipFile(io.BytesIO(response.read()))
+    report = network_report.validate(json.loads(archive.read("network.json")))
+    if report["customer"] != customer["id"]:
+        raise ValueError("network report belongs to another customer")
+    return report
+
+
+def _hour(value: str) -> dt.datetime:
+    return dt.datetime.strptime(value, "%Y-%m-%dT%H:00Z").replace(tzinfo=dt.timezone.utc)
+
+
+def merge(reports: list[dict], now: dt.datetime, previous: dict | None = None,
+          stale_after_hours: int = 3) -> dict:
+    """Pure merge into the public document, accumulating a rolling history.
+
+    Each report carries the current hour. Hours already published in
+    `previous` are kept (newest wins for the same hour), trimmed to 168.
+    Clusters become c1..cN in registry order; customer ids are dropped.
+    """
+    fresh = [r for r in reports if now - _hour(r["observedHour"]) <= dt.timedelta(hours=stale_after_hours)]
+    previous = previous if previous and previous.get("schemaVersion") == SCHEMA else None
+    series: dict[str, dict[str, dict[str, float | None]]] = {}
+    endpoints: dict[str, tuple[str, str]] = {}
+    sites: dict[str, dict] = {}
+    hours: set[str] = set()
+    if previous:
+        for site in previous.get("sites", []):
+            sites[site["id"]] = {k: site.get(k) for k in ("id", "cluster", "city", "lat", "lng", "nodes", "role")}
+        prev_t = previous.get("history", {}).get("t", [])
+        hours.update(prev_t)
+        for link in previous.get("links", []):
+            endpoints[link["id"]] = (link["from"], link["to"])
+            slot = series.setdefault(link["id"], {})
+            for key, values in link["history"].items():
+                if key in ("p50Ms", "p95Ms", "reachability"):
+                    for hour, value in zip(prev_t, values or []):
+                        slot.setdefault(hour, {})[key] = value
+    for n, report in enumerate(fresh, start=1):
+        cid = f"c{n}"
+        hour = report["observedHour"]
+        hours.add(hour)
+        for site in report["sites"]:
+            sites[f"{cid}-{site['id']}"] = {**site, "id": f"{cid}-{site['id']}", "cluster": cid}
+        for link in report["links"]:
+            lid = f"{cid}-{link['from']}~{cid}-{link['to']}"
+            endpoints[lid] = (f"{cid}-{link['from']}", f"{cid}-{link['to']}")
+            series.setdefault(lid, {})[hour] = {key: values[0] for key, values in link["history"].items()}
+    t = sorted(h for h in hours if now - _hour(h) < dt.timedelta(hours=168))[-168:]
+    if not t:
+        return {"schemaVersion": SCHEMA, "stale": True, "generatedAt": now.strftime("%Y-%m-%dT%H:00Z"),
+                "clusters": [], "sites": [], "links": [], "history": {"t": []}}
+    links = []
+    for lid, by_hour in sorted(series.items()):
+        history = {key: [by_hour.get(h, {}).get(key) for h in t] for key in ("p50Ms", "p95Ms", "reachability")}
+        if all(v is None for v in history["p50Ms"]):
+            continue
+        a, b = endpoints[lid]
+        if a in sites and b in sites:
+            links.append({"id": lid, "from": a, "to": b, "history": history})
+    used = {x for link in links for x in (link["from"], link["to"])}
+    kept_sites = [site for sid, site in sorted(sites.items()) if sid in used]
+    clusters = sorted({site["cluster"] for site in kept_sites}, key=lambda c: int(c[1:]))
+
+    def across(key, digits):
+        out = []
+        for i in range(len(t)):
+            values = sorted(v for link in links if (v := link["history"][key][i]) is not None)
+            out.append(round(values[len(values) // 2], digits) if values else None)
+        return out
+
+    return {"schemaVersion": SCHEMA, "stale": now - _hour(t[-1]) > dt.timedelta(hours=stale_after_hours),
+            "generatedAt": t[-1], "step": "1h",
+            "clusters": [{"id": c, "label": f"Cluster {c[1:]}"} for c in clusters],
+            "sites": kept_sites, "links": links,
+            "history": {"t": t, "p50Ms": across("p50Ms", 1), "p95Ms": across("p95Ms", 1),
+                        "reachability": across("reachability", 4)}}
+
+
+def fetch_previous(url: str) -> dict | None:
+    """The last published document; Pages replaces the site on every deploy,
+    so the rolling history is carried forward from the public copy."""
+    try:
+        with urllib.request.urlopen(url, timeout=20) as response:
+            return json.loads(response.read())
+    except Exception as error:  # first publication, or Pages unavailable
+        print(f"::warning::previous network document unavailable: {error}")
+        return None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=ROOT / "site" / "customer-network")
+    args = parser.parse_args()
+    registry = json.loads(REGISTRY.read_text())
+    token = os.environ.get("GITHUB_TOKEN")
+    reports = []
+    for customer in registry["customers"]:
+        if "network" not in customer:
+            continue
+        try:
+            report = latest_network(customer, token)
+            if report:
+                reports.append(report)
+        except Exception as error:  # Pages must degrade, never fail
+            print(f"::warning::{customer['id']} network: {error}")
+    previous = fetch_previous(f"{registry['publicStatusBase'].rsplit('/', 1)[0]}/customer-network/network.json")
+    document = merge(reports, dt.datetime.now(dt.timezone.utc), previous)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "network.json").write_text(json.dumps(document, separators=(",", ":")) + "\n")
+    print(f"network: {len(document['clusters'])} clusters, {len(document['sites'])} sites, "
+          f"{len(document['links'])} links, stale={document['stale']}")
+
+
+if __name__ == "__main__":
+    main()
