@@ -1,5 +1,7 @@
 # Pillars Network
 
+**English** · [中文](README.zh.md)
+
 [Open the product installation center](https://pillars-infra.github.io/network-gitops/#start) · [Configuration example](https://pillars-infra.github.io/network-gitops/#configure) · [Tools and OpenAPI contracts](https://pillars-infra.github.io/network-gitops/#components)
 
 Install independently with your own cluster identity and pinned artifacts. The
@@ -23,15 +25,15 @@ A badge reports its latest workflow, not whole-domain health. Inspect the run's
 declared scope, accepted digest, SSA result and separate runtime observation.
 <!-- gitops-status:end -->
 
-## Customer deployments · 客戶部署
+## Customer deployments
 
-| Customer · 客戶 | Last successful native apply · 最近成功应用 | Usage · 使用情況 |
+| Customer | Last successful native apply | Usage |
 | --- | --- | --- |
 | RE8CH | [![RE8CH native receipt](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-native.json)](https://pillars-infra.github.io/network-gitops/#customers) | [![RE8CH usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](customers/USAGE.md) |
 | Atlantic | [![Atlantic native receipt](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-native.json)](https://pillars-infra.github.io/network-gitops/#customers) | [![Atlantic usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-usage.json)](customers/USAGE.md) |
 
 <details>
-<summary>Migration history · 迁移历史</summary>
+<summary>Migration history</summary>
 
 | Customer | Legacy delivery |
 | --- | --- |
