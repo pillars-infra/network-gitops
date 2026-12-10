@@ -32,6 +32,8 @@ def test_reuses_k3s_pod_cidrs_and_keeps_wire_encryption():
     assert v["kubeProxyReplacement"] == "false"
     # k3s with --flannel-backend=none leaves containerd on the upstream CNI dirs.
     assert (v["cni"]["confPath"], v["cni"]["binPath"]) == ("/etc/cni/net.d", "/opt/cni/bin")
+    # Atlantic workloads publish hostPorts (proxy, edge 443); without KPR only portmap serves them.
+    assert v["cni"]["chainingMode"] == "portmap"
 
 
 def test_hubble_relay_enabled_without_rendered_secrets():
@@ -70,6 +72,7 @@ def test_render(tmp_path):
     assert cfg["ipam"] == "kubernetes"
     assert cfg["routing-mode"] == "tunnel"
     assert cfg["cluster-name"] == "re8ch-atlantic"
+    assert cfg["cni-chaining-mode"] == "portmap"
     for d in docs:
         for c in d.get("spec", {}).get("template", {}).get("spec", {}).get("containers", []):
             assert "@sha256:" in c["image"], f"{d['metadata']['name']}/{c['name']} image not digest-pinned"

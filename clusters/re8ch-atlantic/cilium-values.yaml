@@ -44,6 +44,10 @@ cni:
   install: true
   exclusive: true
   uninstall: false
+  # hostPort support without kube-proxy replacement: flannel's conflist carried the
+  # portmap plugin; without this, every hostPort (personal-access, among-clusters edge 443)
+  # silently stopped after the 2026-12-10 cutover. Needs portmap in binPath on each node.
+  chainingMode: portmap
   # With --flannel-backend=none, k3s renders containerd's config.toml WITHOUT its own
   # conf_dir/bin_dir, so containerd falls back to the upstream defaults below. (Observed
   # during the 2026-12-10 cutover: k3s' data dir paths left the control plane NotReady.)

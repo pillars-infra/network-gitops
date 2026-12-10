@@ -52,8 +52,13 @@ until CoreDNS is back.
      -f clusters/re8ch-atlantic/cilium-values.yaml --include-crds > /tmp/atlantic-cilium.yaml
    kubectl --context atlantic apply --server-side --field-manager=atlantic-cilium --dry-run=server -f /tmp/atlantic-cilium.yaml
    ```
-5. Baseline: `kubectl get pods -A -o wide`, mail SMTP/IMAP probe, edge endpoint probes.
-6. Pre-pull images on every node (`crictl pull <digest>` for agent, operator, relay,
+5. hostPorts: list Pods with `hostPort` (`kubectl get pods -A -o json | jq ...`). Without
+   kube-proxy replacement Cilium serves them only through `cni.chainingMode: portmap`, which
+   needs a `portmap` binary in `/opt/cni/bin` on every node (link it from
+   `/var/lib/rancher/k3s/data/cni/portmap`). Missing this silently broke the personal-access
+   proxy and edge 443 after the 2026-12-10 cutover.
+6. Baseline: `kubectl get pods -A -o wide`, mail SMTP/IMAP probe, edge endpoint probes.
+7. Pre-pull images on every node (`crictl pull <digest>` for agent, operator, relay,
    certgen) so the outage does not include image download.
 
 ## Cutover (in the window)
@@ -79,6 +84,7 @@ until CoreDNS is back.
 - Cross-node pod-to-pod and pod-to-Service traffic, DNS from a pod.
 - Mail SMTP/IMAP probe and edge endpoint probes match the baseline.
 - `hubble observe --server <relay> --last 20` returns flows from more than one node.
+- Every hostPort listed in pre-flight step 5 answers from outside (`iptables -t nat -S | grep CNI-HOSTPORT` is non-empty).
 
 ## Rollback (≈10 minutes, no data loss)
 
