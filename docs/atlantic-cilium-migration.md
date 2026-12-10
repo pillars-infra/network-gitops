@@ -1,6 +1,6 @@
 # Atlantic: flannel → Cilium migration runbook
 
-Status: **prepared, not executed.** The cutover needs an agreed maintenance window.
+Status: **executed 2026-12-10** (about 30 minutes; all checks passed, no rollback). Lessons are folded into the steps below.
 
 ## Why
 
@@ -40,8 +40,12 @@ until CoreDNS is back.
    change) or keep it out of the first wave. Also open UDP 51871 in host/provider firewalls.
 2. Kernel has WireGuard (`modprobe wireguard`), BPF fs mountable — all nodes run a
    7.x kernel.
-3. On each node read `/var/lib/rancher/k3s/agent/etc/containerd/config.toml` and confirm
-   CNI `conf_dir`/`bin_dir` equal `cni.confPath`/`cni.binPath` in the values file.
+3. CNI paths: while flannel is on, k3s' containerd uses its own data dir for CNI; once the
+   server runs `--flannel-backend=none`, k3s regenerates containerd's `config.toml` without
+   `conf_dir`/`bin_dir`, and containerd uses `/etc/cni/net.d` and `/opt/cni/bin`. The values
+   file targets those defaults. Do not validate against the pre-cutover `config.toml`.
+   Also check that no node binds its InternalIP only on `lo`: Cilium cannot pick a
+   direct-routing device for it (fix the node's k3s `node-ip` first).
 4. Render and server-side dry-run from an operator machine:
    ```
    helm template cilium charts/cilium-1.21.0-dev.tgz -n kube-system \
@@ -79,8 +83,9 @@ until CoreDNS is back.
 ## Rollback (≈10 minutes, no data loss)
 
 1. `kubectl delete -f /tmp/atlantic-cilium.yaml`.
-2. On every node: remove `<confPath>/05-cilium.conflist`, `ip link del cilium_vxlan; ip link del cilium_wg0`
-   (or reboot the node).
+2. On every node: remove `/etc/cni/net.d/05-cilium.conflist` (and any copy under
+   `/var/lib/rancher/k3s/agent/etc/cni/net.d`), `ip link del cilium_vxlan; ip link del cilium_wg0; ip link del cilium_host`
+   (or reboot the node). Restore any node `node-ip` change from its `.bak-cilium` backup.
 3. Restore `--flannel-backend wireguard-native` and drop `--disable-network-policy` on the
    server; `systemctl restart k3s`, then `systemctl restart k3s-agent` on each agent.
 4. Restart non-hostNetwork pods as in cutover step 5.

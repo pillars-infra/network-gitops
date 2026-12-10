@@ -44,10 +44,11 @@ cni:
   install: true
   exclusive: true
   uninstall: false
-  # k3s' containerd reads CNI config/binaries from its own data dir, not /etc/cni.
-  # Pre-flight step 3 in the runbook confirms these against each node's containerd config.toml.
-  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
-  binPath: /var/lib/rancher/k3s/data/cni
+  # With --flannel-backend=none, k3s renders containerd's config.toml WITHOUT its own
+  # conf_dir/bin_dir, so containerd falls back to the upstream defaults below. (Observed
+  # during the 2026-12-10 cutover: k3s' data dir paths left the control plane NotReady.)
+  confPath: /etc/cni/net.d
+  binPath: /opt/cni/bin
 bpf:
   masquerade: false
 envoy:

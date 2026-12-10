@@ -30,6 +30,8 @@ def test_reuses_k3s_pod_cidrs_and_keeps_wire_encryption():
     assert v["routingMode"] == "tunnel"
     assert v["encryption"] == {"enabled": True, "type": "wireguard"}
     assert v["kubeProxyReplacement"] == "false"
+    # k3s with --flannel-backend=none leaves containerd on the upstream CNI dirs.
+    assert (v["cni"]["confPath"], v["cni"]["binPath"]) == ("/etc/cni/net.d", "/opt/cni/bin")
 
 
 def test_hubble_relay_enabled_without_rendered_secrets():
