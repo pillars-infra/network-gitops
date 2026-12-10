@@ -85,10 +85,10 @@ def test_bounded_release_binds_only_reviewed_grant_to_actual_cloud_sa():
     assert 'rbac.authorization.k8s.io/RoleBinding/byoc-pilot/re8ch-cloud-platform-atlantic-broker' in release['inventory']
     assert {'apiGroups': ['rbac.authorization.k8s.io'], 'resources': ['roles'],
             'resourceNames': ['re8ch-cloud-platform-atlantic-broker'],
-            'verbs': ['get', 'patch', 'escalate']} in release['rules']
+            'verbs': ['get', 'patch', 'escalate', 'bind']} in release['rules']
     assert {'apiGroups': ['rbac.authorization.k8s.io'], 'resources': ['rolebindings'],
             'resourceNames': ['re8ch-cloud-platform-atlantic-broker'],
-            'verbs': ['get', 'patch', 'bind']} in release['rules']
+            'verbs': ['get', 'patch']} in release['rules']
 
 
 def test_self_api_metadata_is_exact_namespace_and_name_only():
@@ -103,3 +103,17 @@ def test_self_api_metadata_is_exact_namespace_and_name_only():
     assert binding['roleRef']['name']==role['metadata']['name']
     ledger=__import__('json').loads((ROOT/'operations/releases/native-authority.json').read_text())
     assert role in ledger['platformBootstrap'] and binding in ledger['platformBootstrap']
+
+
+def test_bind_is_limited_to_the_exact_reviewed_broker_role():
+    import json
+    ledger = json.loads((ROOT / 'operations/releases/native-authority.json').read_text())
+    holders = [(r['releaseId'], rule) for r in ledger['releases'] for rule in r['rules']
+               if 'bind' in rule['verbs']]
+    assert len(holders) == 1
+    release, rule = holders[0]
+    assert release == 'networking-native-byoc-pilot'
+    assert rule['apiGroups'] == ['rbac.authorization.k8s.io']
+    assert rule['resources'] == ['roles']
+    assert rule['resourceNames'] == ['re8ch-cloud-platform-atlantic-broker']
+    assert rule['verbs'] == ['get', 'patch', 'escalate', 'bind']

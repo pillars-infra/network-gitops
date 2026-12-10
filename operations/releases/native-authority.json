@@ -2,7 +2,7 @@
   "version": 1,
   "source": "clusters/re8ch",
   "executionGroup": "re8ch:release-executor:networking",
-  "verbsNote": "Existing-object adoption uses get/patch only. The exact Atlantic broker Role and RoleBinding additionally receive resourceName-scoped escalate/bind so the reviewed grant UID can rotate without restoring a broad bootstrap writer. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. All other Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap.",
+  "verbsNote": "Existing-object adoption uses get/patch only. The exact Atlantic broker Role additionally receives resourceName-scoped escalate/bind; its RoleBinding remains get/patch-only so the reviewed grant UID can rotate without restoring a broad bootstrap writer. The singleton cluster-node-inventory bootstrap release also receives create so it can recover its exact reviewed ConfigMap; its contract still constrains namespace, kind and object name. Delete, Secret reads, impersonation and token minting are not granted. All other Role/RoleBinding objects remain platform-owned and are listed under platformBootstrap.",
   "releases": [
     {
       "releaseId": "networking-native-advfab-system",
@@ -447,8 +447,7 @@
           ],
           "verbs": [
             "get",
-            "patch",
-            "bind"
+            "patch"
           ]
         },
         {
@@ -464,7 +463,8 @@
           "verbs": [
             "get",
             "patch",
-            "escalate"
+            "escalate",
+            "bind"
           ]
         },
         {
