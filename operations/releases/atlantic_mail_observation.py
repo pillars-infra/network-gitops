@@ -35,7 +35,7 @@ def project(obj):
         m.get('manager') == WRITER for m in obj.get('metadata', {}).get('managedFields', []))}
     if obj['kind'] in ('StatefulSet', 'Deployment'):
         pod = spec.get('template', {}).get('spec', {})
-        result.update(ready=status.get('readyReplicas', 0) == spec.get('replicas', 1),
+        result.update(ready=spec.get('replicas', 1) > 0 and status.get('readyReplicas', 0) == spec.get('replicas', 1),
                       rolloutObserved=status.get('observedGeneration', 0) >= obj.get('metadata', {}).get('generation', 1),
                       hostNetwork=pod.get('hostNetwork', False),
                       diagnosticInitPresent=any('diagnostic' in c.get('name', '') or c.get('securityContext', {}).get('privileged', False)
@@ -63,9 +63,8 @@ def probe(port):
                 context = ssl.create_default_context()
                 context.minimum_version = ssl.TLSVersion.TLSv1_2
                 with context.wrap_socket(raw, server_hostname='mail.re8ch.com') as secured:
-                    result['protocol'] = bool(secured.version())
-                    if port in (465, 993):
-                        result['protocol'] = secured.recv(512).startswith(b'220' if port == 465 else b'* OK')
+                    result['protocol'] = bool(secured.version()) and (port == 443 or
+                        secured.recv(512).startswith(b'220' if port == 465 else b'* OK'))
             else:
                 result['protocol'] = raw.recv(512).startswith(b'220')
     except (OSError, ValueError):
