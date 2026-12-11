@@ -407,7 +407,7 @@ spec:
     - {protocol: TCP, port: 443}
     - {protocol: TCP, port: 8443}
   - to:
-    - ipBlock: {cidr: 2.28.106.230/32}
+    - ipBlock: {cidr: 10.250.0.105/32}
     ports:
     - {protocol: TCP, port: 443}
   - to:
@@ -431,11 +431,11 @@ spec:
   - {name: main-kube-api, port: 16443, targetPort: main-kube-api, protocol: TCP}
   - {name: public-edge, port: 16445, targetPort: public-edge, protocol: TCP}
 ---
-# Cilium does not let NetworkPolicy ipBlock peers select cluster nodes: the
-# API server and node-local (hostNetwork) endpoints carry the kube-apiserver,
-# host and remote-node identities instead. These among-owned allows declare the
-# same two hops as the NetworkPolicies above in identities Cilium enforces, so
-# the CNI's global policy configuration stays untouched.
+# Cilium does not let NetworkPolicy ipBlock peers select cluster identities:
+# the API server carries the kube-apiserver identity (2.29.219.31:6443 above,
+# and kubernetes.default:443 / the hub name that resolves to hel1). These
+# among-owned allows declare those hops in identities Cilium enforces, so the
+# CNI's global policy configuration stays untouched.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -453,21 +453,25 @@ spec:
       - {port: '443', protocol: TCP}
       - {port: '6443', protocol: TCP}
 ---
-# local_stalwart resolves to stalwart-flk, a hostNetwork Pod, so its endpoint
-# is the node address 2.28.106.230 (host/remote-node identity under Cilium).
+# The edge's public listeners (hostPort 443 -> 8444/TCP, 30443/UDP) are open to
+# 0.0.0.0/0 above, but under Cilium that ipBlock excludes in-cluster sources:
+# Pods and nodes that reach a public *.re8ch.com name resolving to an Atlantic
+# node (e.g. the agent's hub endpoint via hel1) arrive as cluster identities.
+# Admit those on the same listener ports only; this is no wider than the
+# existing world-open rule.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: among-clusters-edge-node-stalwart
+  name: among-clusters-edge-cluster-ingress
   namespace: among-clusters
 spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: among-clusters-edge
-  egress:
-  - toEntities:
-    - host
-    - remote-node
+  ingress:
+  - fromEntities:
+    - cluster
     toPorts:
     - ports:
-      - {port: '443', protocol: TCP}
+      - {port: '8444', protocol: TCP}
+      - {port: '30443', protocol: UDP}

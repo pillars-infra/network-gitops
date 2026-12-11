@@ -45,14 +45,13 @@ def test_atlantic_stalwart_and_webmail_have_distinct_local_public_edge_backends(
     policy = next(obj for obj in among_objects if obj and obj.get("kind") == "NetworkPolicy" and obj["metadata"]["name"] == "among-clusters-edge")
     mail_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to", [{}])[0].get("namespaceSelector", {}).get("matchLabels", {}).get("kubernetes.io/metadata.name") == "mail-system")
     assert {port["port"] for port in mail_egress["ports"]} == {443, 8443}
+    hostnetwork_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to") == [{"ipBlock": {"cidr": "10.250.0.105/32"}}])
+    assert hostnetwork_egress["ports"] == [{"protocol": "TCP", "port": 443}]
+
     mail_objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     assert not any(obj for obj in mail_objects if obj and obj.get("kind") == "Certificate")
     direct = next(obj for obj in mail_objects if obj and obj.get("kind") == "Service" and obj["metadata"]["name"] == "stalwart-direct-mail")
     assert direct["spec"]["externalIPs"] == ["2.28.106.230"]
-    # stalwart-flk is hostNetwork: its endpoint is the flk node address (also its k3s node-ip).
-    node_ip = direct["spec"]["externalIPs"][0]
-    hostnetwork_egress = next(rule for rule in policy["spec"]["egress"] if rule.get("to") == [{"ipBlock": {"cidr": f"{node_ip}/32"}}])
-    assert hostnetwork_egress["ports"] == [{"protocol": "TCP", "port": 443}]
     assert direct["spec"]["externalTrafficPolicy"] == "Local"
     deployment = next(obj for obj in mail_objects if obj and obj.get("kind") == "Deployment" and obj["metadata"]["name"] == "stalwart-webmail")
     containers = {item["name"]: item for item in deployment["spec"]["template"]["spec"]["containers"]}

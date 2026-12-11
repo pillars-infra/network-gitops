@@ -1,7 +1,7 @@
 """Among's own policies must declare node-addressed hops in identities Cilium enforces.
 
-Under Cilium a NetworkPolicy ipBlock never selects the API server or a node-local
-(hostNetwork) endpoint, so each such ipBlock hop needs a matching among-owned
+Under Cilium a NetworkPolicy ipBlock never selects cluster identities (the API
+server, nodes, Pods), so each such ipBlock hop needs a matching among-owned
 CiliumNetworkPolicy. Atlantic's global Cilium configuration is deliberately not
 changed for this (no policy-cidr-match-mode=nodes).
 """
@@ -40,27 +40,40 @@ def test_agent_reaches_kube_apiserver_under_cilium():
     assert cnp_allows(cnp, selector, ['kube-apiserver'], 443)
 
 
-def test_edge_reaches_hostnetwork_stalwart_under_cilium():
+def test_edge_public_listeners_admit_in_cluster_sources_under_cilium():
     among = objects(AMONG)
     edge = find(among, 'DaemonSet', 'among-clusters-edge')
     selector = edge['spec']['selector']['matchLabels']
-    mail = objects('releases/networking-native-atlantic-mail-system/resources.yaml')
-    node_ip = find(mail, 'Service', 'stalwart-direct-mail')['spec']['externalIPs'][0]
+    listeners = {(p['containerPort'], p['protocol']) for c in edge['spec']['template']['spec']['containers']
+                 for p in c.get('ports', []) if 'hostPort' in p}
     policy = find(among, 'NetworkPolicy', 'among-clusters-edge')
-    assert any(r.get('to') == [{'ipBlock': {'cidr': f'{node_ip}/32'}}] for r in policy['spec']['egress'])
-    assert not any('10.250.0.105/32' in str(r.get('to')) for r in policy['spec']['egress'])
-    cnp = find(among, 'CiliumNetworkPolicy', 'among-clusters-edge-node-stalwart')
-    assert cnp_allows(cnp, selector, ['host', 'remote-node'], 443)
+    world, = [r for r in policy['spec']['ingress'] if r['from'] == [{'ipBlock': {'cidr': '0.0.0.0/0'}}]]
+    assert {(p['port'], p['protocol']) for p in world['ports']} == listeners
+    cnp = find(among, 'CiliumNetworkPolicy', 'among-clusters-edge-cluster-ingress')
+    assert cnp['spec']['endpointSelector'] == {'matchLabels': selector}
+    rule, = cnp['spec']['ingress']
+    assert rule['fromEntities'] == ['cluster']
+    assert {(int(p['port']), p['protocol']) for tp in rule['toPorts'] for p in tp['ports']} == listeners
+
+
+def test_edge_does_not_dial_its_own_hostport_address():
+    """stalwart-flk shares flk's node address with the edge's hostPort 443, so a
+    node-addressed edge -> stalwart allow would hairpin into the edge itself."""
+    for cnp in (o for o in objects(AMONG) if o['kind'] == 'CiliumNetworkPolicy'):
+        if cnp['spec']['endpointSelector']['matchLabels'].get('app.kubernetes.io/name') == 'among-clusters-edge':
+            assert 'egress' not in cnp['spec']
 
 
 def test_among_cilium_allows_are_allow_only_and_scoped():
     for cnp in (o for o in objects(AMONG) if o['kind'] == 'CiliumNetworkPolicy'):
         spec = cnp['spec']
         assert cnp['metadata']['namespace'] == 'among-clusters'
-        assert set(spec) == {'endpointSelector', 'egress'}, 'no ingress, deny or cluster-wide rules'
-        for rule in spec['egress']:
-            assert set(rule['toEntities']) <= {'kube-apiserver', 'host', 'remote-node'}
+        assert set(spec) <= {'endpointSelector', 'egress', 'ingress'}, 'allow rules only, no deny'
+        for rule in spec.get('egress', []):
+            assert set(rule) == {'toEntities', 'toPorts'} and set(rule['toEntities']) <= {'kube-apiserver'}
             assert all(p['port'] in {'443', '6443'} for tp in rule['toPorts'] for p in tp['ports'])
+        for rule in spec.get('ingress', []):
+            assert set(rule) == {'fromEntities', 'toPorts'} and rule['fromEntities'] == ['cluster']
 
 
 def test_contract_authorizes_the_among_cilium_allows():
