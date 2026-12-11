@@ -107,3 +107,16 @@ Remove both `pillars-usage-reader` ClusterRole/ClusterRoleBinding and
 OIDC binding as appropriate. Public freshness expires after the declared window;
 artifacts expire after seven days. No reporting agent, new Secret, CronJob or
 reporting egress runs in the customer cluster.
+
+## Opt-in public flow events (Hubble)
+
+Customers that also opt into flow events apply the `customers/access/flows`
+component. It runs a CronJob in `kube-system` every 10 minutes that reads the
+cluster's own hubble-relay and writes only a summary to
+`kube-system/pillars-network-flows`: event time, request kind (by port or L7
+type), source and destination node *region*, and for traffic from outside the
+cluster the source **/24 network and country** (db-ip lite). Pods,
+namespaces, node names and full IPs stay in the cluster. The reporting
+identity can only `get` that one ConfigMap; the `flows` job of
+`customer-usage` re-validates every field (`customers/flows_report.py`) and
+Pages publishes a rolling 7-day `customer-network/flows.json`.

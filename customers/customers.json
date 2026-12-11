@@ -79,6 +79,60 @@
             ]
           }
         ]
+      },
+      "flows": {
+        "sites": [
+          {
+            "id": "cn-hunan",
+            "city": "Hunan",
+            "lat": 28,
+            "lng": 113,
+            "role": "control",
+            "regions": [
+              "cn-hunan"
+            ]
+          },
+          {
+            "id": "cn-hubei",
+            "city": "Hubei",
+            "lat": 31,
+            "lng": 114,
+            "role": "worker",
+            "regions": [
+              "cn-hubei"
+            ]
+          },
+          {
+            "id": "cn-shanghai",
+            "city": "Shanghai",
+            "lat": 31,
+            "lng": 121,
+            "role": "gateway",
+            "regions": [
+              "cn-shanghai"
+            ]
+          },
+          {
+            "id": "cn-zhejiang",
+            "city": "Zhejiang",
+            "lat": 30,
+            "lng": 120,
+            "role": "worker",
+            "regions": [
+              "cn-zhejiang"
+            ]
+          },
+          {
+            "id": "cn-guangdong",
+            "city": "Guangdong",
+            "lat": 23,
+            "lng": 113,
+            "role": "gateway",
+            "regions": [
+              "cn-guangdong"
+            ]
+          }
+        ]
       }
     },
     {
@@ -103,6 +157,40 @@
         "environment": "release-customer-report-atlantic",
         "audience": "https://kube-api.re8ch.com/release-executor-networking-atlantic",
         "staleAfterHours": 24
+      },
+      "flows": {
+        "sites": [
+          {
+            "id": "de-fsn",
+            "city": "Falkenstein",
+            "lat": 50,
+            "lng": 12,
+            "role": "worker",
+            "regions": [
+              "eu-central"
+            ]
+          },
+          {
+            "id": "fi-hel",
+            "city": "Helsinki",
+            "lat": 60,
+            "lng": 25,
+            "role": "control",
+            "regions": [
+              "eu-north"
+            ]
+          },
+          {
+            "id": "us-la",
+            "city": "Los Angeles",
+            "lat": 34,
+            "lng": -118,
+            "role": "gateway",
+            "regions": [
+              "us-west"
+            ]
+          }
+        ]
       }
     }
   ]
