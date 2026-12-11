@@ -373,6 +373,16 @@ jobs:
           path: '${{ runner.temp }}/workflow-failure.json'
           retention-days: 30
           if-no-files-found: error
+      - name: Observe Atlantic mail without changing runtime
+        if: always() && inputs.contract == 'contracts/networking-native-atlantic-mail-system.yaml'
+        run: python operations/releases/atlantic_mail_observation.py > atlantic-mail-observation.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.contract == 'contracts/networking-native-atlantic-mail-system.yaml'
+        with:
+          name: 'atlantic-mail-observation-${{ github.run_id }}'
+          path: atlantic-mail-observation.json
+          retention-days: 30
+          if-no-files-found: error
   execute:
     concurrency:
       group: networking-runtime-write
