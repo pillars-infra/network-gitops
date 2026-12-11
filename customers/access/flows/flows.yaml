@@ -89,7 +89,7 @@ spec:
             - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
           initContainers:
             - name: hubble-cli
-              image: quay.io/cilium/hubble:v1.17.2
+              image: quay.io/cilium/cilium-ci:latest@sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26  # cilium agent image ships /usr/bin/hubble
               command: [cp, /usr/bin/hubble, /tools/hubble]
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
               volumeMounts: [{name: tools, mountPath: /tools}]
