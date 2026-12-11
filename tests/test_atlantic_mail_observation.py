@@ -46,3 +46,16 @@ def test_service_and_endpoint_failures_remain_distinct():
                              'externalIPs': ['PRIVATE'], 'ports': [{'port': 443, 'targetPort': 443}]}})
     assert result['httpsTargetIs443'] and result['directAddressConfigured']
     assert 'PRIVATE' not in json.dumps(result)
+
+
+def test_workload_data_reference_is_verified_without_publishing_storage_identity():
+    obj = {'kind': 'StatefulSet', 'metadata': {'name': 'stalwart-flk'}, 'spec': {
+        'persistentVolumeClaimRetentionPolicy': {'whenDeleted': 'Retain', 'whenScaled': 'Retain'},
+        'template': {'spec': {'volumes': [{'name': 'data', 'persistentVolumeClaim': {'claimName': module.VOLUMES[0]}}],
+                             'containers': [{'volumeMounts': [{'name': 'data', 'mountPath': '/var/lib/stalwart'}]}]}}}}
+    result = module.project(obj)
+    assert result['dataClaimMatches'] and result['dataMountMatches'] and result['dataRetentionMatches']
+    obj['spec']['template']['spec']['volumes'][0]['persistentVolumeClaim']['claimName'] = 'PRIVATE-DIFFERENT-DATA'
+    result = module.project(obj)
+    assert result['dataClaimMatches'] is False
+    assert 'PRIVATE-DIFFERENT-DATA' not in json.dumps(result)
