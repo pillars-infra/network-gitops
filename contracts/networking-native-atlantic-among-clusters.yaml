@@ -26,6 +26,7 @@ spec:
     resources:
     - apps/DaemonSet
     - apps/Deployment
+    - cilium.io/CiliumNetworkPolicy
     - core/ConfigMap
     - core/Service
     - core/ServiceAccount
@@ -37,10 +38,14 @@ spec:
     - among-clusters-edge-sni
     - among-clusters-approval-re8ch-atlantic-headlamp-admin
     - among-clusters-approval-re8ch-atlantic-networking-mail-system
+    - among-clusters-agent-kube-apiserver
+    - among-clusters-edge-node-stalwart
     forceConflictObjects:
     - apps/DaemonSet/among-clusters/among-clusters-edge
     - apps/Deployment/among-clusters/among-clusters-agent
     - apps/Deployment/among-clusters/among-clusters-gateway
+    - cilium.io/CiliumNetworkPolicy/among-clusters/among-clusters-agent-kube-apiserver
+    - cilium.io/CiliumNetworkPolicy/among-clusters/among-clusters-edge-node-stalwart
     - core/ConfigMap/among-clusters/among-clusters-edge-sni
     - core/ConfigMap/among-clusters/among-clusters-approval-re8ch-atlantic-headlamp-admin
     - core/ConfigMap/among-clusters/among-clusters-approval-re8ch-atlantic-networking-mail-system
@@ -50,7 +55,7 @@ spec:
     - networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-edge
     - networking.k8s.io/NetworkPolicy/among-clusters/among-clusters-gateway
   inventory:
-    digest: sha256:162addc67761d19a471fbeb04bee8416f0ed4ea3665ab8cefd76c742cc5f9819
+    digest: sha256:260a09def5a804580cec4b2ec14282bf3d4fff22fcd15c541660a610e77bea50
   lifecycle:
     prune: false
     healthTimeoutSeconds: 180

@@ -407,7 +407,7 @@ spec:
     - {protocol: TCP, port: 443}
     - {protocol: TCP, port: 8443}
   - to:
-    - ipBlock: {cidr: 10.250.0.105/32}
+    - ipBlock: {cidr: 2.28.106.230/32}
     ports:
     - {protocol: TCP, port: 443}
   - to:
@@ -430,3 +430,44 @@ spec:
   - {name: main-egress, port: 17891, targetPort: main-egress, protocol: TCP}
   - {name: main-kube-api, port: 16443, targetPort: main-kube-api, protocol: TCP}
   - {name: public-edge, port: 16445, targetPort: public-edge, protocol: TCP}
+---
+# Cilium does not let NetworkPolicy ipBlock peers select cluster nodes: the
+# API server and node-local (hostNetwork) endpoints carry the kube-apiserver,
+# host and remote-node identities instead. These among-owned allows declare the
+# same two hops as the NetworkPolicies above in identities Cilium enforces, so
+# the CNI's global policy configuration stays untouched.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: among-clusters-agent-kube-apiserver
+  namespace: among-clusters
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-agent
+  egress:
+  - toEntities:
+    - kube-apiserver
+    toPorts:
+    - ports:
+      - {port: '443', protocol: TCP}
+      - {port: '6443', protocol: TCP}
+---
+# local_stalwart resolves to stalwart-flk, a hostNetwork Pod, so its endpoint
+# is the node address 2.28.106.230 (host/remote-node identity under Cilium).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: among-clusters-edge-node-stalwart
+  namespace: among-clusters
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-edge
+  egress:
+  - toEntities:
+    - host
+    - remote-node
+    toPorts:
+    - ports:
+      - {port: '443', protocol: TCP}
