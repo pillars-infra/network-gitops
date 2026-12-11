@@ -432,3 +432,48 @@ spec:
   - {name: main-egress, port: 17891, targetPort: main-egress, protocol: TCP}
   - {name: main-kube-api, port: 16443, targetPort: main-kube-api, protocol: TCP}
   - {name: public-edge, port: 16445, targetPort: public-edge, protocol: TCP}
+---
+# Cilium does not let NetworkPolicy ipBlock peers select cluster identities:
+# the API server carries the kube-apiserver identity (2.29.219.31:6443 above,
+# and kubernetes.default:443 / the hub name that resolves to hel1). These
+# among-owned allows declare those hops in identities Cilium enforces, so the
+# CNI's global policy configuration stays untouched.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: among-clusters-agent-kube-apiserver
+  namespace: among-clusters
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-agent
+  egress:
+  - toEntities:
+    - kube-apiserver
+    toPorts:
+    - ports:
+      - {port: '443', protocol: TCP}
+      - {port: '6443', protocol: TCP}
+---
+# The edge's public listeners (hostPort 443 -> 8444/TCP, 30443/UDP) are open to
+# 0.0.0.0/0 above, but under Cilium that ipBlock excludes in-cluster sources:
+# Pods and nodes that reach a public *.re8ch.com name resolving to an Atlantic
+# node (e.g. the agent's hub endpoint via hel1) arrive as cluster identities.
+# Admit those on the same listener ports only; this is no wider than the
+# existing world-open rule.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: among-clusters-edge-cluster-ingress
+  namespace: among-clusters
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: among-clusters-edge
+  ingress:
+  - fromEntities:
+    - cluster
+    toPorts:
+    - ports:
+      - {port: '8444', protocol: TCP}
+      - {port: '30443', protocol: UDP}
