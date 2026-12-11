@@ -36,7 +36,11 @@ def topology():
     owners = []  # (network, node)
     for cn in kube('GET', '/apis/cilium.io/v2/ciliumnodes')['items']:
         name = cn['metadata']['name']
-        for cidr in cn.get('spec', {}).get('ipam', {}).get('podCIDRs', []) or []:
+        ipam = cn.get('spec', {}).get('ipam', {})
+        cidrs = list(ipam.get('podCIDRs') or [])
+        for pool in (ipam.get('pools') or {}).get('allocated') or []:  # multi-pool IPAM
+            cidrs += pool.get('cidrs') or []
+        for cidr in cidrs:
             owners.append((ipaddress.ip_network(cidr), name))
         for addr in cn.get('spec', {}).get('addresses', []) or []:
             try:
@@ -53,7 +57,8 @@ def kind(flow):
     if l7.get('http'):
         return 'http'
     l4 = flow.get('l4') or {}
-    port = (l4.get('TCP') or l4.get('UDP') or {}).get('destination_port')
+    ports = l4.get('TCP') or l4.get('UDP') or {}
+    port = ports.get('source_port' if flow.get('is_reply') else 'destination_port')
     return PORTS.get(port, 'tcp' if l4.get('TCP') else 'udp' if l4.get('UDP') else 'icmp')
 
 
@@ -105,21 +110,26 @@ def main():
             continue
         ip = flow.get('IP') or {}
         src_site, src = site(ip.get('source'))
-        dst_site, _ = site(ip.get('destination'))
-        if not dst_site or not flow.get('time'):
+        dst_site, dst = site(ip.get('destination'))
+        if not flow.get('time'):
             continue
-        event = {'t': flow['time'][:23] + 'Z', 'k': kind(flow), 'to': dst_site, 'v': flow.get('verdict', '')[:1]}
-        if src_site:
+        event = {'t': flow['time'][:23] + 'Z', 'k': kind(flow), 'v': flow.get('verdict', '')[:1]}
+        if src_site and dst_site:
             if src_site == dst_site:
                 continue
-            event['f'] = src_site
-        elif src is not None and src.is_global and src.version == 4:
-            event['ext'] = str(ipaddress.ip_network(f'{src}/24', strict=False))
-            if geo:
-                rec = geo.get(str(src)) or {}
-                event['cc'] = (rec.get('country') or {}).get('iso_code')
+            event.update(f=src_site, to=dst_site)
         else:
-            continue
+            # Site <-> internet. Public ingress is proxied by the gateway, so client
+            # addresses rarely reach L3; record the remote /24 and who opened it.
+            local, world = (dst_site, src) if dst_site else (src_site, dst)
+            if not local or world is None or not world.is_global or world.version != 4:
+                continue
+            reply = bool(flow.get('is_reply'))
+            opened_by_remote = (world is src) != reply
+            event.update(to=local, ext=str(ipaddress.ip_network(f'{world}/24', strict=False)), d='in' if opened_by_remote else 'out')
+            if geo:
+                rec = geo.get(str(world)) or {}
+                event['cc'] = (rec.get('country') or {}).get('iso_code')
         events.append(event)
     events.sort(key=lambda e: e['t'])
     if len(events) > MAX_EVENTS:  # even sample keeps the time spread

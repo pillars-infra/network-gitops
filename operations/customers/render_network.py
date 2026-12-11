@@ -172,6 +172,8 @@ def merge_flows(customers: list[dict], reports: dict, previous: dict | None, now
                 out["f"] = f"{cid}-{e['f']}"
             else:
                 out["ext"] = e["ext"]
+                if e.get("d") in ("in", "out"):
+                    out["d"] = e["d"]
                 if e.get("cc"):
                     out["cc"] = e["cc"]
             events.append(out)
@@ -180,7 +182,7 @@ def merge_flows(customers: list[dict], reports: dict, previous: dict | None, now
     seen = {(e["t"], e["to"], e.get("f"), e.get("ext")) for e in events}
     for e in (previous or {}).get("events", []):
         if e.get("to") in known and e.get("t", "") >= floor and (e["t"], e["to"], e.get("f"), e.get("ext")) not in seen:
-            events.append({k: e[k] for k in ("t", "k", "to", "f", "ext", "cc") if k in e})
+            events.append({k: e[k] for k in ("t", "k", "to", "f", "ext", "cc", "d") if k in e})
     events.sort(key=lambda e: e["t"])
     return {"schemaVersion": "pillars-network-flows-public-v1", "generatedAt": now.strftime("%Y-%m-%dT%H:%MZ"),
             "clusters": clusters, "sites": sites, "events": events[-cap:]}
