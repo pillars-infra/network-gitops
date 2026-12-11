@@ -37,19 +37,19 @@ network_report = _load("network_report", ROOT / "customers" / "network_report.py
 render_status = _load("render_status", ROOT / "operations" / "customers" / "render_status.py")
 
 
-def latest_network(customer: dict, token: str | None) -> dict | None:
+def _artifact(customer: dict, name: str, member: str, token: str | None) -> dict | None:
     if not token:
         return None
     repo = customer["delivery"]["repository"]
     artifacts = render_status._get(
-        f"/repos/{repo}/actions/artifacts?name=customer-network-{customer['id']}&per_page=1", token)["artifacts"]
+        f"/repos/{repo}/actions/artifacts?name={name}-{customer['id']}&per_page=1", token)["artifacts"]
     if not artifacts or artifacts[0].get("expired"):
         return None
     run_id = artifacts[0].get("workflow_run", {}).get("id")
     producer = render_status._get(f"/repos/{repo}/actions/runs/{run_id}", token) if run_id else {}
     if (producer.get("path") != WORKFLOW or producer.get("head_branch") != customer["delivery"]["branch"]
-            or producer.get("event") not in {"schedule", "workflow_dispatch"}):
-        raise ValueError("network artifact was not produced by the trusted reporting workflow")
+            or producer.get("event") not in {"schedule", "workflow_dispatch", "workflow_run"}):
+        raise ValueError(f"{name} artifact was not produced by the trusted reporting workflow")
     request = urllib.request.Request(artifacts[0]["archive_download_url"], headers={
         "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"})
     try:  # never forward the token to signed storage
@@ -61,7 +61,14 @@ def latest_network(customer: dict, token: str | None) -> dict | None:
             raise
     with urllib.request.urlopen(location, timeout=30) as response:
         archive = zipfile.ZipFile(io.BytesIO(response.read()))
-    report = network_report.validate(json.loads(archive.read("network.json")))
+    return json.loads(archive.read(member))
+
+
+def latest_network(customer: dict, token: str | None) -> dict | None:
+    raw = _artifact(customer, "customer-network", "network.json", token)
+    if raw is None:
+        return None
+    report = network_report.validate(raw)
     if report["customer"] != customer["id"]:
         raise ValueError("network report belongs to another customer")
     return report
@@ -149,6 +156,36 @@ def fetch_previous(url: str) -> dict | None:
         return None
 
 
+def merge_flows(customers: list[dict], reports: dict, previous: dict | None, now: dt.datetime,
+                keep_hours: int = 168, cap: int = 20000) -> dict:
+    """Public flow events: clusters c1..cN in registry order, rolling window."""
+    clusters, sites, events = [], [], []
+    for index, customer in enumerate([c for c in customers if "flows" in c], start=1):
+        cid = f"c{index}"
+        clusters.append({"id": cid, "label": f"Cluster {index}", "live": customer["id"] in reports})
+        for site in customer["flows"]["sites"]:
+            sites.append({"id": f"{cid}-{site['id']}", "cluster": cid, "city": site["city"],
+                          "lat": int(site["lat"]), "lng": int(site["lng"]), "role": site["role"]})
+        for e in (reports.get(customer["id"]) or {}).get("events", []):
+            out = {"t": e["t"], "k": e["k"], "to": f"{cid}-{e['to']}"}
+            if "f" in e:
+                out["f"] = f"{cid}-{e['f']}"
+            else:
+                out["ext"] = e["ext"]
+                if e.get("cc"):
+                    out["cc"] = e["cc"]
+            events.append(out)
+    known = {s["id"] for s in sites}
+    floor = (now - dt.timedelta(hours=keep_hours)).strftime("%Y-%m-%dT%H:%M:%S")
+    seen = {(e["t"], e["to"], e.get("f"), e.get("ext")) for e in events}
+    for e in (previous or {}).get("events", []):
+        if e.get("to") in known and e.get("t", "") >= floor and (e["t"], e["to"], e.get("f"), e.get("ext")) not in seen:
+            events.append({k: e[k] for k in ("t", "k", "to", "f", "ext", "cc") if k in e})
+    events.sort(key=lambda e: e["t"])
+    return {"schemaVersion": "pillars-network-flows-public-v1", "generatedAt": now.strftime("%Y-%m-%dT%H:%MZ"),
+            "clusters": clusters, "sites": sites, "events": events[-cap:]}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "site" / "customer-network")
@@ -169,6 +206,21 @@ def main() -> None:
     document = merge(reports, dt.datetime.now(dt.timezone.utc), previous)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "network.json").write_text(json.dumps(document, separators=(",", ":")) + "\n")
+    flow_reports = {}
+    for customer in registry["customers"]:
+        if "flows" not in customer:
+            continue
+        try:
+            raw = _artifact(customer, "customer-flows", "flows.json", token)
+            if raw and raw.get("customer") == customer["id"]:
+                flow_reports[customer["id"]] = raw
+        except Exception as error:
+            print(f"::warning::{customer['id']} flows: {error}")
+    flows = merge_flows(registry["customers"], flow_reports,
+                        fetch_previous(f"{registry['publicStatusBase'].rsplit('/', 1)[0]}/customer-network/flows.json"),
+                        dt.datetime.now(dt.timezone.utc))
+    (args.out / "flows.json").write_text(json.dumps(flows, separators=(",", ":")) + "\n")
+    print(f"flows: {len(flows['clusters'])} clusters, {len(flows['events'])} events")
     print(f"network: {len(document['clusters'])} clusters, {len(document['sites'])} sites, "
           f"{len(document['links'])} links, stale={document['stale']}")
 

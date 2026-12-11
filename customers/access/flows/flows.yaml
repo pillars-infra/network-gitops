@@ -1,0 +1,137 @@
+# Opt-in public network flows. Runs inside the customer's cluster: samples the
+# local hubble-relay every 10 minutes and writes only an anonymised summary
+# (time, request kind, source/destination site, external /24 + country) into
+# kube-system/pillars-network-flows. Remove this component to opt out.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pillars-network-flows
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pillars-network-flows
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: ['']
+    resources: [nodes]
+    verbs: [list]
+  - apiGroups: [cilium.io]
+    resources: [ciliumnodes]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pillars-network-flows
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pillars-network-flows}
+subjects: [{kind: ServiceAccount, name: pillars-network-flows, namespace: kube-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pillars-network-flows-writer
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [pillars-network-flows]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pillars-network-flows-writer
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pillars-network-flows-writer}
+subjects: [{kind: ServiceAccount, name: pillars-network-flows, namespace: kube-system}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pillars-network-flows
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+data:
+  flows.json: '{"schema":"pillars-network-flows-v1","events":[]}'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pillars-network-flows
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+spec:
+  schedule: '*/10 * * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 420
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: pillars-network-flows}
+        spec:
+          serviceAccountName: pillars-network-flows
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+          tolerations:
+            - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+          initContainers:
+            - name: hubble-cli
+              image: quay.io/cilium/hubble:v1.17.2
+              command: [cp, /usr/bin/hubble, /tools/hubble]
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+              volumeMounts: [{name: tools, mountPath: /tools}]
+          containers:
+            - name: collector
+              image: python:3.12-slim
+              command: [sh, -c, 'pip install --quiet --target /tmp/py maxminddb==2.6.2 || true; PYTHONPATH=/tmp/py PATH=/tools:$PATH python /script/collector.py']
+              env:
+                - {name: HOME, value: /tmp}
+                - {name: SINCE, value: 10m}
+              resources:
+                requests: {cpu: 20m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 384Mi}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+              volumeMounts:
+                - {name: tools, mountPath: /tools}
+                - {name: script, mountPath: /script}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: tools, emptyDir: {}}
+            - {name: tmp, emptyDir: {}}
+            - name: script
+              configMap: {name: pillars-network-flows-collector}
+---
+# The dedicated reporting identity may read the summary, nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pillars-network-flows-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [pillars-network-flows]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pillars-network-flows-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pillars-network-flows-reader}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: OVERLAY-SETS-READER}]
