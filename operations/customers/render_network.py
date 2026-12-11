@@ -186,6 +186,41 @@ def merge_flows(customers: list[dict], reports: dict, previous: dict | None, now
             "clusters": clusters, "sites": sites, "events": events[-cap:]}
 
 
+def country_lookup(month: str | None = None):
+    """Best-effort IPv4 -> ISO country from the free db-ip lite CSV (CC BY 4.0). None if unreachable."""
+    import bisect, csv, gzip, ipaddress
+    month = month or dt.date.today().strftime("%Y-%m")
+    url = f"https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz"
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (pillars-network-render)"})
+        with urllib.request.urlopen(request, timeout=90) as response:
+            text = gzip.decompress(response.read()).decode()
+    except Exception as error:
+        print(f"::warning::geo unavailable: {error}")
+        return None
+    starts, ends, codes = [], [], []
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) == 3 and ":" not in row[0]:
+            starts.append(int(ipaddress.IPv4Address(row[0])))
+            ends.append(int(ipaddress.IPv4Address(row[1])))
+            codes.append(row[2])
+
+    def lookup(prefix: str) -> str | None:
+        value = int(ipaddress.IPv4Network(prefix).network_address)
+        index = bisect.bisect_right(starts, value) - 1
+        code = codes[index] if index >= 0 and value <= ends[index] else None
+        return code if code and len(code) == 2 and code != "ZZ" else None
+    return lookup
+
+
+def fill_countries(flows: dict, lookup) -> None:
+    for event in flows["events"]:
+        if "ext" in event and not event.get("cc") and lookup:
+            code = lookup(event["ext"])
+            if code:
+                event["cc"] = code
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "site" / "customer-network")
@@ -219,6 +254,8 @@ def main() -> None:
     flows = merge_flows(registry["customers"], flow_reports,
                         fetch_previous(f"{registry['publicStatusBase'].rsplit('/', 1)[0]}/customer-network/flows.json"),
                         dt.datetime.now(dt.timezone.utc))
+    if any("ext" in e and not e.get("cc") for e in flows["events"]):
+        fill_countries(flows, country_lookup())
     (args.out / "flows.json").write_text(json.dumps(flows, separators=(",", ":")) + "\n")
     print(f"flows: {len(flows['clusters'])} clusters, {len(flows['events'])} events")
     print(f"network: {len(document['clusters'])} clusters, {len(document['sites'])} sites, "
