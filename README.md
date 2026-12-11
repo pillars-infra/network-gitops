@@ -105,6 +105,8 @@ or an approved evidence system.
 
 Current entry points:
 
+- [Customer-owned installation and RE8CH adapter boundary](docs/customer-installation.md)
+- [Three-stage independent deployment acceptance](docs/customer-test-stages.md)
 - [Cloud-bound delivery](docs/cloud-bound-target-delivery.md)
 - [PodCIDR ownership](docs/podcidr-owned-prefix-reconciliation.md)
 - [PublicEdge authority admission](operations/publicedge-authority-admission.md)

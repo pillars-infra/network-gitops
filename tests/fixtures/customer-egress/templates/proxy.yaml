@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ .Release.Name }}-proxy}
+data:
+  proxy.py: |
+{{ .Files.Get "files/proxy.py" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ .Release.Name }}-proxy}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: {{ .Release.Name }}-proxy}}
+  template:
+    metadata: {labels: {app: {{ .Release.Name }}-proxy}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: proxy
+          image: python:3.13-alpine@sha256:540c7d91f98ff6880174c40e99067bf5941eb54d818a7a5e094d188b196a934d
+          command: [python3, /runtime/proxy.py]
+          env: [{name: ALLOWED_HOSTS, value: {{ join "," .Values.allowedHosts | quote }}}]
+          ports: [{name: proxy, containerPort: 3128}]
+          readinessProbe: {httpGet: {path: /ready, port: proxy}}
+          resources: {requests: {cpu: 5m, memory: 16Mi}, limits: {cpu: 100m, memory: 48Mi}}
+          securityContext: {runAsUser: 65532, runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: runtime, mountPath: /runtime, readOnly: true}]
+      volumes: [{name: runtime, configMap: {name: {{ .Release.Name }}-proxy}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ .Release.Name }}-proxy}
+spec:
+  selector: {app: {{ .Release.Name }}-proxy}
+  ports: [{name: proxy, port: 3128, targetPort: proxy}]

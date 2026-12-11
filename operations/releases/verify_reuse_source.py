@@ -17,7 +17,7 @@ def verify(commit, contract_path, root=Path('.')):
     if contract['spec']['source'].get('protectedHelm')=='advanced-fabric':
         if str(path)!='contracts/networking-helm-advanced-fabric-kube-system.yaml' or str(source)!='releases/networking-helm-advanced-fabric-kube-system':raise ValueError('unknown protected release')
         paths=[path,Path('clusters/re8ch'),Path('charts'),Path('schemas')]
-        paths += [Path('operations/releases')/name for name in ['helm-lock.json','advanced-fabric-inventory.json','compile_protected_helm.py','compile_helm.py','compile_native.py','restricted_configmap.py','restricted_object.py','unified_bundle.py','operation_materialize.py','profile.py']]
+        paths += [Path('operations/releases')/name for name in ['helm-lock.json','advanced-fabric-inventory.json','compile_protected_helm.py','compile_helm.py','chart_inputs.py','compile_native.py','restricted_configmap.py','restricted_object.py','unified_bundle.py','operation_materialize.py','profile.py']]
         boundary=(root/'clusters/re8ch').resolve()
         for file in boundary.rglob('kustomization.yaml'):
             value=yaml.safe_load(file.read_text())

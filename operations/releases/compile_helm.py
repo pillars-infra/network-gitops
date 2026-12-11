@@ -6,42 +6,22 @@ objects and RBAC belong to the platform; generated Secrets and hooks are never
 silently adopted. Restricted chart values require the protected rendering path.
 """
 import argparse
+import chart_inputs
 import hashlib
 import json
-from urllib.parse import urlsplit
 import re
 from pathlib import Path
 import subprocess
-import tempfile
 import yaml
 from compile_native import project
 from unified_bundle import CLUSTER_SCOPED, object_identity
 ROOT=Path(__file__).resolve().parents[2]
 CLUSTER_KINDS=CLUSTER_SCOPED|{'GatewayClass'}
 
-def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
-
 def fetch_chart(name,lock,cache):
-    chart=lock['chart']
-    if 'path' in chart:
-        path=(ROOT/chart['path']).resolve()
-        if ROOT not in path.parents or sha(path)!=chart['sha256']:raise ValueError('vendored chart digest mismatch')
-        return path
-    ref=chart['oci']
-    parsed=urlsplit(ref)
-    if parsed.scheme!='oci' or parsed.netloc!='ghcr.io' or not re.fullmatch(r'/[a-z0-9/_.-]+@sha256:[0-9a-f]{64}',parsed.path) or parsed.query or parsed.fragment:
-        raise ValueError('chart must bind a GHCR digest')
-    path=cache/f"{name}-{chart['sha256']}.tgz"
-    if path.exists():
-        if sha(path)!=chart['sha256']:raise ValueError('cached chart digest mismatch')
-        return path
-    cache.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='network-chart-') as td:
-        subprocess.run(['helm','pull',ref,'--destination',td],check=True,capture_output=True)
-        charts=list(Path(td).glob('*.tgz'))
-        if len(charts)!=1 or sha(charts[0])!=chart['sha256']:raise ValueError('downloaded chart digest mismatch')
-        path.write_bytes(charts[0].read_bytes())
-    return path
+    # RE8CH retains its reviewed registry restriction; customer packages select
+    # their own digest-pinned registry through the shared core.
+    return chart_inputs.fetch_chart(name,lock,cache,ROOT,allowed_registry='ghcr.io')
 
 def normalize(documents,namespace):
     scopes={o['spec']['names']['kind']:o['spec']['scope'] for o in documents if o.get('kind')=='CustomResourceDefinition'}
@@ -52,25 +32,9 @@ def normalize(documents,namespace):
         if o['kind'] not in CLUSTER_KINDS and scopes.get(o['kind'])!='Cluster':meta.setdefault('namespace',namespace)
     return documents
 
-def checked_output(argv):
-    result=subprocess.run(argv,capture_output=True)
-    if result.returncode:raise ValueError('Helm render command failed; diagnostics withheld')
-    return result.stdout
-
 def render(release,chart,version):
-    spec=release['spec'];name=spec.get('releaseName',release['metadata']['name']);namespace=spec['targetNamespace']
-    if release.get('sops') or spec.get('valuesFrom'):raise ValueError('restricted source requires protected resolution')
-    with tempfile.TemporaryDirectory(prefix='network-helm-render-') as td:
-        td=Path(td);values=td/'values.yaml';values.write_text(yaml.safe_dump(spec.get('values',{})));values.chmod(0o600)
-        output=checked_output(['helm','template',name,str(chart),'--namespace',namespace,'--include-crds','--is-upgrade','--kube-version',version,'--values',str(values)])
-        rendered=td/'rendered.yaml';rendered.write_bytes(output);rendered.chmod(0o600)
-        for post in spec.get('postRenderers',[]):
-            if set(post)!={'kustomize'} or set(post['kustomize'])-{'patches','images'}:raise ValueError('unsupported Helm post renderer')
-            k={'apiVersion':'kustomize.config.k8s.io/v1beta1','kind':'Kustomization','resources':['rendered.yaml'],**post['kustomize']}
-            (td/'kustomization.yaml').write_text(yaml.safe_dump(k,sort_keys=False))
-            output=checked_output(['kubectl','kustomize',str(td)])
-            rendered.write_bytes(output)
-        return normalize([o for o in yaml.safe_load_all(output) if o],namespace)
+    output=chart_inputs.render_output(release,chart,version)
+    return normalize([o for o in yaml.safe_load_all(output) if o],release['spec']['targetNamespace'])
 
 def runtime_result_configmaps(name, declaration):
     """PublicEdge lookup-preserved runtime outputs are not static desired inputs."""

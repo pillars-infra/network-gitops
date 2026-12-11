@@ -1,0 +1,146 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-http
+data:
+  health: {{ .Values.response | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-http
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ .Release.Name }}-http}
+  template:
+    metadata:
+      labels: {app: {{ .Release.Name }}-http}
+      annotations:
+        configuration: {{ .Values.response | sha256sum | quote }}
+    spec:
+      containers:
+        - name: http
+          image: docker.io/library/busybox:1.37.0@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+          command: [httpd, -f, -p, '8080', -h, /www]
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          resources:
+            limits: {cpu: 1, memory: 32Mi}
+            requests: {cpu: 10m, memory: 8Mi}
+          volumeMounts: [{name: content, mountPath: /www}]
+      volumes:
+        - name: content
+          configMap: {name: {{ .Release.Name }}-http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-http
+spec:
+  {{ if .Values.nodePort }}
+  type: NodePort
+  {{ end }}
+  selector: {app: {{ .Release.Name }}-http}
+  ports:
+    - port: 8080
+      targetPort: 8080
+      {{ if .Values.nodePort }}
+      nodePort: {{ .Values.nodePort }}
+      {{ end }}
+{{ if .Values.client }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-client
+  labels: {role: network-client}
+spec:
+  containers:
+    - name: client
+      image: docker.io/library/busybox:1.37.0@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+      command: [sleep, '86400']
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {memory: 32Mi}
+{{ end }}
+{{ if .Values.untrustedClient }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-untrusted
+  labels: {role: network-untrusted}
+spec:
+  containers:
+    - name: client
+      image: docker.io/library/busybox:1.37.0@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0
+      command: [sleep, '86400']
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {memory: 32Mi}
+{{ end }}
+{{ if .Values.policyMode }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-http
+spec:
+  podSelector:
+    matchLabels: {app: {{ .Release.Name }}-http}
+  policyTypes: [Ingress]
+  {{ if eq .Values.policyMode "open" }}
+  ingress: [{}]
+  {{ else if eq .Values.policyMode "allow-client" }}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {role: network-client}
+      ports: [{protocol: TCP, port: 8080}]
+  {{ else if eq .Values.policyMode "deny" }}
+  ingress: []
+  {{ else }}
+  {{ fail "policyMode must be open, allow-client or deny" }}
+  {{ end }}
+{{ end }}
+{{ if .Values.bootstrap }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-observer
+rules:
+  - apiGroups: ['']
+    resources: [services]
+    verbs: [get]
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: networkchecks.product-test.example.com
+spec:
+  group: product-test.example.com
+  names: {kind: NetworkCheck, plural: networkchecks, singular: networkcheck}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                response: {type: string}
+---
+apiVersion: product-test.example.com/v1
+kind: NetworkCheck
+metadata:
+  name: {{ .Release.Name }}-check
+spec:
+  response: {{ .Values.response | quote }}
+{{ end }}
