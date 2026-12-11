@@ -87,12 +87,18 @@ def main():
         return None, addr
 
     since = os.environ.get('SINCE', '10m')
-    out = subprocess.run(['hubble', 'observe', '--server', os.environ.get('HUBBLE_SERVER', 'hubble-relay.kube-system.svc:80'),
-                          '--since', since, '--last', os.environ.get('LAST', '20000'), '-o', 'json'],
-                         capture_output=True, text=True, timeout=240)
     geo = country_reader()
     events = []
-    for line in out.stdout.splitlines():
+    # Stream line by line: buffering 20k JSON flows at once OOM-killed the pod.
+    proc = subprocess.Popen(['hubble', 'observe', '--server', os.environ.get('HUBBLE_SERVER', 'hubble-relay.kube-system.svc:80'),
+                             '--since', since, '--last', os.environ.get('LAST', '8000'), '-o', 'json'],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    # The relay can stall on an unreachable node; stop reading after a bounded time and keep what arrived.
+    import threading
+    stopper = threading.Timer(float(os.environ.get('READ_SECONDS', '150')), proc.kill)
+    stopper.daemon = True
+    stopper.start()
+    for line in proc.stdout:
         try:
             flow = json.loads(line)['flow']
         except (ValueError, KeyError):
