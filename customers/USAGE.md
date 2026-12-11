@@ -115,7 +115,10 @@ component. It runs a CronJob in `kube-system` every 10 minutes that reads the
 cluster's own hubble-relay and writes only a summary to
 `kube-system/pillars-network-flows`: event time, request kind (by port or L7
 type), source and destination node *region*, and for traffic from outside the
-cluster the source **/24 network and country** (db-ip lite). Pods,
+cluster the remote **/24 network and country** (db-ip lite) with direction
+(`in` = the remote opened it, `out` = the cluster called out). Public HTTP
+ingress is proxied by the gateway, so client addresses usually appear only as
+L7, not here. Pods,
 namespaces, node names and full IPs stay in the cluster. The reporting
 identity can only `get` that one ConfigMap; the `flows` job of
 `customer-usage` re-validates every field (`customers/flows_report.py`) and

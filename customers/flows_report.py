@@ -35,6 +35,8 @@ def summarize(customer, raw):
             if net.version != 4 or net.prefixlen != 24 or not net.network_address.is_global:
                 continue
             out['ext'] = str(net)
+            if e.get('d') in ('in', 'out'):
+                out['d'] = e['d']
             if isinstance(e.get('cc'), str) and re.fullmatch(r'[A-Z]{2}', e['cc']):
                 out['cc'] = e['cc']
         else:
