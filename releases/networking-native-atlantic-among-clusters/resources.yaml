@@ -16,9 +16,10 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress: []
   egress:
-  - to:
-    - ipBlock: {cidr: 2.29.219.31/32}
-    ports:
+  # Kubernetes API on the control-plane node. Selected by port only: a node address is
+  # a cluster node, not an external CIDR, and CNIs differ on whether ipBlock matches it
+  # (Cilium does not), so an ipBlock here silently cut the agent off after the Cilium move.
+  - ports:
     - {protocol: TCP, port: 6443}
   - to:
     - ipBlock: {cidr: 0.0.0.0/0}
@@ -205,9 +206,10 @@ spec:
           kubernetes.io/metadata.name: default
     ports:
     - {protocol: TCP, port: 443}
-  - to:
-    - ipBlock: {cidr: 2.29.219.31/32}
-    ports:
+  # Kubernetes API on the control-plane node. Selected by port only: a node address is
+  # a cluster node, not an external CIDR, and CNIs differ on whether ipBlock matches it
+  # (Cilium does not), so an ipBlock here silently cut the agent off after the Cilium move.
+  - ports:
     - {protocol: TCP, port: 6443}
   - to:
     - ipBlock: {cidr: 179.253.231.159/32}
