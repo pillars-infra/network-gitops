@@ -115,6 +115,10 @@ def test_atlantic_stalwart_uses_pod_backends_without_moving_mail_data():
     assert volumes['data']['persistentVolumeClaim']['claimName'] == 'stalwart-rehearsal-target-v1-local'
     assert mounts['data'] == '/var/lib/stalwart'
     assert statefulset['spec']['persistentVolumeClaimRetentionPolicy'] == {'whenDeleted': 'Retain', 'whenScaled': 'Retain'}
+    contract = yaml.safe_load((root / 'contracts/networking-native-atlantic-mail-system.yaml').read_text())
+    assert not contract['spec']['lifecycle']['deletionAllowlist']
+    assert 'retirePods' not in contract['spec']['lifecycle']
+    assert 'core/Pod' not in contract['spec']['authorization']['resources']
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
