@@ -41,6 +41,15 @@ def project(obj):
                       diagnosticInitPresent=any('diagnostic' in c.get('name', '') or c.get('securityContext', {}).get('privileged', False)
                                                 for c in pod.get('initContainers', [])),
                       imagesPinned=all('@sha256:' in c.get('image', '') for c in pod.get('containers', [])))
+        binding = {'stalwart-flk': (VOLUMES[0], '/var/lib/stalwart'),
+                   'stalwart-idp-flk': (VOLUMES[1], '/var/lib/stalwart-idp')}.get(obj.get('metadata', {}).get('name'))
+        if binding:
+            result['dataClaimMatches'] = any(v.get('name') == 'data' and
+                v.get('persistentVolumeClaim', {}).get('claimName') == binding[0] for v in pod.get('volumes', []))
+            result['dataMountMatches'] = any(v.get('name') == 'data' and v.get('mountPath') == binding[1]
+                for c in pod.get('containers', []) for v in c.get('volumeMounts', []))
+            result['dataRetentionMatches'] = spec.get('persistentVolumeClaimRetentionPolicy') == {
+                'whenDeleted': 'Retain', 'whenScaled': 'Retain'}
     elif obj['kind'] == 'Service':
         result.update(selectorPresent=bool(spec.get('selector')),
                       httpsTargetIs443=any(p.get('port') == 443 and p.get('targetPort') == 443 for p in spec.get('ports', [])),
