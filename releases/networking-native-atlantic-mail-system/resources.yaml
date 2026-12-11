@@ -179,13 +179,9 @@ spec:
       annotations:
         governance.re8ch.com/mail-authority: staged
         governance.re8ch.com/stalwart-migration-phase: production-v1
-        incident.re8ch.com/probe-mode: tcp-management-20261101
-        incident.re8ch.com/https-listener-reload: issue-345-clean-replica
-        incident.re8ch.com/recovery: issue-382-remove-misidentified-retirement-hook
       labels:
         app.kubernetes.io/name: stalwart
     spec:
-      hostNetwork: true
       containers:
         - args:
             - --config
@@ -302,7 +298,7 @@ spec:
         options:
           - name: ndots
             value: "1"
-      dnsPolicy: ClusterFirstWithHostNet
+      dnsPolicy: ClusterFirst
       initContainers:
         - args:
             - |
