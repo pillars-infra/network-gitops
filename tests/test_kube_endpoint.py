@@ -107,8 +107,8 @@ def test_atlantic_stalwart_uses_pod_backends_without_moving_mail_data():
     assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
-    assert not any(key.startswith('incident.re8ch.com/') for key in
-                   statefulset["spec"]["template"]["metadata"]["annotations"])
+    assert all(key.partition('/')[0] != 'incident.re8ch.com' for key in
+               statefulset["spec"]["template"]["metadata"]["annotations"])
     container = pod["containers"][0]
     mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
     volumes = {volume["name"]: volume for volume in pod["volumes"]}
