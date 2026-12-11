@@ -60,7 +60,9 @@ def probe(port):
             raw.settimeout(5)
             result['connected'] = True
             if port in (443, 465, 993):
-                with ssl.create_default_context().wrap_socket(raw, server_hostname='mail.re8ch.com') as secured:
+                context = ssl.create_default_context()
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
+                with context.wrap_socket(raw, server_hostname='mail.re8ch.com') as secured:
                     result['protocol'] = bool(secured.version())
                     if port in (465, 993):
                         result['protocol'] = secured.recv(512).startswith(b'220' if port == 465 else b'* OK')
