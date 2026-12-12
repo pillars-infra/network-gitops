@@ -26,3 +26,11 @@ recipe as its baseline. For example, first authorize the existing `runAsUser`,
 `runAsGroup` and `runAsNonRoot` scalar leaves without changing their values; only
 in the next reviewed plan change those values. Never edit the installation
 record directly to grant pointers.
+
+## PublicEdge v0.8.19
+
+Use the customer-owned baseline and the attested [release manifest](https://github.com/pillars-infra/public-edge-manager/releases/tag/v0.8.19) outside the checkout. Verify the release attestation and confirm the installation UID through the customer's reviewed binding. Run `python installer/release/prepare_publicedge_upgrade.py BASELINE MANIFEST NEW_FILE --target-uid UID` inside that private environment.
+
+The helper checks the pinned manifest hash, prior image digest, namespace, ownership and the six workload identities. It only prepares input. A policy-only result must first be committed by a separately approved native installer operation. Repeat with the freshly accepted baseline. An image-only result still requires native plan validation and approval against the returned plan digest. The file checksum is not the plan digest. Never edit a mounted credential, overwrite a signed catalog or resume the retired Helm writer to deliver the update.
+
+Check the running digest, lease duration and both authority observation paths after rollout. Keep the previous immutable digest and private recipe for conditional rollback.
