@@ -19,8 +19,8 @@ spec:
   authorization:
     requireExisting: true
     fieldManager: re8ch-release/networking-native-atlantic-mail-system
-    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Pod, core/Service]
-    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-flk-3, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
+    resources: [apps/Deployment, apps/StatefulSet, core/ConfigMap, core/Service]
+    objectNames: [stalwart, stalwart-config, stalwart-direct-mail, stalwart-flk, stalwart-headless, stalwart-idp, stalwart-idp-config, stalwart-idp-flk, stalwart-webmail]
     forceConflictObjects:
       - apps/Deployment/mail-system/stalwart-webmail
       - apps/StatefulSet/mail-system/stalwart-flk
@@ -37,11 +37,7 @@ spec:
     prune: false
     healthTimeoutSeconds: 300
     protectedKinds: [Namespace, CustomResourceDefinition, PersistentVolume, PersistentVolumeClaim, Secret, StorageClass]
-    deletionAllowlist: [core/Pod/mail-system/stalwart-flk-3]
-    retirePods:
-      - namespace: mail-system
-        name: stalwart-flk-3
-        uid: a95564b3-2fe5-4722-895e-b3b99109d05d
+    deletionAllowlist: []
     healthChecks:
       - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-flk, jsonPointer: /status/readyReplicas, equals: 1}
       - {apiVersion: apps/v1, kind: StatefulSet, namespace: mail-system, name: stalwart-idp-flk, jsonPointer: /status/readyReplicas, equals: 1}

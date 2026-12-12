@@ -127,3 +127,27 @@ def test_declared_sites_and_network_grant_are_narrow():
     assert docs[0]["metadata"]["namespace"] == "kube-system"
     assert docs[0]["rules"] == [{"apiGroups": [""], "resources": ["configmaps"],
                                  "resourceNames": ["OVERLAY-SETS-PROBE-CONFIGMAPS"], "verbs": ["get"]}]
+
+
+def test_flows_summary_allowlist_and_merge():
+    import datetime as dt
+    flows_report = load("flows_report", "customers/flows_report.py")
+    render = load("render_network", "operations/customers/render_network.py")
+    customer = {"id": "x", "flows": {"sites": [
+        {"id": "a", "city": "A", "lat": 1, "lng": 2, "role": "worker", "regions": ["r-a"]},
+        {"id": "b", "city": "B", "lat": 3, "lng": 4, "role": "worker", "regions": ["r-b"]}]}}
+    raw = {"generatedAt": "2026-12-11T10:00:00Z", "events": [
+        {"t": "2026-12-11T10:00:00.123Z", "k": "https", "to": "r-a", "ext": "8.8.8.0/24", "cc": "US", "pod": "leak"},
+        {"t": "2026-12-11T10:00:01Z", "k": "control", "to": "r-a", "f": "r-b"},
+        {"t": "2026-12-11T10:00:02Z", "k": "control", "to": "r-a", "f": "r-a"},
+        {"t": "2026-12-11T10:00:03Z", "k": "https", "to": "r-a", "ext": "10.0.0.0/24"},
+        {"t": "2026-12-11T10:00:04Z", "k": "https", "to": "r-a", "ext": "8.8.8.8/32"},
+        {"t": "2026-12-11T10:00:05Z", "k": "evil", "to": "r-a", "f": "r-b"},
+        {"t": "2026-12-11T10:00:06Z", "k": "dns", "to": "r-zz", "f": "r-b"}]}
+    out = flows_report.summarize(customer, raw)
+    assert out["events"] == [
+        {"t": "2026-12-11T10:00:00.123Z", "k": "https", "to": "a", "ext": "8.8.8.0/24", "cc": "US"},
+        {"t": "2026-12-11T10:00:01Z", "k": "control", "to": "a", "f": "b"}]
+    doc = render.merge_flows([customer], {"x": out}, None, dt.datetime(2026, 12, 11, 11, tzinfo=dt.timezone.utc))
+    assert doc["clusters"] == [{"id": "c1", "label": "Cluster 1", "live": True}]
+    assert {e["to"] for e in doc["events"]} == {"c1-a"} and "x" not in json.dumps(doc["clusters"])

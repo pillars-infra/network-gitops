@@ -1050,6 +1050,55 @@
       }
     },
     {
+      "releaseId": "networking-native-hotcheck-subject",
+      "contract": "contracts/networking-native-hotcheck-subject.yaml",
+      "namespace": "regional-routing",
+      "inventory": [
+        "core/ServiceAccount/regional-routing/pillars-hotcheck"
+      ],
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "serviceaccounts"
+          ],
+          "resourceNames": [
+            "pillars-hotcheck"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "resourceNames": [
+            "ssa-state-networking-native-hotcheck-subject"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        }
+      ],
+      "stateConfigMap": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "ssa-state-networking-native-hotcheck-subject",
+          "namespace": "regional-routing"
+        },
+        "data": {}
+      }
+    },
+    {
       "releaseId": "networking-native-kube-api",
       "contract": "contracts/networking-native-kube-api.yaml",
       "namespace": "kube-system",

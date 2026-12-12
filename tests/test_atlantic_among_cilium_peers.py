@@ -32,7 +32,8 @@ def test_agent_reaches_kube_apiserver_under_cilium():
     agent = find(among, 'Deployment', 'among-clusters-agent')
     selector = agent['spec']['selector']['matchLabels']
     policy = find(among, 'NetworkPolicy', 'among-clusters-agent')
-    api_rule = next(r for r in policy['spec']['egress'] if r['to'] == [{'ipBlock': {'cidr': '2.29.219.31/32'}}])
+    api_rule = next(r for r in policy['spec']['egress']
+                    if r == {'ports': [{'protocol': 'TCP', 'port': 6443}]})
     api_port = api_rule['ports'][0]['port']
     cnp = find(among, 'CiliumNetworkPolicy', 'among-clusters-agent-kube-apiserver')
     assert cnp_allows(cnp, selector, ['kube-apiserver'], api_port)

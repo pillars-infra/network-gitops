@@ -27,6 +27,8 @@ jobs:
       count: ${{ steps.plan.outputs.count }}
       network: ${{ steps.plan.outputs.network }}
       network_count: ${{ steps.plan.outputs.network_count }}
+      flows: ${{ steps.plan.outputs.flows }}
+      flows_count: ${{ steps.plan.outputs.flows_count }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: plan
@@ -40,6 +42,9 @@ jobs:
           network = [c for c in include if any(x['id'] == c['id'] and 'network' in x for x in customers)]
           print('network=' + json.dumps({'include': network}))
           print(f'network_count={len(network)}')
+          flows = [c for c in include if any(x['id'] == c['id'] and 'flows' in x for x in customers)]
+          print('flows=' + json.dumps({'include': flows}))
+          print(f'flows_count={len(flows)}')
           PY
       - name: Preserve workflow failure evidence
         if: failure()
@@ -180,6 +185,64 @@ jobs:
         if: failure()
         run: |
           python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer network read failed; the public network view drops this cluster once its report is older than three hours"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
+  flows:
+    needs: plan
+    if: needs.plan.outputs.flows_count != '0'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.flows) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: ${{ matrix.environment }}
+    permissions: {contents: read, id-token: write}
+    env:
+      EXECUTOR_AUDIENCE: ${{ matrix.audience }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
+        with: {version: v1.33.1}
+      - name: Acquire dedicated reporting OIDC identity and prove its network grant is narrow
+        env:
+          KUBE_API_CA_PEM: '${{ secrets.KUBE_API_CA_PEM }}'
+          CUSTOMER_KUBE_API_SERVER: '${{ secrets.CUSTOMER_KUBE_API_SERVER }}'
+          CUSTOMER_KUBE_API_TLS_NAME: '${{ secrets.CUSTOMER_KUBE_API_TLS_NAME }}'
+        run: |
+          set -euo pipefail
+          curl -fsS --get -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" --data-urlencode "audience=$EXECUTOR_AUDIENCE" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" > "$RUNNER_TEMP/oidc.json"
+          token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
+          export KUBECONFIG="$RUNNER_TEMP/network.kubeconfig"
+          EXECUTOR_TOKEN="$token" python customers/report_transport.py
+          test "$(kubectl auth can-i get configmap/pillars-network-flows -n kube-system)" = yes
+          for denied in 'get secrets -A' 'list pods -A' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' 'patch configmap/pillars-network-flows -n kube-system' 'get services --subresource=proxy -A' 'impersonate users'; do
+            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
+          done
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Summarize flows (re-validated against the public allowlist)
+        env:
+          CUSTOMER: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/flows"
+          python3 customers/flows_report.py collect "$CUSTOMER" > "$RUNNER_TEMP/flows/flows.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(len(d["events"]), "events")' "$RUNNER_TEMP/flows/flows.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: customer-flows-${{ matrix.id }}
+          path: ${{ runner.temp }}/flows/flows.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"customer flow read failed; the public flow view keeps its last published events"}}))' > "$RUNNER_TEMP/workflow-failure.json"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: failure()
         with:

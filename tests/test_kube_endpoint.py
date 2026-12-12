@@ -93,25 +93,32 @@ def test_atlantic_webmail_has_no_host_access_after_incident_382():
     assert "initContainers" not in pod
     assert not [v for v in pod["volumes"] if "hostPath" in v]
 
-def test_atlantic_stalwart_public_ports_bypass_the_broken_nat_dataplane():
+def test_atlantic_stalwart_uses_pod_backends_without_moving_mail_data():
     root = Path(__file__).resolve().parents[1]
     objects = list(yaml.safe_load_all((root / "releases/networking-native-atlantic-mail-system/resources.yaml").read_text()))
     statefulset = next(obj for obj in objects if obj and obj.get("kind") == "StatefulSet" and obj["metadata"]["name"] == "stalwart-flk")
     pod = statefulset["spec"]["template"]["spec"]
     assert statefulset["spec"]["ordinals"] == {"start": 2}
     assert pod["nodeSelector"] == {"kubernetes.io/hostname": "overseas-flk"}
-    assert pod["hostNetwork"] is True
+    # The edge owns node port 443; application Services must reach a Pod address.
+    assert not pod.get("hostNetwork", False)
     assert "hostPID" not in pod
-    assert pod["dnsPolicy"] == "ClusterFirstWithHostNet"
+    assert pod["dnsPolicy"] == "ClusterFirst"
     assert statefulset["spec"]["replicas"] == 1
     ports = {port["name"]: port for port in pod["containers"][0]["ports"]}
     assert "https" not in ports
-    assert statefulset["spec"]["template"]["metadata"]["annotations"][
-        "incident.re8ch.com/https-listener-reload"
-    ] == "issue-345-clean-replica"
+    assert all(key.partition('/')[0] != 'incident.re8ch.com' for key in
+               statefulset["spec"]["template"]["metadata"]["annotations"])
     container = pod["containers"][0]
     mounts = {mount["name"]: mount["mountPath"] for mount in container["volumeMounts"]}
     volumes = {volume["name"]: volume for volume in pod["volumes"]}
+    assert volumes['data']['persistentVolumeClaim']['claimName'] == 'stalwart-rehearsal-target-v1-local'
+    assert mounts['data'] == '/var/lib/stalwart'
+    assert statefulset['spec']['persistentVolumeClaimRetentionPolicy'] == {'whenDeleted': 'Retain', 'whenScaled': 'Retain'}
+    contract = yaml.safe_load((root / 'contracts/networking-native-atlantic-mail-system.yaml').read_text())
+    assert not contract['spec']['lifecycle']['deletionAllowlist']
+    assert 'retirePods' not in contract['spec']['lifecycle']
+    assert 'core/Pod' not in contract['spec']['authorization']['resources']
     assert mounts["logs"] == "/var/log/stalwart"
     assert volumes["logs"]["emptyDir"] == {}
     assert [item["name"] for item in pod["initContainers"]] == ["wait-for-migration"]
