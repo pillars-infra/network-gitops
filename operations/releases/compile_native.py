@@ -25,7 +25,9 @@ KUBE_API_RELEASE_OBJECTS={
     'gateway.networking.k8s.io/BackendTLSPolicy/kube-system/kube-api-observer-proxy',
     'gateway.networking.k8s.io/HTTPRoute/kube-system/kube-api-service',
 }
+HOTCHECK_RELEASE = 'networking-native-hotcheck-subject'
 DEDICATED_NATIVE_RELEASES={
+    'core/ServiceAccount/regional-routing/pillars-hotcheck': HOTCHECK_RELEASE,
     'core/ConfigMap/egress-fabric/mihomos-node-configs': 'networking-native-mihomo-routing',
     'core/Service/egress-fabric/mihomos-global-exit-atlantic': 'networking-native-mihomo-routing',
 }
@@ -162,7 +164,7 @@ def project(documents, prefix="networking-native", source_context=None):
             'authorityDomain':'networking','target':{'cluster':'re8ch','namespace':namespace},
             'source':{'renderer':'kustomize','revision':'github-main-reviewed','repository':REPOSITORY,'path':folder,**(source_context or {})},
             'provenance':{'repository':REPOSITORY,'workflow':WORKFLOW,'ref':'refs/heads/main','environment':ENVIRONMENT,'audience':AUDIENCE,'signer':SIGNER,'issuer':'https://token.actions.githubusercontent.com'},
-            'authorization':{'requireExisting':name not in recreatable_releases,'fieldManager':'re8ch-release/'+name,'resources':sorted({api_group(o['apiVersion'])+'/'+o['kind'] for o in objects}),'objectNames':sorted({o['metadata']['name'] for o in objects}),'forceConflictObjects':inventory},
+            'authorization':{'requireExisting':name not in recreatable_releases and name != HOTCHECK_RELEASE,'fieldManager':'re8ch-release/'+name,'resources':sorted({api_group(o['apiVersion'])+'/'+o['kind'] for o in objects}),'objectNames':sorted({o['metadata']['name'] for o in objects}),'forceConflictObjects':inventory},
             'inventory':{'digest':digest(canonical(inventory))},
             'lifecycle':lifecycle}}
         rendered=yaml.safe_dump_all(objects,sort_keys=False)
@@ -179,6 +181,8 @@ def project(documents, prefix="networking-native", source_context=None):
             if group == 'rbac.authorization.k8s.io' and resource == 'roles': verbs.extend(['escalate', 'bind'])
             rules.append({'apiGroups':['' if group=='core' else group],'resources':[resource],
                           'resourceNames':sorted(names),'verbs':verbs})
+        # The HOT-CHECK identity is applied by exact-name SSA only. Never grant
+        # namespace-wide ServiceAccount creation or bind product permissions here.
         if name in recreatable_releases:
             # Kubernetes cannot authorize create by resourceName because the
             # object does not exist yet.  The signed ReleaseContract supplies
