@@ -1,0 +1,58 @@
+import json
+from unittest.mock import patch
+import tempfile
+import unittest
+from pathlib import Path
+import prepare_publicedge_upgrade as pe
+from stage_customer_upgrade import encode, digest, stage, publish
+
+
+class CustomerTransition(unittest.TestCase):
+    def test_separate_commits(self):
+        image = "ghcr.io/example/edge@sha256:" + "a" * 64
+        manifest = encode(dict(artifacts=[dict(id="controller-image", reference=image)]))
+        recipe = dict(schemaVersion=1, kind="CustomerNetworkRecipe", targetUID="one",
+                      fieldManager="pillars-installer", resources=[])
+        for name, (kind, container) in pe.WORKLOADS.items():
+            pod = dict(containers=[dict(name=container, image=pe.BASE)])
+            doc = dict(apiVersion="apps/v1", kind=kind, metadata=dict(name=name, namespace="regional-routing"),
+                       spec=dict(template=dict(spec=pod)))
+            path = f"/apis/apps/v1/namespaces/regional-routing/{kind.lower()}s/{name}"
+            recipe["resources"].append(dict(path=path, document=doc, ownership="infra-managed",
+                                            retain=False, upgradePointers=[]))
+        sha = digest(encode(recipe))
+        catalog = encode(dict(schemaVersion=1, profile="customer", recipeSha256=sha))
+        record = dict(name="pillars-network-installation", namespace="kube-system", uid="record")
+        config = dict(profile="customer", customer=dict(targetUID="one", recipeSha256=sha,
+                      catalogSha256=digest(catalog), record=record, recipeFile="/mounted/recipe.json"))
+        def current(**changes):
+            live = dict(schemaVersion=1, mode="customer", state="ready", fieldManager="pillars-installer",
+                        targetUID="one", runtimeReceipt={"outcome": "applied"}, recipeSha256=sha,
+                        catalogSha256=digest(catalog)) | changes
+            meta = record | {"annotations": {"infra.pillars.io/installation": "one",
+                                            "infra.pillars.io/managed-by": "pillars-installer"}}
+            return dict(kind="ConfigMap", metadata=meta, data={"installation.json": json.dumps(live)})
+        receipt = current()
+        for change in [dict(state="pending"), dict(targetUID="other"), dict(runtimeReceipt={"outcome": "failed"}),
+                       dict(recipeSha256="old"), dict(catalogSha256="bad")]:
+            with self.assertRaises(ValueError):
+                stage(config, recipe, catalog, current(**change), manifest)
+        with patch.object(pe, "MANIFEST", digest(manifest)[7:]):
+            phase, first = stage(config, recipe, catalog, receipt, manifest)
+            self.assertEqual(phase, "policy-only")
+            self.assertEqual(first["baseline-recipe.json"], encode(recipe))
+            self.assertEqual(first["recipe.json"].count(pe.BASE.encode()), 6)
+            inputs = (json.loads(first["config.json"]), json.loads(first["recipe.json"]), first["catalog.json"])
+            with self.assertRaises(ValueError):
+                stage(*inputs, receipt, manifest)
+            receipt = current(recipeSha256=digest(first["recipe.json"]), catalogSha256=digest(first["catalog.json"]))
+            phase, second = stage(*inputs, receipt, manifest)
+            self.assertEqual(phase, "image-only")
+            self.assertEqual(second["baseline-recipe.json"], first["recipe.json"])
+            self.assertEqual(second["recipe.json"].count(image.encode()), 6)
+            self.assertEqual(json.loads(second["config.json"])["customer"]["recipeFile"], "/mounted/recipe.json")
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / publish(tmp, second)
+                for name, data in second.items():
+                    self.assertEqual((root / name).read_bytes(), data)
+                    self.assertEqual((root / name).stat().st_mode & 0o777, 0o600)
