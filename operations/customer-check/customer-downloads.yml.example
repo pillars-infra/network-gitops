@@ -1,0 +1,27 @@
+name: Customer downloads
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '29 2 * * *'
+  release:
+    types: [published]
+  pull_request:
+    paths: ['operations/customer-check/**', '.github/workflows/customer-downloads.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [public-edge-manager, among-clusters, advanced-fabrics-core, mihomos-cluster, network-gitops]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+        with:
+          version: v4.2.3
+      - run: python3 operations/customer-check/verify.py "${{ matrix.product }}"
