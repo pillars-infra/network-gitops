@@ -48,15 +48,15 @@ def verify_record(config, recipe, catalog_bytes, receipt):
     return catalog
 
 
-def stage(config, recipe, catalog_bytes, receipt, manifest):
+def stage(config, recipe, catalog_bytes, receipt, manifest, transition=prepare):
     catalog = verify_record(config, recipe, catalog_bytes, receipt)
-    return successor(config, recipe, catalog, manifest)
+    return successor(config, recipe, catalog, manifest, transition)
 
 
-def successor(config, recipe, catalog, manifest):
+def successor(config, recipe, catalog, manifest, transition):
     customer = config["customer"]
     baseline = encode(recipe)
-    phase, candidate = prepare(recipe, customer["targetUID"], manifest)
+    phase, candidate = transition(recipe, customer["targetUID"], manifest)
     updated = encode(candidate)
     new_sha = digest(updated)
     new_catalog = encode(dict(catalog, recipeSha256=new_sha))
@@ -80,14 +80,14 @@ def mount_revision(files, installation):
     return dict(files, **{"config.json": encode(cfg)})
 
 
-def promote(config, recipe, catalog_bytes, receipt, manifest, revision):
+def promote(config, recipe, catalog_bytes, receipt, manifest, revision, transition=prepare):
     # Recompute the exact successor from the active baseline, never trust staged input.
     customer = config["customer"]
     require(digest(encode(recipe)) == customer["recipeSha256"] and
             digest(catalog_bytes) == customer["catalogSha256"], "active artifacts changed")
     catalog = json.loads(catalog_bytes)
     require(catalog["recipeSha256"] == customer["recipeSha256"], "invalid active catalog")
-    phase, files = successor(config, recipe, catalog, manifest)
+    phase, files = successor(config, recipe, catalog, manifest, transition)
     require(digest(files["recipe.json"]) == "sha256:" + revision, "unreviewed revision")
     verify_record(json.loads(files["config.json"]), json.loads(files["recipe.json"]),
                   files["catalog.json"], receipt)
@@ -115,13 +115,19 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mount-for")
     mode.add_argument("--promote-revision")
+    parser.add_argument("--atlantic-session", action="store_true",
+                        help="use reviewed Atlantic resources.yaml as manifest in Atlantic custody")
     args = parser.parse_args()
+    transition = prepare
+    if args.atlantic_session:
+        from atlantic_session_repair import prepare_session
+        transition = prepare_session
     inputs = (json.loads(args.config.read_bytes()), json.loads(args.recipe.read_bytes()),
               args.catalog.read_bytes(), json.loads(args.receipt.read_bytes()), args.manifest.read_bytes())
     if args.promote_revision is not None:
-        phase, files = promote(*inputs, args.promote_revision)
+        phase, files = promote(*inputs, args.promote_revision, transition)
     else:
-        phase, files = stage(*inputs)
+        phase, files = stage(*inputs, transition)
         if args.mount_for is not None:
             files = mount_revision(files, args.mount_for)
     print(json.dumps(dict(phase=phase, revision=publish(args.output, files),
