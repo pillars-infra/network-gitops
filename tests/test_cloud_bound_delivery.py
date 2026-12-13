@@ -321,7 +321,7 @@ def test_gateway_rollout_has_no_raw_deployment_or_diagnostics():
         assert args[2:7] == ['get', 'deployment', 'among-clusters-gateway', '-n', 'among-clusters']
         return CompletedProcess(args, 0, json.dumps({'metadata': {'generation': 4},
             'spec': {'template': 'private'}, 'status': {'readyReplicas': 1, 'conditions': ['private']}}))
-    assert gateway_facts(run) == dict(read='ok', generation=4, desired=1, observedGeneration=0,
+    assert gateway_facts(run) == dict(read='ok', configurationReadable=False, generation=4, desired=1, observedGeneration=0,
                                       updatedReplicas=0, readyReplicas=1, availableReplicas=0)
     assert gateway_facts(lambda *a, **kw: CompletedProcess([], 1, '', 'Forbidden private')) == {'read': 'forbidden'}
 
@@ -336,3 +336,16 @@ def test_atlantic_observer_rules_and_categories():
     errors = classify_logs('no authenticated peer session\nx509: private\nUnauthorized private')
     assert [e['category'] for e in errors] == ['peer-session', 'tls', 'authentication']
     assert 'private' not in json.dumps(errors)
+
+
+def test_gateway_comparison_emits_only_review_flags():
+    from agent_bootstrap_observation import gateway_comparison
+    source = ROOT / 'releases/networking-native-atlantic-among-clusters/resources.yaml'
+    doc = next(d for d in yaml.safe_load_all(source.read_text()) if d and d.get('kind') == 'Deployment'
+               and d['metadata']['name'] == 'among-clusters-gateway')
+    assert all(gateway_comparison(doc)['matchesReviewed'].values())
+    env = doc['spec']['template']['spec']['containers'][0]['env']
+    next(e for e in env if e['name'] == 'PEER_SESSIONS_JSON')['value'] = '[{"private":"hidden"}]'
+    facts = gateway_comparison(doc)
+    assert [k for k, same in facts['matchesReviewed'].items() if not same] == ['PEER_SESSIONS_JSON']
+    assert 'hidden' not in json.dumps(facts)
