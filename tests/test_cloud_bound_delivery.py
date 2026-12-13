@@ -363,3 +363,19 @@ def test_session_delta_handles_native_fallback_and_order_without_disclosing_cand
     assert one['reviewedPositions'] == [True, False]
     assert one['matchingCandidates'] == 1 and not one['newCandidates']
     assert 'first' not in json.dumps(one) and 'second' not in json.dumps(one)
+
+
+def test_named_egress_comparison_is_not_effective_policy_or_endpoint_disclosure():
+    from agent_bootstrap_observation import egress_coverage
+    session = {'endpoints': ['quic://192.0.2.1:443', '192.0.2.2:443', '192.0.2.1:80', 'example.test:443']}
+    gateway = {'name': 'gateway', 'env': [{'name': 'PEER_SESSIONS_JSON', 'value': json.dumps([session])}]}
+    deployment = {'spec': {'template': {'metadata': {'labels': {'app': 'gateway'}},
+                                        'spec': {'containers': [gateway]}}}}
+    policy = {'spec': {'podSelector': {'matchLabels': {'app': 'gateway'}}, 'egress': [
+        {'to': [{'ipBlock': {'cidr': '192.0.2.0/24', 'except': ['192.0.2.2/32']}}],
+         'ports': [{'protocol': 'UDP', 'port': 443}]},
+        {'ports': [{'protocol': 'TCP', 'port': 80}]}]}}
+    assert egress_coverage(deployment, policy) == {'state': 'compared', 'udpCoverage': [
+        'explicit', 'no-explicit-match', 'no-explicit-match', 'unresolved']}
+    policy['spec']['podSelector']['matchLabels']['app'] = 'other'
+    assert egress_coverage(deployment, policy) == {'state': 'selector-mismatch'}
