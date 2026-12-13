@@ -61,6 +61,10 @@ def installer(url):
         if name.endswith('.json'):
             images.update(re.findall(r'[a-z0-9.-]+\.(?:io|com|run)/[\w./-]+@sha256:[a-f0-9]{64}',
                                      Path(name).read_text()))
+    for tool in json.loads(Path('component-cli-lock.json').read_text())['tools']:
+        for item in tool['platforms'].values():
+            fetch('https://github.com/' + tool['repository'] + '/releases/download/' +
+                  tool['release'] + '/' + item['asset'], item['asset'], item['sha256'])
     run('tar', 'xzf', 'profiles.tar.gz', 'profiles/lock.json')
     run('sha256sum', '-c', 'SHA256SUMS')
     run('tar', 'xzf', 'pillars-installer-linux-amd64.tar.gz', 'pillars-installer')
@@ -80,6 +84,8 @@ def chart(repo):
             base = 'https://pillars-infra.github.io/mihomos-cluster/'
         fetch(base + package, package, PINS[package])
         flags = ['--namespace', namespace]
+        if repo == 'mihomos-cluster' and version in ('0.1.1', '0.1.2'):
+            flags.extend(['--set-string', 'telemetry.image=docker.io/library/python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7'])
         if values:
             flags.extend(['--set', values])
         if repo == 'among-clusters' and version == old:
@@ -105,7 +111,8 @@ def chart(repo):
     if run('kubectl', 'config', 'current-context').strip() != 'kind-' + cluster:
         raise RuntimeError('disposable cluster required')
     run('helm', 'install', 'customer', *plans[0], '--create-namespace')
-    run('helm', 'upgrade', 'customer', *plans[1])
+    mode = ['--server-side=false'] if repo == 'among-clusters' else []
+    run('helm', 'upgrade', 'customer', *plans[1], *mode)
     run('helm', 'rollback', 'customer', '1', '-n', namespace)
     history = json.loads(run('helm', 'history', 'customer', '-n', namespace, '-o', 'json'))
     if ([h['chart'] for h in history] != [name + '-' + v for v in (old, new, old)]
