@@ -1,5 +1,6 @@
 """Project exact Agent bootstrap facts without publishing credentials or env values."""
 import json
+import ipaddress
 import re
 import subprocess
 import sys
@@ -147,6 +148,57 @@ def gateway_comparison(obj):
         key: actual[key] == value for key, value in expected.items()}}
 
 
+def egress_coverage(deployment, policy):
+    """Inspect only explicit UDP ipBlock coverage. Other policies may also allow traffic."""
+    spec = policy['spec']
+    selector = spec['podSelector']
+    template = deployment['spec']['template']
+    if selector.get('matchExpressions') or template['spec'].get('hostNetwork'):
+        return {'state': 'unsupported'}
+    if any(template['metadata']['labels'].get(k) != v for k, v in selector.get('matchLabels', {}).items()):
+        return {'state': 'selector-mismatch'}
+    gateway, = (c for c in template['spec']['containers'] if c['name'] == 'gateway')
+    raw, = (item['value'] for item in gateway['env'] if item['name'] == 'PEER_SESSIONS_JSON')
+    session, = json.loads(raw)
+    def match(value):
+        host, _, port = value.removeprefix('quic://').rpartition(':')
+        try:
+            address = ipaddress.ip_address(host.strip('[]'))
+            port = int(port)
+        except ValueError:
+            return 'unresolved'
+        for rule in spec.get('egress', []):
+            if rule.get('ports') and not any(
+                p.get('protocol', 'TCP') == 'UDP' and
+                ('port' not in p or (isinstance(p['port'], int) and p['port'] <= port <= p.get('endPort', p['port'])))
+                for p in rule['ports']
+            ):
+                continue
+            if not rule.get('to'):
+                return 'all-destinations'
+            for peer in rule['to']:
+                block = peer.get('ipBlock')
+                if block and address in ipaddress.ip_network(block['cidr']) and not any(
+                    address in ipaddress.ip_network(excluded) for excluded in block.get('except', [])
+                ):
+                    return 'explicit'
+        return 'no-explicit-match'
+    values = session.get('endpoints') or [session.get('endpoint', '')]
+    return {'state': 'compared', 'udpCoverage': [match(v) for v in values]}
+
+
+def compare_policy(obj, runner):
+    try:
+        response = runner(['kubectl', '--request-timeout=10s', 'get', 'networkpolicy',
+                           'among-clusters-gateway', '-n', 'among-clusters', '-o', 'json'],
+                          capture_output=True, text=True, timeout=15)
+        if not response.returncode:
+            return egress_coverage(obj, json.loads(response.stdout))
+    except (OSError, subprocess.TimeoutExpired, KeyError, ValueError, TypeError, AttributeError):
+        pass
+    return {'state': 'unavailable'}
+
+
 def gateway_facts(runner=subprocess.run):
     try:
         response = runner(['kubectl', '--request-timeout=10s', 'get', 'deployment',
@@ -156,7 +208,10 @@ def gateway_facts(runner=subprocess.run):
             return {'read': 'forbidden' if 'Forbidden' in response.stderr else 'failed'}
         obj = json.loads(response.stdout)
         status = obj.get('status', {})
-        return {'read': 'ok', **gateway_comparison(obj), 'generation': obj['metadata']['generation'],
+        facts = gateway_comparison(obj)
+        if facts.get('configurationReadable'):
+            facts['namedEgressPolicy'] = compare_policy(obj, runner)
+        return {'read': 'ok', **facts, 'generation': obj['metadata']['generation'],
                 'desired': obj['spec'].get('replicas', 1),
                 **{key: status.get(key, 0) for key in
                    ('observedGeneration', 'updatedReplicas', 'readyReplicas', 'availableReplicas')}}
