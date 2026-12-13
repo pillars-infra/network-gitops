@@ -100,6 +100,31 @@ def observer_facts(runner=subprocess.run):
     return result
 
 
+def session_delta(actual, expected):
+    # Mirror the native gateway's endpoints-first fallback and scheme handling.
+    def normalized(session):
+        endpoints = session.get('endpoints') or [session.get('endpoint', '')]
+        return [value.removeprefix('quic://') for value in endpoints if value]
+    if not isinstance(actual, list) or not all(isinstance(item, dict) for item in actual):
+        return {'valid': False}
+    peer = expected[0]
+    reviewed = normalized(peer)
+    matching = [item for item in actual if item.get('expectedSPIFFEID') == peer['expectedSPIFFEID']]
+    result = {'sessions': len(actual), 'matchingIdentity': len(matching)}
+    if len(matching) != 1:
+        return result
+    try:
+        current = normalized(matching[0])
+    except (AttributeError, TypeError):
+        return {'valid': False}
+    result.update(candidateCount=len(current), matchingCandidates=len(set(current) & set(reviewed)),
+                  sameOrder=current == reviewed,
+                  sameSet=set(current) == set(reviewed),
+                  reviewedPositions=[item in current for item in reviewed],
+                  newCandidates=len(set(current) - set(reviewed)))
+    return result
+
+
 def gateway_comparison(obj):
     source = Path(__file__).resolve().parents[2] / 'releases/networking-native-atlantic-among-clusters/resources.yaml'
     with source.open() as stream:
@@ -116,7 +141,9 @@ def gateway_comparison(obj):
     except (KeyError, TypeError, ValueError):
         return {'configurationReadable': False}
     expected = project_gateway(reference)
-    return {'configurationReadable': True, 'matchesReviewed': {
+    return {'configurationReadable': True,
+            'sessionDelta': session_delta(actual['PEER_SESSIONS_JSON'], expected['PEER_SESSIONS_JSON']),
+            'matchesReviewed': {
         key: actual[key] == value for key, value in expected.items()}}
 
 
