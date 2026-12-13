@@ -296,16 +296,19 @@ def test_independent_observer_never_reads_pods_or_logs_when_permission_is_denied
 
 def test_independent_observer_projects_only_authorized_agent_metadata_and_safe_errors():
     from agent_bootstrap_observation import observer_facts
-    pod={'metadata':{'name':'among-clusters-agent-test123','uid':'actual-pod-uid'},'spec':{'nodeName':'atlantic-node','containers':[{'env':[{'value':'secret-must-not-appear'}]}]},'status':{'phase':'Running','containerStatuses':[{'name':'agent','ready':True,'restartCount':0,'imageID':'image-digest'}]}}
+    pod={'metadata':{'name':'among-clusters-agent-test123','uid':'actual-pod-uid','labels':{'app.kubernetes.io/name':'among-clusters-agent'}},'spec':{'nodeName':'atlantic-node','containers':[{'env':[{'value':'secret-must-not-appear'}]}]},'status':{'phase':'Running','containerStatuses':[{'name':'agent','ready':True,'restartCount':0,'imageID':'image-digest'}]}}
     def runner(argv, **kwargs):
-        assert '-n' in argv and argv[argv.index('-n')+1]=='among-clusters'
-        if 'can-i' in argv:return subprocess.CompletedProcess(argv,0,'yes\n','')
-        if 'get' in argv:
-            assert 'app.kubernetes.io/name=among-clusters-agent' in argv
+        if '--raw' in argv:
+            assert '/namespaces/among-clusters/pods/among-clusters-agent-test123/log?container=agent&' in argv[-1]
+            assert 'limitBytes=65536' in argv[-1]
+        else:
+            assert argv[argv.index('-n')+1]=='among-clusters'
+            if 'can-i' in argv:return subprocess.CompletedProcess(argv,0,'yes\n','')
+            assert 'app.kubernetes.io/name in (among-clusters-agent,among-clusters-gateway)' in argv
             return subprocess.CompletedProcess(argv,0,json.dumps({'items':[pod]}),'')
-        assert 'logs' in argv and 'among-clusters-agent-test123' in argv
         return subprocess.CompletedProcess(argv,0,'managed access: credential broker returned 401 Unauthorized secret-must-not-appear Bearer bad-secret\n','')
     result=observer_facts(runner)
+    assert 'atlantic-node' not in json.dumps(result) and 'actual-pod-uid' not in json.dumps(result)
     assert result['pods'][0]['safeErrors']==[{'category':'managed-access-error','upstream':'credential broker','status':401,'resources':[]}]
     assert 'secret-must-not-appear' not in json.dumps(result) and 'bad-secret' not in json.dumps(result)
 
@@ -321,3 +324,15 @@ def test_gateway_rollout_has_no_raw_deployment_or_diagnostics():
     assert gateway_facts(run) == dict(read='ok', generation=4, desired=1, observedGeneration=0,
                                       updatedReplicas=0, readyReplicas=1, availableReplicas=0)
     assert gateway_facts(lambda *a, **kw: CompletedProcess([], 1, '', 'Forbidden private')) == {'read': 'forbidden'}
+
+
+def test_atlantic_observer_rules_and_categories():
+    from agent_bootstrap_observation import classify_logs
+    role = next(yaml.safe_load_all((ROOT / 'operations/releases/atlantic-platform-bootstrap-rbac.yaml').read_text()))
+    assert role['metadata']['namespace'] == 'among-clusters'
+    assert [r for r in role['rules'] if any(x.startswith('pods') for x in r['resources'])] == [
+        {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['list']},
+        {'apiGroups': [''], 'resources': ['pods/log'], 'verbs': ['get']}]
+    errors = classify_logs('no authenticated peer session\nx509: private\nUnauthorized private')
+    assert [e['category'] for e in errors] == ['peer-session', 'tls', 'authentication']
+    assert 'private' not in json.dumps(errors)

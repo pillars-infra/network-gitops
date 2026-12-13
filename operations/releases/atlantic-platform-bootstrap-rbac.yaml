@@ -4,6 +4,12 @@ metadata:
   name: github-cloud-ssa-atlantic-among-clusters
   namespace: among-clusters
 rules:
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: ['']
+    resources: [pods/log]
+    verbs: [get]
   - apiGroups: [apps]
     resources: [deployments]
     resourceNames: [among-clusters-agent, among-clusters-gateway]
