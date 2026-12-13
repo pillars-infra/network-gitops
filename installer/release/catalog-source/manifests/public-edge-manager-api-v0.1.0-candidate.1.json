@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "71562bec634621da149b4f9bcf289568bd186bda",
+  "release": "api-v0.1.0-candidate.1",
+  "images": {
+    "api": "ghcr.io/pillars-infra/public-edge-manager-api@sha256:2a424c229649d74beb5841a32cc674b80e6623b6cc624f3916adcd9b57ed53f5",
+    "runtime": "ghcr.io/pillars-infra/public-edge-manager@sha256:cfb6378683439360293029e203007fee8c1f4a3266cedd3029e74395c331c41d"
+  },
+  "files": {
+    "public-edge-manager-0.8.15-infra.1.tgz": "sha256:7e3e447eb0c7b5c6936fa62c78c494e492a5b06697cfbdd83389b83f3a65fef2",
+    "openapi.json": "sha256:ec8c99652a198f6e6df34fdc7a86a1e32bc61a4f9c83acc3ac8f6d26756c15dd",
+    "publicedge-api-linux-arm64": "sha256:85f48e52e489f5acf849931e678e6528a88b5cb34151ccba82ed29c80531a309",
+    "api-image-linux-arm64.tar.gz": "sha256:6cfa8d8f73e8643efcc3798e8fd0fe01ec07f6215ad2622890628cddd5d301a0",
+    "edgectl-linux-arm64": "sha256:a1c548a3b57831d9a0f68683df79718481c6d30eef5837894ba710acb8a275f4",
+    "runtime-image-linux-arm64.tar.gz": "sha256:2a901c1d15391ef0e04bf0da5346943ab24cf41b6f77624dd89dc5a52b2cf245",
+    "publicedge-api-0.1.0-candidate.1.tgz": "sha256:ac5d5c900634add56baaeba91986f8e1ee0bd1605c8accbf3e3b8d155967acf2",
+    "SCALAR-LICENSE": "sha256:380cd0a6ad700e1f821f2a509f0dd9ff835041cee2d43daf5dedc1adb2bcc620",
+    "LICENSE": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "edgectl-linux-amd64": "sha256:175bf54ebfd30c0e540ccf4ad907f5765406582ef11d1f5a56d96fe72c8f3ee4",
+    "api-image-linux-amd64.tar.gz": "sha256:6546f0e63a4fbf90118dd2df957bf7a032cce5f2b2e90dd5da9ae83d37de60a3",
+    "runtime-image-linux-amd64.tar.gz": "sha256:b296013d5e27ba8b2f1cd647106cbf6f575a20f27ccc9008b9a2d182946c6ab5",
+    "publicedge-api-linux-amd64": "sha256:9c11251447b16c3b83027c29d13c3548b1bd0f6fd53d4318d2f085953f574a52"
+  },
+  "boundaries": [
+    "Candidate only; full-product clean installation, upgrade and uninstall are separate acceptance",
+    "Customer secrets and runtime intent are not release assets"
+  ]
+}
