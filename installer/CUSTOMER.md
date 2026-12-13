@@ -129,3 +129,20 @@ without this producer cannot create fresh declarations.
 Nothing is sent to Pillars by this write. Public reporting remains opt-in; a
 dedicated read identity may reduce this exact record to its public allowlist.
 The record, recipe, identity references and exact event times remain private.
+
+### Customer revision custody
+
+Run release/stage_customer_upgrade.py in customer custody with the active config,
+recipe, catalog, signed release manifest and a fresh installation ConfigMap receipt.
+Use --mount-for with the installation reference. Mount the four private outputs
+read-only under revisions/<installation>/<recipe digest hex> beside the active
+configuration. Plan and approve this revision through the native installer.
+
+After native completion, obtain a fresh committed installation record. Run the
+same command with the original active files and --promote-revision set to the
+same digest instead of --mount-for. This recomputes the successor and requires
+the committed recipe and catalog hashes. Publish the resulting four files
+together through the customer storage authority with the original active version
+as the compare-and-swap precondition. Map config.json to the active config name.
+The tool only prepares private files. It never writes active storage or Kubernetes.
+Read back the commitments before proceeding to a separate image transition.

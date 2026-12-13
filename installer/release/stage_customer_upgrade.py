@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -18,7 +19,7 @@ def digest(raw):
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
-def stage(config, recipe, catalog_bytes, receipt, manifest):
+def verify_record(config, recipe, catalog_bytes, receipt):
     # The authority supplies a fresh committed receipt, never a pending plan.
     customer = config["customer"]
     record = customer["record"]
@@ -44,13 +45,53 @@ def stage(config, recipe, catalog_bytes, receipt, manifest):
     require(digest(baseline) == customer["recipeSha256"] == catalog["recipeSha256"]
             == live["recipeSha256"] and digest(catalog_bytes) == customer["catalogSha256"],
             "artifact commitment mismatch")
-    phase, candidate = prepare(recipe, target, manifest)
+    return catalog
+
+
+def stage(config, recipe, catalog_bytes, receipt, manifest):
+    catalog = verify_record(config, recipe, catalog_bytes, receipt)
+    return successor(config, recipe, catalog, manifest)
+
+
+def successor(config, recipe, catalog, manifest):
+    customer = config["customer"]
+    baseline = encode(recipe)
+    phase, candidate = prepare(recipe, customer["targetUID"], manifest)
     updated = encode(candidate)
     new_sha = digest(updated)
     new_catalog = encode(dict(catalog, recipeSha256=new_sha))
     new_customer = dict(customer, recipeSha256=new_sha, catalogSha256=digest(new_catalog))
     return phase, {"recipe.json": updated, "baseline-recipe.json": baseline,
                    "catalog.json": new_catalog, "config.json": encode(dict(config, customer=new_customer))}
+
+
+def mount_revision(files, installation):
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", installation), "invalid installation")
+    cfg = json.loads(files["config.json"])
+    customer = cfg["customer"]
+    root = Path(customer["recipeFile"]).parent
+    require(root.is_absolute() and ".." not in root.parts, "invalid mount root")
+    revision = digest(files["recipe.json"])[7:]
+    directory = root / "revisions" / installation / revision
+    for field, name in (("recipeFile", "recipe.json"), ("baselineRecipeFile", "baseline-recipe.json"),
+                        ("catalogFile", "catalog.json")):
+        require(Path(customer[field]).parent == root, "inconsistent artifact mount")
+        customer[field] = str(directory / name)
+    return dict(files, **{"config.json": encode(cfg)})
+
+
+def promote(config, recipe, catalog_bytes, receipt, manifest, revision):
+    # Recompute the exact successor from the active baseline, never trust staged input.
+    customer = config["customer"]
+    require(digest(encode(recipe)) == customer["recipeSha256"] and
+            digest(catalog_bytes) == customer["catalogSha256"], "active artifacts changed")
+    catalog = json.loads(catalog_bytes)
+    require(catalog["recipeSha256"] == customer["recipeSha256"], "invalid active catalog")
+    phase, files = successor(config, recipe, catalog, manifest)
+    require(digest(files["recipe.json"]) == "sha256:" + revision, "unreviewed revision")
+    verify_record(json.loads(files["config.json"]), json.loads(files["recipe.json"]),
+                  files["catalog.json"], receipt)
+    return phase, files
 
 
 def publish(root, files):
@@ -71,9 +112,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ("config", "recipe", "catalog", "receipt", "manifest", "output"):
         parser.add_argument("--" + field, type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mount-for")
+    mode.add_argument("--promote-revision")
     args = parser.parse_args()
-    phase, files = stage(json.loads(args.config.read_bytes()), json.loads(args.recipe.read_bytes()),
-                         args.catalog.read_bytes(), json.loads(args.receipt.read_bytes()),
-                         args.manifest.read_bytes())
+    inputs = (json.loads(args.config.read_bytes()), json.loads(args.recipe.read_bytes()),
+              args.catalog.read_bytes(), json.loads(args.receipt.read_bytes()), args.manifest.read_bytes())
+    if args.promote_revision is not None:
+        phase, files = promote(*inputs, args.promote_revision)
+    else:
+        phase, files = stage(*inputs)
+        if args.mount_for is not None:
+            files = mount_revision(files, args.mount_for)
     print(json.dumps(dict(phase=phase, revision=publish(args.output, files),
                           commitments={k: digest(v) for k, v in files.items()})))
