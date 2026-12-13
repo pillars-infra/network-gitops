@@ -1,0 +1,10 @@
+[
+  {
+    "customer": "re8ch",
+    "repository": "pillars-infra/public-edge-manager",
+    "channel": "stable",
+    "mode": "candidate",
+    "tag": "v0.8.19",
+    "manifest": "sha256:46d36602cec06caa4196b995a174750c09831c8c380cee91f9b240bf69d6078a"
+  }
+]
