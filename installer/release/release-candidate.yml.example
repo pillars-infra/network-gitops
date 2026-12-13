@@ -1,0 +1,22 @@
+name: Customer release candidate
+on:
+  repository_dispatch:
+    types: [product-release-published]
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    if: github.event.client_payload.repository.full_name == 'pillars-infra/public-edge-manager'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Confirm latest supplier release against reviewed subscriptions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/pillars-infra/public-edge-manager/releases/latest |
+            python installer/release/release_event.py "$GITHUB_EVENT_PATH" > candidate.json
+          cat candidate.json >> "$GITHUB_STEP_SUMMARY"
