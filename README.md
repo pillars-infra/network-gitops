@@ -17,3 +17,5 @@ Run the installer in your environment. Use the product APIs for daily operations
 A badge reports its latest workflow, not whole-domain health. Inspect the run's
 declared scope, accepted digest, SSA result and separate runtime observation.
 <!-- gitops-status:end -->
+
+[长期产品建设与外部接入验收指标](docs/hybrid-acceptance.zh.md)
