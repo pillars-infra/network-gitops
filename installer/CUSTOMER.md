@@ -146,3 +146,24 @@ together through the customer storage authority with the original active version
 as the compare-and-swap precondition. Map config.json to the active config name.
 The tool only prepares private files. It never writes active storage or Kubernetes.
 Read back the commitments before proceeding to a separate image transition.
+
+### Customer-owned POSIX catalog
+
+For a single installation per private store, use a trusted local owner and a
+filesystem supporting flock and atomic rename. Keep the store outside Git.
+The initial current symlink must point to a relative pending-* directory from
+stage_customer_upgrade.publish containing <installation>.json, recipe.json,
+baseline-recipe.json and catalog.json. Mount the store read-only for consumers
+and configure them to open files through current on each request. Mounting the
+resolved generation directly pins the old files. Serialize readers during
+promotion if they open multiple files. Never use this adapter on a Kubernetes
+projected volume.
+
+Run release/customer_file_catalog.py with --store, --installation, --expected
+(full active recipe sha256 digest), --manifest and --receipt. Supply a fresh
+native installation record directly from the trusted owner after each apply.
+Use --atlantic-session only with the reviewed Atlantic manifest. Stage first,
+plan the returned recipeRevision, then submit the approved native plan. Repeat
+the file command with --promote-revision and the new applied receipt. The owner
+must authenticate the receipt source. The adapter verifies its commitments
+locally and never issues cluster requests. Keep old generations private.
