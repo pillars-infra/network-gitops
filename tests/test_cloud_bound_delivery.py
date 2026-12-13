@@ -349,3 +349,17 @@ def test_gateway_comparison_emits_only_review_flags():
     facts = gateway_comparison(doc)
     assert [k for k, same in facts['matchesReviewed'].items() if not same] == ['PEER_SESSIONS_JSON']
     assert 'hidden' not in json.dumps(facts)
+
+
+def test_session_delta_handles_native_fallback_and_order_without_disclosing_candidates():
+    from agent_bootstrap_observation import session_delta
+    peer = dict(expectedSPIFFEID='reviewed', endpoints=['first', 'second'])
+    expected = [peer]
+    assert session_delta([], expected)['matchingIdentity'] == 0
+    assert session_delta([dict(expectedSPIFFEID='other')], expected)['matchingIdentity'] == 0
+    reordered = session_delta([dict(peer, endpoints=['second', 'first'])], expected)
+    assert reordered['sameSet'] and not reordered['sameOrder']
+    one = session_delta([dict(peer, endpoints=[], endpoint='quic://first')], expected)
+    assert one['reviewedPositions'] == [True, False]
+    assert one['matchingCandidates'] == 1 and not one['newCandidates']
+    assert 'first' not in json.dumps(one) and 'second' not in json.dumps(one)
