@@ -32,6 +32,9 @@ def classify_logs(value):
     for line in value.splitlines():
         category = None
         if 'local customer approval' in line: category = 'local-approval'
+        elif 'no authenticated' in line.lower() or 'authenticated session unavailable' in line.lower(): category = 'peer-session'
+        elif 'x509:' in line.lower() or 'tls handshake' in line.lower(): category = 'tls'
+        elif 'unauthorized' in line.lower() and 'managed access:' not in line: category = 'authentication'
         elif 'forbidden' in line.lower(): category = 'kubernetes-authorization'
         elif 'credential broker public key unavailable' in line: category = 'broker-public-key'
         elif 'grant polling requires' in line: category = 'grant-protocol'
@@ -63,24 +66,27 @@ def observer_facts(runner=subprocess.run):
     result = {'observerPermissions': permissions}
     if permissions['pods'] is not True:
         return result
-    r = run(['get', 'pods', '-n', 'among-clusters', '-l', 'app.kubernetes.io/name=among-clusters-agent', '-o', 'json'])
+    r = run(['get', 'pods', '-n', 'among-clusters', '-l', 'app.kubernetes.io/name in (among-clusters-agent,among-clusters-gateway)', '-o', 'json'])
     if not r or r.returncode:
         result['podMetadataRead'] = 'failed'
         return result
     pods = []
     for pod in json.loads(r.stdout).get('items', []):
         name = pod['metadata']['name']
-        if not re.fullmatch(r'among-clusters-agent-[a-z0-9-]+', name):
+        match = re.fullmatch(r'among-clusters-(agent|gateway)-[a-z0-9-]+', name)
+        if not match:
             continue
-        item = {'name': name, 'uid': pod['metadata']['uid'], 'node': pod.get('spec', {}).get('nodeName'),
-                'phase': pod.get('status', {}).get('phase'), 'deleting': bool(pod['metadata'].get('deletionTimestamp')),
-                'containers': [{k: c.get(k) for k in ['name', 'ready', 'restartCount', 'imageID']} |
-                               {'waitingReason': c.get('state', {}).get('waiting', {}).get('reason'),
-                                'terminatedReason': c.get('lastState', {}).get('terminated', {}).get('reason'),
-                                'exitCode': c.get('lastState', {}).get('terminated', {}).get('exitCode')}
-                               for c in pod.get('status', {}).get('containerStatuses', [])]}
+        component = match.group(1)
+        if pod['metadata'].get('labels', {}).get('app.kubernetes.io/name') != 'among-clusters-' + component:
+            continue
+        item = {'component': component, 'phase': pod.get('status', {}).get('phase'),
+                'containers': [{k: c.get(k) for k in ('ready', 'restartCount')}
+                               for c in pod.get('status', {}).get('containerStatuses', [])
+                               if c.get('name') == component]}
         if permissions['logs'] is True:
-            logs = run(['logs', name, '-n', 'among-clusters', '-c', 'agent', '--tail=100', '--since=10m'])
+            endpoint = (f'/api/v1/namespaces/among-clusters/pods/{name}/log?container={component}'
+                        '&tailLines=100&sinceSeconds=600&limitBytes=65536')
+            logs = run(['get', '--raw', endpoint])
             item['logRead'] = 'success' if logs and not logs.returncode else 'failed'
             if logs and not logs.returncode: item['safeErrors'] = classify_logs(logs.stdout)
         pods.append(item)
