@@ -14,13 +14,13 @@ PINS = {name: sha for sha, name in (line.split() for line in
 CHARTS = {
     'public-edge-manager': ('public-edge-manager', '0.8.18', '0.8.19', 'regional-routing',
                             'enabled=true,records.managedEmpty=true'),
-    'among-clusters': ('among-clusters', '0.3.37', '0.3.38', 'among-clusters',
+    'among-clusters': ('among-clusters', '0.3.37', '0.3.39', 'among-clusters',
                        'among-clusters-agent.clusterID=sample,among-clusters-agent.tenant=sample,'
                        'among-clusters-agent.trustDomain=sample.invalid,'
                        'among-clusters-agent.hubEndpoint=https://hub.sample.invalid'),
     'advanced-fabrics-core': ('advanced-fabric', '1.0.0-rc.17', '1.0.0-rc.18', 'advanced-fabric',
                               'advancedFabric.enabled=true'),
-    'mihomos-cluster': ('mihomos-cluster', '0.1.1', '0.1.2', 'egress-fabric', ''),
+    'mihomos-cluster': ('mihomos-cluster', '0.1.2', '0.1.3', 'egress-fabric', ''),
 }
 INSTALLER = 'installer-v0.1.0-candidate.9'
 
@@ -83,8 +83,12 @@ def chart(repo):
         if repo == 'mihomos-cluster':
             base = 'https://pillars-infra.github.io/mihomos-cluster/'
         fetch(base + package, package, PINS[package])
+        if repo == 'among-clusters' and version == new:
+            for component in ('agent', 'hub', 'headlamp'):
+                asset = f'{name}-{component}-{version}.tgz'
+                fetch(base + asset, asset, PINS[asset])
         flags = ['--namespace', namespace]
-        if repo == 'mihomos-cluster' and version in ('0.1.1', '0.1.2'):
+        if repo == 'mihomos-cluster' and version == old:
             flags.extend(['--set-string', 'telemetry.image=docker.io/library/python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7'])
         if values:
             flags.extend(['--set', values])
