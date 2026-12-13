@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "default": "deny",
+  "read": [
+    {
+      "repository_id": 1435935851,
+      "revision": "e405c59c7378a6f4da96233ad80a02e94b95828d",
+      "path": "clusters/re8ch/kustomization.yaml",
+      "sha256": "8917c43be285ab5b5858bd76a5098bc2f3f532fefcc8261f65af2c0062815820"
+    },
+    {
+      "repository_id": 1341347808,
+      "revision": "8de19f04837a231c43dc8b9964e0d09a3640e282",
+      "path": "api-service/src/hotcheck.rs",
+      "sha256": "018cc837e5c41dfbba189472ffe5e0740c43a2de0df46e9d54d4bcd57173d3ab"
+    }
+  ]
+}
