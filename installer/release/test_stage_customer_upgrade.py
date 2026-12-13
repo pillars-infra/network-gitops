@@ -1,6 +1,7 @@
 import json
 from unittest.mock import patch
 import tempfile
+from customer_file_catalog import update
 import unittest
 from pathlib import Path
 import prepare_publicedge_upgrade as pe
@@ -58,6 +59,37 @@ class CustomerTransition(unittest.TestCase):
             self.assertEqual(promote(config, recipe, catalog, receipt, manifest, rev)[1], first)
             with self.assertRaises(ValueError):
                 promote(config, recipe, catalog, receipt, manifest, "f" * 64)
+            with tempfile.TemporaryDirectory() as tmp:
+                store = Path(tmp)
+                active = store / "current"
+                initial = publish(store, {"lab.json": encode(config), "recipe.json": encode(recipe),
+                                          "catalog.json": catalog, "baseline-recipe.json": encode(recipe)})
+                active.symlink_to(initial)
+                args = store, "lab", sha
+                for _ in range(2):
+                    self.assertEqual(update(*args, current(), manifest)["recipeRevision"], rev)
+                staged = active / "revisions" / "lab" / rev / "catalog.json"
+                with self.assertRaises(ValueError):
+                    update(*args, current(), manifest, rev)
+                staged.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    update(*args, receipt, manifest, rev)
+                self.assertEqual(active.resolve(), (store / initial).resolve())
+                staged.write_bytes(first["catalog.json"])
+                self.assertTrue(update(*args, receipt, manifest, rev)["promoted"])
+                self.assertEqual((active / "lab.json").read_bytes(), first["config.json"])
+                with self.assertRaisesRegex(ValueError, "stale baseline"):
+                    update(*args, receipt, manifest, rev)
+                next_args = store, "lab", "sha256:" + rev
+                image_stage = update(*next_args, receipt, manifest)
+                self.assertEqual(image_stage["phase"], "image-only")
+                image_rev = image_stage["recipeRevision"]
+                image_dir = active / "revisions" / "lab" / image_rev
+                applied = current(recipeSha256="sha256:" + image_rev,
+                                  catalogSha256=digest((image_dir / "catalog.json").read_bytes()))
+                update(*next_args, applied, manifest, image_rev)
+                self.assertEqual((active / "recipe.json").read_bytes().count(image.encode()), 6)
+                self.assertEqual((store / initial / "recipe.json").read_bytes(), encode(recipe))
             phase, second = stage(*inputs, receipt, manifest)
             self.assertEqual(phase, "image-only")
             self.assertEqual(second["baseline-recipe.json"], first["recipe.json"])
