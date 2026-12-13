@@ -2,6 +2,10 @@ name: static-release
 on:
   workflow_dispatch:
     inputs:
+      atlantic_observe:
+        description: Only check Atlantic control access and workload rollout, without legacy reconciliation
+        type: boolean
+        default: false
       mode:
         description: Publish, reuse a signed digest, or reconcile the accepted artifact
         type: choice
@@ -69,6 +73,9 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
       - run: python -m pip install --disable-pip-version-check 'PyYAML>=6.0.2' 'jsonschema>=4.23'
+      - name: Reject mixed Atlantic observation and delivery
+        if: inputs.atlantic_observe && (inputs.contract != 'contracts/networking-native-atlantic-among-clusters.yaml' || inputs.mode != 'reconcile' || !inputs.dry_run || inputs.execute || inputs.force_takeover || inputs.reset_blocked || inputs.state_action != 'reconcile')
+        run: exit 1
       - name: Validate exact force selection
         env: {CONTRACT: '${{ inputs.contract }}', FORCE_TAKEOVER: '${{ inputs.force_takeover }}'}
         run: |
@@ -278,7 +285,28 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always() && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
         with: {name: 'agent-bootstrap-observation-${{ github.run_id }}', path: agent-bootstrap-observation.json, retention-days: 30, if-no-files-found: warn}
+      - name: Require independent Atlantic rollout evidence
+        if: inputs.atlantic_observe
+        run: |
+          python - <<'PYTHON'
+          import json
+          with open("agent-bootstrap-observation.json") as f:
+              agent = json.load(f)
+          gateway = agent["gateway"]
+          if gateway["read"] != "ok":
+              raise SystemExit("Gateway inspection unavailable")
+          for name, status, generation, desired in [
+              ("Agent", agent["rollout"], agent["generation"], agent["desiredReplicas"]),
+              ("Gateway", gateway, gateway["generation"], gateway["desired"]),
+          ]:
+              if not desired or status["observedGeneration"] != generation or any(
+                  status[k] != desired for k in ("updatedReplicas", "readyReplicas", "availableReplicas")
+              ):
+                  raise SystemExit(name + " has an incomplete rollout")
+              print(name, "control read and rollout verified")
+          PYTHON
       - name: Verify signed artifact and perform bounded server-side preflight
+        if: inputs.atlantic_observe == false
         env:
           CONTRACT: '${{ inputs.contract }}'
           SOPS_AGE_KEY: '${{ secrets.SOPS_AGE_KEY }}'
@@ -352,11 +380,11 @@ jobs:
           python operations/releases/ssa_preflight.py --contract "$CONTRACT" --operation "$RUNNER_TEMP/operation.json" \
             --bundle "$RUNNER_TEMP/pulled/release.bundle" --state-dir "$root" > static-release-preflight.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
+        if: always() && inputs.atlantic_observe == false
         with: {name: 'static-release-preflight-${{ github.run_id }}', path: static-release-preflight.json, retention-days: 30, if-no-files-found: warn}
       - name: Preserve verified legacy Agent target adoption
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: always() && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
+        if: always() && inputs.atlantic_observe == false && inputs.contract == 'contracts/networking-native-atlantic-among-clusters.yaml'
         with:
           name: legacy-agent-state-${{ github.job }}-${{ github.run_id }}
           path: '${{ runner.temp }}/legacy-agent-state-adoption.json'
