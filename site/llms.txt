@@ -1,0 +1,13 @@
+# Pillars Network
+
+Use each installed service’s /openapi.json as the runtime contract. Published candidates may differ from installed releases.
+
+- [PublicEdge OpenAPI](https://raw.githubusercontent.com/pillars-infra/public-edge-manager/main/api/openapi.yaml)
+- [PublicEdge releases](https://github.com/pillars-infra/public-edge-manager/releases)
+- [Among OpenAPI](https://raw.githubusercontent.com/pillars-infra/among-clusters/main/api/openapi.yaml)
+- [Among releases](https://github.com/pillars-infra/among-clusters/releases)
+- [Advanced Fabric OpenAPI](https://raw.githubusercontent.com/pillars-infra/advanced-fabrics-core/main/api/openapi.yaml)
+- [Advanced Fabric releases](https://github.com/pillars-infra/advanced-fabrics-core/releases)
+- [Installer](https://pillars-infra.github.io/network-gitops/#start)
+- [Delivery evidence](https://github.com/pillars-infra/network-gitops/blob/main/docs/delivery.md)
+- [中文版](https://pillars-infra.github.io/network-gitops/zh.html)

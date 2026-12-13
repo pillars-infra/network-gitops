@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pillars Network · Kubernetes 网络安装与 API 指南</title>
+<meta name="description" content="获取 Pillars Network 安装程序和配置示例，查看 PublicEdge、Among 与 Advanced Fabric 的 API、发布版本和客户运行状态。">
+<link rel="canonical" href="https://pillars-infra.github.io/network-gitops/zh.html"><link rel="alternate" hreflang="en" href="https://pillars-infra.github.io/network-gitops/"><link rel="alternate" hreflang="zh-Hans" href="https://pillars-infra.github.io/network-gitops/zh.html"><link rel="alternate" hreflang="x-default" href="https://pillars-infra.github.io/network-gitops/"><link rel="stylesheet" href="assets/style.css"><link rel="icon" href="assets/icon.svg">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "Pillars Network", "inLanguage": "zh-Hans", "codeRepository": "https://github.com/pillars-infra/network-gitops", "url": "https://pillars-infra.github.io/network-gitops/zh.html"}</script></head><body>
+<header><a class="brand" href="#">◈ Pillars <span>Network</span></a><nav><a href="#start">安装</a><a href="#components">接口</a><a href="./" lang="en">English</a></nav></header>
+<main><section class="hero"><p class="eyebrow">PILLARS NETWORK / KUBERNETES</p><h1>连接集群，<br>管理服务入口。</h1>
+<p class="lead">在自己的集群中安装网络组件，使用产品 API 管理 DNS、服务连接与节点策略。</p>
+<a class="primary" href="#start">开始安装 →</a>　<a href="#components">查看 API</a></section>
+<section id="start"><p class="eyebrow">01 / 安装</p><h2>选择版本，在本机启动控制台</h2>
+<ol><li>从<a href="https://github.com/pillars-infra/network-gitops/releases">发行列表</a>选择匹配的 Linux 架构，核验发布证明和校验和。</li>
+<li>下载<a href="management.example.json">配置示例</a>，按实际集群填写。凭据只保留在客户环境。</li>
+<li>按<a href="./#start">安装中心</a>的版本说明启动后，<a href="http://127.0.0.1:17900/">打开本地控制台 ↗</a>。先查看变更计划，再按摘要执行。</li></ol></section>
+<section id="components"><p class="eyebrow">02 / 运维</p><h2>选择网络产品</h2><p>以下链接指向源码契约。实际可用操作以安装实例的 <code>/openapi.json</code> 为准。</p><div class="zh-grid"><article class="card"><span class="tool">edgectl</span><h3>PublicEdge</h3><p>配置边缘入口，检查域名解析与路由。</p><a href="https://github.com/pillars-infra/public-edge-manager/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/public-edge-manager/releases">版本与下载 ↗</a></article><article class="card"><span class="tool">among</span><h3>Among</h3><p>查看对端、服务发布和跨集群导入。</p><a href="https://github.com/pillars-infra/among-clusters/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/among-clusters/releases">版本与下载 ↗</a></article><article class="card"><span class="tool">fabricctl</span><h3>Advanced Fabric</h3><p>查询节点观测、策略与流量。</p><a href="https://github.com/pillars-infra/advanced-fabrics-core/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/advanced-fabrics-core/releases">版本与下载 ↗</a></article></div></section>
+<section><p class="eyebrow">03 / 验证</p><h2>查看部署和运行证据</h2><p>定时检查只收集状态。安装回执、工作负载就绪和真实请求成功分别验证。</p>
+<a href="./#customers">查看客户状态 →</a>　<a href="https://github.com/pillars-infra/network-gitops/blob/main/docs/delivery.zh.md">交付说明</a></section></main>
+<footer><a href="https://github.com/pillars-infra/network-gitops">GitHub</a> · <a href="https://github.com/pillars-infra/network-gitops/wiki">Wiki</a> · <a href="https://github.com/pillars-infra/network-gitops/discussions">公开讨论</a> · <a href="llms.txt">AI 索引</a></footer></body></html>
