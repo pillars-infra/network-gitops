@@ -667,55 +667,6 @@
       }
     },
     {
-      "releaseId": "networking-native-dataspace",
-      "contract": "contracts/networking-native-dataspace.yaml",
-      "namespace": "dataspace",
-      "inventory": [
-        "networking.k8s.io/Ingress/dataspace/storage-collaborator"
-      ],
-      "rules": [
-        {
-          "apiGroups": [
-            "networking.k8s.io"
-          ],
-          "resources": [
-            "ingresses"
-          ],
-          "resourceNames": [
-            "storage-collaborator"
-          ],
-          "verbs": [
-            "get",
-            "patch"
-          ]
-        },
-        {
-          "apiGroups": [
-            ""
-          ],
-          "resources": [
-            "configmaps"
-          ],
-          "resourceNames": [
-            "ssa-state-networking-native-dataspace"
-          ],
-          "verbs": [
-            "get",
-            "patch"
-          ]
-        }
-      ],
-      "stateConfigMap": {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {
-          "name": "ssa-state-networking-native-dataspace",
-          "namespace": "dataspace"
-        },
-        "data": {}
-      }
-    },
-    {
       "releaseId": "networking-native-egress-fabric",
       "contract": "contracts/networking-native-egress-fabric.yaml",
       "namespace": "egress-fabric",
