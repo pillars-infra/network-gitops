@@ -88,5 +88,22 @@ def observer_facts(runner=subprocess.run):
     return result
 
 
+def gateway_facts(runner=subprocess.run):
+    try:
+        response = runner(['kubectl', '--request-timeout=10s', 'get', 'deployment',
+                           'among-clusters-gateway', '-n', 'among-clusters', '-o', 'json'],
+                          capture_output=True, text=True, timeout=15)
+        if response.returncode:
+            return {'read': 'forbidden' if 'Forbidden' in response.stderr else 'failed'}
+        obj = json.loads(response.stdout)
+        status = obj.get('status', {})
+        return {'read': 'ok', 'generation': obj['metadata']['generation'],
+                'desired': obj['spec'].get('replicas', 1),
+                **{key: status.get(key, 0) for key in
+                   ('observedGeneration', 'updatedReplicas', 'readyReplicas', 'availableReplicas')}}
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError):
+        return {'read': 'unavailable'}
+
+
 if __name__ == '__main__':
-    print(json.dumps(project(json.load(sys.stdin)) | observer_facts(), sort_keys=True))
+    print(json.dumps(project(json.load(sys.stdin)) | observer_facts() | {"gateway": gateway_facts()}, sort_keys=True))

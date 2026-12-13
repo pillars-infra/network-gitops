@@ -308,3 +308,16 @@ def test_independent_observer_projects_only_authorized_agent_metadata_and_safe_e
     result=observer_facts(runner)
     assert result['pods'][0]['safeErrors']==[{'category':'managed-access-error','upstream':'credential broker','status':401,'resources':[]}]
     assert 'secret-must-not-appear' not in json.dumps(result) and 'bad-secret' not in json.dumps(result)
+
+
+def test_gateway_rollout_has_no_raw_deployment_or_diagnostics():
+    from agent_bootstrap_observation import gateway_facts
+    from subprocess import CompletedProcess
+    import json
+    def run(args, **kwargs):
+        assert args[2:7] == ['get', 'deployment', 'among-clusters-gateway', '-n', 'among-clusters']
+        return CompletedProcess(args, 0, json.dumps({'metadata': {'generation': 4},
+            'spec': {'template': 'private'}, 'status': {'readyReplicas': 1, 'conditions': ['private']}}))
+    assert gateway_facts(run) == dict(read='ok', generation=4, desired=1, observedGeneration=0,
+                                      updatedReplicas=0, readyReplicas=1, availableReplicas=0)
+    assert gateway_facts(lambda *a, **kw: CompletedProcess([], 1, '', 'Forbidden private')) == {'read': 'forbidden'}
