@@ -12,3 +12,18 @@ are rejected. No foundation-only fallback is published as a complete product.
 The lock and bundles are populated only after anonymous component-image pulls and
 full-profile acceptance. Missing inputs intentionally block candidate publication.
 Python is used only by the release builder, never by the customer runtime.
+
+## Product release pins
+
+Keep each supplier's original delivery-manifest.json bytes under
+`manifests/<repository>-<release>.json`. When updating a product or CLI pin,
+download the manifest from its owner release and run
+`python3 installer/release/supplier_pins.py` from the repo root with an
+authenticated GitHub CLI. This review step verifies GitHub provenance for
+each distinct manifest against the supplier workflow and source commit.
+
+The offline installer build compares these reviewed manifests with
+`source-lock.json`, `../cli-lock.json` and every product bundle. CLI tags may
+advance separately. The AdvFab runtime uses external dataplane images, so its
+chart source revision and bundle digest are locked independently of the
+supplier API image. The installer does not rebuild supplier images or CLIs.

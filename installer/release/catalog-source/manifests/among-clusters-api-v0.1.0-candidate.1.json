@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "4ca92215f3ca3d39515e4f4ce8f8af82328ae4c7",
+  "release": "api-v0.1.0-candidate.1",
+  "images": {
+    "api": "ghcr.io/pillars-infra/among-clusters-api@sha256:8d9d7f51a4b97f1145cc92c7c32568eae01d0311ed40102943a29b163b07d582",
+    "runtime": "ghcr.io/pillars-infra/among-clusters@sha256:a82d2dd6dedfc39ddd9859dcf09292b41510189fbc80ea85aecc9a3202898428"
+  },
+  "files": {
+    "openapi.json": "sha256:89a1cefe65725cc3d32ded2a5a0aa619abfc9a3675f463316ad1fe1f4e9f8a55",
+    "among-clusters-hub-0.3.37-infra.1.tgz": "sha256:7b861516deff2cfd639c90e1494206a68b29a2449438622879299d958859a7cd",
+    "api-image-linux-arm64.tar.gz": "sha256:c6ef3a428befab25d8e5be979261a19c4969c1b7a1da33556c00d1e4c73927f6",
+    "among-api-linux-amd64": "sha256:904f3df721dd5692941233905160b7deaa1930e70f5a02d6bf3e9f560788f119",
+    "runtime-image-linux-arm64.tar.gz": "sha256:c39e5cdf9b9326c8748aa84c73dad08b3f346e9e1603a73dc36ba7abb31156e4",
+    "among-api-0.1.0-candidate.1.tgz": "sha256:cec802770c0f9a1d71bb28033881f8bc4e94c2a2cfe35e0df19e00b86929f96d",
+    "SCALAR-LICENSE": "sha256:380cd0a6ad700e1f821f2a509f0dd9ff835041cee2d43daf5dedc1adb2bcc620",
+    "LICENSE": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "among-api-linux-arm64": "sha256:29c2502f42f006c2f1588d739a9689b6d211da0e4e326bbffdc7f44bd3c4f14c",
+    "api-image-linux-amd64.tar.gz": "sha256:4f1e05cd91f1447ae6ff4200553b3bc28378e52fe6de4a1071df045ccb469931",
+    "among-linux-arm64": "sha256:cfee8b4b79e09ff25c5cdab96db6403ef06d3a64b8909965070b1ed2eaa7c7e8",
+    "among-clusters-agent-0.3.37-infra.1.tgz": "sha256:30a23b680440075d721bea89b5edd8b06d13adeee4b2fb8a2bcb4c9c4813d615",
+    "runtime-image-linux-amd64.tar.gz": "sha256:9213a2cfc80281c7534580720f7e4e27f3ce1531cee57c4c17807c463fa29209",
+    "among-linux-amd64": "sha256:9dba37b07f4859829e90612f251e6d7816295f712e3c0211d73c348ec510d362"
+  },
+  "boundaries": [
+    "Candidate only; full-product clean installation, upgrade and uninstall are separate acceptance",
+    "Customer secrets and runtime intent are not release assets"
+  ]
+}

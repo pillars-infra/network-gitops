@@ -4,15 +4,63 @@ import hashlib,io,json,os,pathlib,subprocess,tarfile,tempfile,unittest,sys
 HERE=pathlib.Path(__file__).resolve().parent
 class Release(unittest.TestCase):
  def test_catalog_gate(self):
+  import shutil
   with tempfile.TemporaryDirectory() as t:
-   root=pathlib.Path(t);src=root/'src';src.mkdir();bundle=b'{"schemaVersion":1,"resources":[{"document":{"image":"ghcr.io/pillars-infra/example@sha256:'+b'a'*64+b'"}}]}'
-   (src/'x.bundle.json').write_bytes(bundle)
-   lock={'schemaVersion':1,'localOnly':False,'taskImage':'${PILLARS_TASK_IMAGE}','profiles':[{'profileId':'management'},{'profileId':'edge'}],'components':[{'bundleUrl':'https://github.com/pillars-infra/network-gitops/releases/download/installer-vtest/x.bundle.json','bundleSha256':'sha256:'+hashlib.sha256(bundle).hexdigest()}]}
-   def call(name):return subprocess.run(['python3',str(HERE/'prepare_catalog.py'),'--release','installer-vtest','--source',str(src),'--output',str(root/name),'--task-image','ghcr.io/pillars-infra/pillars-task@sha256:'+'b'*64],capture_output=True)
-   (src/'lock.json').write_text(json.dumps(lock));self.assertEqual(call('good').returncode,0)
-   original_url=lock['components'][0]['bundleUrl'];lock['components'][0]['bundleUrl']='https://example.invalid/x.bundle.json';(src/'lock.json').write_text(json.dumps(lock));self.assertNotEqual(call('wrong-url').returncode,0)
-   lock['components'][0]['bundleUrl']=original_url;(src/'lock.json').write_text(json.dumps(lock));(src/'x.bundle.json').write_bytes(b'tampered');self.assertNotEqual(call('wrong-bytes').returncode,0);(src/'x.bundle.json').write_bytes(bundle)
-   lock['localOnly']=True;(src/'lock.json').write_text(json.dumps(lock));self.assertNotEqual(call('bad').returncode,0);self.assertFalse((root/'bad').exists())
+   root=pathlib.Path(t)
+   src=root/'src'
+   shutil.copytree(HERE/'catalog-source',src)
+   lock=json.loads((src/'lock.json').read_text())
+   def call(name):
+    (src/'lock.json').write_text(json.dumps(lock))
+    return subprocess.run(['python3',str(HERE/'prepare_catalog.py'),'--release','installer-vtest',
+       '--source',str(src),'--output',str(root/name),'--task-image',
+       'ghcr.io/pillars-infra/pillars-task@sha256:'+'b'*64],capture_output=True)
+   self.assertEqual(call('good').returncode,0)
+   entry=next(c for c in lock['components'] if c['componentId']=='publicedge-api')
+   url=entry['bundleUrl']
+   entry['bundleUrl']='https://example.invalid/publicedge-api.bundle.json'
+   self.assertNotEqual(call('wrong-url').returncode,0)
+   entry['bundleUrl']=url
+   bundle=src/'publicedge-api.bundle.json'
+   original=bundle.read_bytes()
+   bundle.write_bytes(b'tampered')
+   self.assertNotEqual(call('wrong-bytes').returncode,0)
+   supplier=json.loads((src/'source-lock.json').read_text())['componentSources']
+   images=next(x['images'] for x in supplier if x['repository'].endswith('/public-edge-manager'))
+   replacement=original.replace(images['api'].encode(),images['runtime'].encode())
+   bundle.write_bytes(replacement)
+   digest=entry['bundleSha256']
+   entry['bundleSha256']='sha256:'+hashlib.sha256(replacement).hexdigest()
+   self.assertIn(b'image does not match supplier manifest',call('substitution').stderr)
+   bundle.write_bytes(original)
+   entry['bundleSha256']=digest
+   lock['localOnly']=True
+   self.assertNotEqual(call('bad').returncode,0)
+   self.assertFalse((root/'bad').exists())
+   lock['localOnly']=False
+   (src/'source-lock.json').unlink()
+   self.assertNotEqual(call('missing-source').returncode,0)
+
+ def test_supplier_manifest_boundaries(self):
+  import supplier_pins,copy
+  src=HERE/'catalog-source'
+  template=json.loads((src/'source-lock.json').read_text())
+  components=json.loads((src/'lock.json').read_text())['components']
+  cli=json.loads((HERE/'cli-lock.json').read_text())
+  _,verified=supplier_pins.verify_locks(src,template,components,cli)
+  self.assertEqual(len(verified),4)
+  for change in (dict(manifestSHA256='0'*64),dict(repository='https://github.com/other/among-clusters'),
+                 dict(sourceCommit='a'*40),dict(manifestURL='https://example.invalid/'),
+                 dict(images={}),dict(release='../other')):
+   with self.subTest(change=change),self.assertRaises(ValueError):
+    modified=copy.deepcopy(template)
+    modified['componentSources'][0].update(change)
+    supplier_pins.verify_locks(src,modified,components,cli)
+  with self.assertRaises(ValueError):
+   supplier_pins.verify_locks(src,template,components[1:]+components[2:3],cli)
+  cli['tools'][0]['platforms']['arm64']['sha256']='0'*64
+  with self.assertRaisesRegex(ValueError,'CLI asset mismatch'):
+   supplier_pins.verify_locks(src,template,components,cli)
  def test_bootstrap_verified_download_and_tamper_rejection(self):
   with tempfile.TemporaryDirectory() as t:
    r=pathlib.Path(t);assets=r/'assets';assets.mkdir();tools=r/'tools';tools.mkdir()

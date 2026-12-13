@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "0b01baa149bd5b134498314c6c877ed9a7e14c78",
+  "release": "api-v0.1.0-candidate.1",
+  "images": {
+    "api": "ghcr.io/pillars-infra/advanced-fabrics-core-api@sha256:16e924a995203d49ef7e9ffaa8cb04b7f29d29909364a718a54e77b47fdf362d"
+  },
+  "files": {
+    "fabric-api-linux-amd64": "sha256:cc7f8be55a70c2adb121eab159a3d592136ca20dd0e05c8295b434f37febc7cc",
+    "openapi.json": "sha256:ac3bf04572bbe59e61555d6c1ebddaa869f76c30c302fffe59c73fee36e5e0f5",
+    "api-image-linux-arm64.tar.gz": "sha256:91243f22efc6dac9d3a578adef47842143b876d221b8894018edf1e2dbaa171f",
+    "advanced-fabric-1.0.0-rc.18.infra.1.tgz": "sha256:c940d9cd63e420c371d7b393879ac5317804647f93956aed0b076400b40d2acf",
+    "SCALAR-LICENSE": "sha256:380cd0a6ad700e1f821f2a509f0dd9ff835041cee2d43daf5dedc1adb2bcc620",
+    "LICENSE": "sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "fabricctl-linux-amd64": "sha256:5d361b2e30c6c50443ad37fd49e46bcfa047c541f80c21cb6407d355d5c94bd5",
+    "api-image-linux-amd64.tar.gz": "sha256:dd689de554fedda429984bc318ffa8391f8227e8b474f7d405d2308f476cc9bd",
+    "fabricctl-linux-arm64": "sha256:ef95971a70f09df9e16533cc9da17962466ee893a1680462adcc25de4b44275e",
+    "fabric-api-linux-arm64": "sha256:c94c8852321b1e3926e31a6e4b69a6dff8bb2e02573488e17336abc3d95a8ae9",
+    "fabric-api-0.1.0-candidate.1.tgz": "sha256:d06f20910e3e13bc36e43483b3704cefac9b2b944e9985ef76ab330bf5b5cfd2"
+  },
+  "boundaries": [
+    "Candidate only; full-product clean installation, upgrade and uninstall are separate acceptance",
+    "Customer secrets and runtime intent are not release assets"
+  ]
+}
