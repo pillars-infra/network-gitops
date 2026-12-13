@@ -3,6 +3,9 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
+
+import yaml
 
 EXPECTED_IMAGE = 'ghcr.io/among-clusters/among-clusters@sha256:27288e43138c052e9804600c512f296832b2037ea9a016e04a08adb4bb024629'
 
@@ -35,6 +38,9 @@ def classify_logs(value):
         elif 'no authenticated' in line.lower() or 'authenticated session unavailable' in line.lower(): category = 'peer-session'
         elif 'x509:' in line.lower() or 'tls handshake' in line.lower(): category = 'tls'
         elif 'unauthorized' in line.lower() and 'managed access:' not in line: category = 'authentication'
+        elif 'session heartbeat' in line.lower(): category = 'heartbeat'
+        elif 'peer session' in line and 'selected endpoint' in line: category = 'connected'
+        elif 'peer session' in line and 'closed:' in line: category = 'session-closed'
         elif 'forbidden' in line.lower(): category = 'kubernetes-authorization'
         elif 'credential broker public key unavailable' in line: category = 'broker-public-key'
         elif 'grant polling requires' in line: category = 'grant-protocol'
@@ -94,6 +100,26 @@ def observer_facts(runner=subprocess.run):
     return result
 
 
+def gateway_comparison(obj):
+    source = Path(__file__).resolve().parents[2] / 'releases/networking-native-atlantic-among-clusters/resources.yaml'
+    with source.open() as stream:
+        reference, = (d for d in yaml.safe_load_all(stream) if d and d.get('kind') == 'Deployment'
+                      and d['metadata']['name'] == 'among-clusters-gateway')
+    def project_gateway(deployment):
+        gateway, = (c for c in deployment['spec']['template']['spec']['containers'] if c['name'] == 'gateway')
+        env = {e['name']: e.get('value') for e in gateway.get('env', [])}
+        return {key: json.loads(env[key]) if key.endswith('_JSON') else env[key]
+                for key in ('LISTENER_ENABLED', 'PEER_SESSIONS_JSON', 'PEER_IDENTITIES_JSON',
+                            'IMPORTS_JSON', 'EXPORTS_JSON')} | {'image': gateway['image']}
+    try:
+        actual = project_gateway(obj)
+    except (KeyError, TypeError, ValueError):
+        return {'configurationReadable': False}
+    expected = project_gateway(reference)
+    return {'configurationReadable': True, 'matchesReviewed': {
+        key: actual[key] == value for key, value in expected.items()}}
+
+
 def gateway_facts(runner=subprocess.run):
     try:
         response = runner(['kubectl', '--request-timeout=10s', 'get', 'deployment',
@@ -103,7 +129,7 @@ def gateway_facts(runner=subprocess.run):
             return {'read': 'forbidden' if 'Forbidden' in response.stderr else 'failed'}
         obj = json.loads(response.stdout)
         status = obj.get('status', {})
-        return {'read': 'ok', 'generation': obj['metadata']['generation'],
+        return {'read': 'ok', **gateway_comparison(obj), 'generation': obj['metadata']['generation'],
                 'desired': obj['spec'].get('replicas', 1),
                 **{key: status.get(key, 0) for key in
                    ('observedGeneration', 'updatedReplicas', 'readyReplicas', 'availableReplicas')}}
