@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import prepare_publicedge_upgrade as pe
-from stage_customer_upgrade import encode, digest, stage, publish
+from stage_customer_upgrade import encode, digest, stage, publish, mount_revision, promote
 
 
 class CustomerTransition(unittest.TestCase):
@@ -24,7 +24,8 @@ class CustomerTransition(unittest.TestCase):
         catalog = encode(dict(schemaVersion=1, profile="customer", recipeSha256=sha))
         record = dict(name="pillars-network-installation", namespace="kube-system", uid="record")
         config = dict(profile="customer", customer=dict(targetUID="one", recipeSha256=sha,
-                      catalogSha256=digest(catalog), record=record, recipeFile="/mounted/recipe.json"))
+                      catalogSha256=digest(catalog), record=record, recipeFile="/mounted/recipe.json",
+                      baselineRecipeFile="/mounted/baseline-recipe.json", catalogFile="/mounted/catalog.json"))
         def current(**changes):
             live = dict(schemaVersion=1, mode="customer", state="ready", fieldManager="pillars-installer",
                         targetUID="one", runtimeReceipt={"outcome": "applied"}, recipeSha256=sha,
@@ -42,15 +43,28 @@ class CustomerTransition(unittest.TestCase):
             self.assertEqual(phase, "policy-only")
             self.assertEqual(first["baseline-recipe.json"], encode(recipe))
             self.assertEqual(first["recipe.json"].count(pe.BASE.encode()), 6)
+            rev = digest(first["recipe.json"])[7:]
+            mounted = mount_revision(first, "lab")
+            self.assertEqual(json.loads(mounted["config.json"])["customer"]["recipeFile"],
+                             f"/mounted/revisions/lab/{rev}/recipe.json")
+            with self.assertRaises(ValueError):
+                mount_revision(first, "../other")
+            with self.assertRaises(ValueError):
+                promote(config, recipe, catalog, receipt, manifest, rev)
             inputs = (json.loads(first["config.json"]), json.loads(first["recipe.json"]), first["catalog.json"])
             with self.assertRaises(ValueError):
                 stage(*inputs, receipt, manifest)
             receipt = current(recipeSha256=digest(first["recipe.json"]), catalogSha256=digest(first["catalog.json"]))
+            self.assertEqual(promote(config, recipe, catalog, receipt, manifest, rev)[1], first)
+            with self.assertRaises(ValueError):
+                promote(config, recipe, catalog, receipt, manifest, "f" * 64)
             phase, second = stage(*inputs, receipt, manifest)
             self.assertEqual(phase, "image-only")
             self.assertEqual(second["baseline-recipe.json"], first["recipe.json"])
             self.assertEqual(second["recipe.json"].count(image.encode()), 6)
             self.assertEqual(json.loads(second["config.json"])["customer"]["recipeFile"], "/mounted/recipe.json")
+            committed = current(recipeSha256=digest(second["recipe.json"]), catalogSha256=digest(second["catalog.json"]))
+            self.assertEqual(promote(*inputs, committed, manifest, digest(second["recipe.json"])[7:])[1], second)
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp) / publish(tmp, second)
                 for name, data in second.items():
