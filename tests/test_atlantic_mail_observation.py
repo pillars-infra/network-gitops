@@ -59,3 +59,19 @@ def test_workload_data_reference_is_verified_without_publishing_storage_identity
     result = module.project(obj)
     assert result['dataClaimMatches'] is False
     assert 'PRIVATE-DIFFERENT-DATA' not in json.dumps(result)
+
+
+def test_inventory_rejects_unapproved_objects_and_ignores_non_targets():
+    import pytest
+    auth = module.CONTRACT['authorization']
+    namespace = module.TARGET['namespace']
+    objects = list(module.yaml.safe_load_all(module.source.read_text()))
+    targets = module.inventory(objects + [{'kind': 'Secret'}], auth, namespace)
+    assert targets == (module.WORKLOADS, module.SERVICES, module.BINDINGS)
+    service = next(obj for obj in objects if obj['kind'] == 'Service')
+    service['metadata']['namespace'] = 'other'
+    with pytest.raises(ValueError, match='outside reviewed'):
+        module.inventory(objects, auth, namespace)
+    service['metadata'].update(namespace=namespace, name='unreviewed')
+    with pytest.raises(ValueError, match='outside reviewed'):
+        module.inventory(objects, auth, namespace)
