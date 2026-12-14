@@ -34,6 +34,7 @@ def _load(name: str, path: Path):
 
 
 network_report = _load("network_report", ROOT / "customers" / "network_report.py")
+advfab_snapshot = _load("advfab_snapshot", ROOT / "customers" / "advfab_snapshot.py")
 render_status = _load("render_status", ROOT / "operations" / "customers" / "render_status.py")
 
 
@@ -72,6 +73,23 @@ def latest_network(customer: dict, token: str | None) -> dict | None:
     if report["customer"] != customer["id"]:
         raise ValueError("network report belongs to another customer")
     return report
+
+
+def latest_advfab(customers: list[dict], token: str | None, now: dt.datetime) -> dict | None:
+    """Newest fresh AdvFab field snapshot from an opted-in customer, re-validated."""
+    for customer in (c for c in customers if "advfabSnapshot" in c):
+        try:  # Pages must degrade, never fail
+            raw = _artifact(customer, "customer-advfab", "advfab-snapshot.json", token)
+            if raw is None:
+                continue
+            doc = advfab_snapshot.validate(raw)
+        except Exception as error:
+            print(f"::warning::{customer['id']} advfab snapshot: {error}")
+            continue
+        generated = dt.datetime.fromisoformat(doc["generatedAt"].replace("Z", "+00:00"))
+        if now - generated <= dt.timedelta(hours=customer["advfabSnapshot"]["staleAfterHours"]):
+            return doc
+    return None
 
 
 def _hour(value: str) -> dt.datetime:
@@ -259,6 +277,10 @@ def main() -> None:
     if any("ext" in e and not e.get("cc") for e in flows["events"]):
         fill_countries(flows, country_lookup())
     (args.out / "flows.json").write_text(json.dumps(flows, separators=(",", ":")) + "\n")
+    advfab = latest_advfab(registry["customers"], token, dt.datetime.now(dt.timezone.utc))
+    if advfab:
+        (args.out / "advfab-snapshot.json").write_text(json.dumps(advfab, separators=(",", ":")) + "\n")
+    print(f"advfab snapshot: {advfab['generatedAt'] if advfab else 'none fresh'}")
     print(f"flows: {len(flows['clusters'])} clusters, {len(flows['events'])} events")
     print(f"network: {len(document['clusters'])} clusters, {len(document['sites'])} sites, "
           f"{len(document['links'])} links, stale={document['stale']}")

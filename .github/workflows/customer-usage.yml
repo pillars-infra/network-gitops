@@ -181,6 +181,29 @@ jobs:
           path: ${{ runner.temp }}/network/network.json
           retention-days: 7
           if-no-files-found: error
+      - name: Read the AdvFab public snapshot (opt-in, re-validated against its allowlist)
+        id: advfab
+        env:
+          CUSTOMER: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          if ! python3 -c 'import json,os,sys; sys.exit(0 if any(c["id"] == os.environ["CUSTOMER"] and "advfabSnapshot" in c for c in json.load(open("customers/customers.json"))["customers"]) else 1)'; then
+            echo "opted=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          test "$(kubectl auth can-i get configmap/advfab-public-snapshot -n kube-system)" = yes
+          test "$(kubectl auth can-i patch configmap/advfab-public-snapshot -n kube-system)" = no
+          test "$(kubectl auth can-i list networkpathassessments.networking.advfab.org)" = no
+          mkdir -p "$RUNNER_TEMP/advfab"
+          python3 customers/advfab_snapshot.py collect > "$RUNNER_TEMP/advfab/advfab-snapshot.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("AdvFab snapshot", d["generatedAt"], d["totals"])' "$RUNNER_TEMP/advfab/advfab-snapshot.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "opted=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.advfab.outputs.opted == 'true'
+        with:
+          name: customer-advfab-${{ matrix.id }}
+          path: ${{ runner.temp }}/advfab/advfab-snapshot.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Preserve workflow failure evidence
         if: failure()
         run: |

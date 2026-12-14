@@ -1,0 +1,123 @@
+# Opt-in public AdvFab field snapshot (advfab.org/snapshot/). Runs inside the
+# customer's cluster: every 30 minutes it lists the Advanced Fabric evidence
+# resources (read-only) and writes only counts, states, timestamps and
+# domain-separated fingerprints into kube-system/advfab-public-snapshot.
+# The overlay sets CLUSTER_ID. Remove this component to opt out.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: advfab-public-snapshot
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: advfab-public-snapshot
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: [networking.advfab.org]
+    resources: [networkpathassessments, tradeofftriangles, networkobservationepisodes]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: advfab-public-snapshot
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: advfab-public-snapshot}
+subjects: [{kind: ServiceAccount, name: advfab-public-snapshot, namespace: kube-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: advfab-public-snapshot-writer
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [advfab-public-snapshot]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: advfab-public-snapshot-writer
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: advfab-public-snapshot-writer}
+subjects: [{kind: ServiceAccount, name: advfab-public-snapshot, namespace: kube-system}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: advfab-public-snapshot
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+data:
+  snapshot.json: '{}'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: advfab-public-snapshot
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+spec:
+  schedule: '7,37 * * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels: {app.kubernetes.io/name: advfab-public-snapshot}
+        spec:
+          serviceAccountName: advfab-public-snapshot
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+          tolerations:
+            - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+          containers:
+            - name: projector
+              image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+              command: [python, /script/projector.py]
+              env:
+                - {name: CLUSTER_ID, value: OVERLAY-SETS-CLUSTER-ID}
+              resources:
+                requests: {cpu: 10m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 384Mi}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+              volumeMounts: [{name: script, mountPath: /script}]
+          volumes:
+            - name: script
+              configMap: {name: advfab-public-snapshot-projector}
+---
+# The dedicated reporting identity may read the snapshot, nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: advfab-public-snapshot-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+rules:
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [advfab-public-snapshot]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: advfab-public-snapshot-reader
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: advfab-public-snapshot-reader}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: OVERLAY-SETS-READER}]
