@@ -35,6 +35,11 @@ with tempfile.TemporaryDirectory() as temp:
         time.sleep(.02)
     assert json.loads((request / 'ack.json').read_text())['credentialRead']
     assert json.loads((request / 'result.json').read_text())['success'] is False
+    # result.json is published before the failed child writes its final diagnostic.
+    # Snapshot the log only after that write to measure replay effects alone.
+    while b"native async execution stopped" not in (request / "worker.log").read_bytes() and time.monotonic() < deadline:
+        time.sleep(.02)
+    assert b"native async execution stopped" in (request / "worker.log").read_bytes()
     before = {str(p): p.stat().st_mtime_ns for p in request.iterdir()}
     for _ in range(3):
         replay = subprocess.run(command, input=credential, text=True, capture_output=True, check=True)
