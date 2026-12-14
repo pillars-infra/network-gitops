@@ -190,7 +190,11 @@ jobs:
           if ! python3 -c 'import json,os,sys; sys.exit(0 if any(c["id"] == os.environ["CUSTOMER"] and "advfabSnapshot" in c for c in json.load(open("customers/customers.json"))["customers"]) else 1)'; then
             echo "opted=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          test "$(kubectl auth can-i get configmap/advfab-public-snapshot -n kube-system)" = yes
+          if [ "$(kubectl auth can-i get configmap/advfab-public-snapshot -n kube-system || true)" != yes ]; then
+            echo "::notice::AdvFab snapshot opted in but not provisioned in the cluster yet; skipped"
+            echo "AdvFab snapshot: not provisioned yet" >> "$GITHUB_STEP_SUMMARY"
+            echo "opted=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           test "$(kubectl auth can-i patch configmap/advfab-public-snapshot -n kube-system)" = no
           test "$(kubectl auth can-i list networkpathassessments.networking.advfab.org)" = no
           mkdir -p "$RUNNER_TEMP/advfab"

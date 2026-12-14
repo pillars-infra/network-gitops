@@ -106,3 +106,12 @@ def test_cluster_grant_is_read_only_and_reporter_reads_one_configmap():
         assert "../../advfab-snapshot" in overlay["components"]
         targets = {p["target"]["name"] for p in overlay["patches"]}
         assert {"advfab-public-snapshot-reader", "advfab-public-snapshot"} <= targets
+
+
+def test_workflow_skips_unprovisioned_cluster_but_keeps_boundary_checks():
+    import pathlib
+    wf = pathlib.Path(__file__).resolve().parents[1].joinpath('.github/workflows/customer-usage.yml').read_text()
+    step = wf.split('id: advfab', 1)[1].split('- uses:', 1)[0]
+    assert 'not provisioned' in step and 'opted=false' in step
+    assert 'can-i patch configmap/advfab-public-snapshot -n kube-system)" = no' in step
+    assert 'can-i list networkpathassessments.networking.advfab.org)" = no' in step
