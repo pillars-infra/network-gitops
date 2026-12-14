@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources: [snapshot.yaml]
+configMapGenerator:
+  - name: advfab-public-snapshot-projector
+    namespace: kube-system
+    files: [projector.py]
+    options: {disableNameSuffixHash: true, labels: {app.kubernetes.io/part-of: pillars}}

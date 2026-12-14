@@ -133,6 +133,9 @@
             ]
           }
         ]
+      },
+      "advfabSnapshot": {
+        "staleAfterHours": 6
       }
     },
     {
