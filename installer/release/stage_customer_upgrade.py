@@ -115,10 +115,15 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mount-for")
     mode.add_argument("--promote-revision")
-    parser.add_argument("--atlantic-session", action="store_true",
+    product = parser.add_mutually_exclusive_group()
+    product.add_argument("--publicedge-decision-host")
+    product.add_argument("--atlantic-session", action="store_true",
                         help="use reviewed Atlantic resources.yaml as manifest in Atlantic custody")
     args = parser.parse_args()
     transition = prepare
+    if args.publicedge_decision_host is not None:
+        from prepare_publicedge_api import installation_transition
+        transition = installation_transition(args.publicedge_decision_host)
     if args.atlantic_session:
         from atlantic_session_repair import prepare_session
         transition = prepare_session

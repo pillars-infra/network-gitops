@@ -34,7 +34,42 @@ pub fn validate_recipe(v:&Value)->Result<Recipe>{
  }
  for s in &r.existing_secret_refs{ensure!(safe_name(&s.namespace)&&safe_name(&s.name)&&!s.uid.is_empty()&&!s.keys.is_empty()&&s.keys.iter().all(|k|!k.is_empty()&&k.bytes().all(|c|c.is_ascii_alphanumeric()||b"-._".contains(&c))),"invalid existing Secret reference")}Ok(r)
 }
+// Introducing a verifier is a separate, plan-bound transaction. No general
+// authority to add environment variables or change an existing issuer.
+fn verifier_transition(old: &Recipe, new: &Recipe) -> Result<bool> {
+    let mut expected = serde_json::to_value(old)?;
+    for (index, (a, b)) in old.resources.iter().zip(&new.resources).enumerate() {
+        if a.ownership != "infra-managed" || a.retain || a.expected_uid.is_empty()
+            || a.document["kind"] != "Deployment" || a.document["apiVersion"] != "apps/v1"
+            || a.document["metadata"]["name"] != "pillars-network-publicedge-api" {
+            continue;
+        }
+        let ns = a.document["metadata"]["namespace"].as_str().context("missing namespace")?;
+        ensure!(a.path == format!("/apis/apps/v1/namespaces/{ns}/deployments/pillars-network-publicedge-api"), "unexpected PublicEdge target");
+        let path = "/spec/template/spec/containers/0";
+        let Some(container) = a.document.pointer(path) else { continue };
+        if container["name"] != "api" || container.get("env").is_some()
+            || container["image"] != "ghcr.io/pillars-infra/public-edge-manager-api@sha256:25182883241434b019cf5fce83885a8a5829d0729f98e162ae694106b556f855" {
+            continue;
+        }
+        let Some(env) = b.document.pointer(&format!("{path}/env")) else { continue };
+        let url = env[0]["value"].as_str().context("missing decision URL")?;
+        let host = url.strip_prefix("https://")
+            .and_then(|s| s.strip_suffix("/internal/v1/installation/decision"))
+            .context("expected HTTPS decision route")?;
+        ensure!(host.len() <= 253 && host.contains('.') && host.split('.').all(|part| {
+            !part.is_empty() && part.len() <= 63 && !part.starts_with('-') && !part.ends_with('-')
+                && part.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        }), "invalid verifier hostname");
+        expected["resources"][index]["document"].pointer_mut(path).unwrap()["env"] =
+            serde_json::json!([{"name":"PUBLICEDGE_INSTALLATION_DECISION_URL","value":url}]);
+        ensure!(expected == serde_json::to_value(new)?, "verifier must be the only change");
+        return Ok(true);
+    }
+    Ok(false)
+}
 pub fn validate_transition(old:&Recipe,new:&Recipe)->Result<()>{
+ if verifier_transition(old,new)? { validate_recipe(&serde_json::to_value(new)?)?; return Ok(()) }
  // A policy-only amendment must commit before any newly authorized value changes.
  // Comparing complete normalized recipes binds graph, order, identity and all data.
  if old.resources.iter().zip(&new.resources).any(|(a,b)| a.upgrade_pointers!=b.upgrade_pointers) {
@@ -93,3 +128,30 @@ mod deployment_revision_tests {
 #[cfg(test)]
 #[path = "customer_policy_tests.rs"]
 mod policy_tests;
+
+#[test]
+fn installation_changes_only_the_approved_verifier() {
+    use serde_json::json;
+    let name = "pillars-network-publicedge-api";
+    let raw = json!({"schemaVersion":1,"kind":"CustomerNetworkRecipe","fieldManager":"pillars-installer",
+        "targetUID":"customer","existingSecretRefs":[],"resources":[{"id":"api",
+        "path":format!("/apis/apps/v1/namespaces/network/deployments/{name}"),
+        "ownership":"infra-managed","retain":false,"expectedUID":"instance","upgradePointers":[],
+        "document":{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"namespace":"network","name":name},
+        "spec":{"template":{"spec":{"containers":[{"name":"api","image":"ghcr.io/pillars-infra/public-edge-manager-api@sha256:25182883241434b019cf5fce83885a8a5829d0729f98e162ae694106b556f855"}]}}}}}]});
+    let old = validate_recipe(&raw).unwrap();
+    let mut new = old.clone();
+    let route = "https://auth.example.org/internal/v1/installation/decision";
+    new.resources[0].document["spec"]["template"]["spec"]["containers"][0]["env"] =
+        json!([{"name":"PUBLICEDGE_INSTALLATION_DECISION_URL","value":route}]);
+    validate_transition(&old, &new).unwrap();
+    let mut drift = new.clone();
+    drift.resources[0].document["spec"]["replicas"] = json!(3);
+    assert!(validate_transition(&old,&drift).is_err());
+    for binding in [json!({"name":"OTHER","value":route}),
+                    json!({"name":"PUBLICEDGE_INSTALLATION_DECISION_URL","value":"http://other.example.org"}),
+                    json!({"name":"PUBLICEDGE_INSTALLATION_DECISION_URL","value":route,"valueFrom":{}})] {
+        new.resources[0].document["spec"]["template"]["spec"]["containers"][0]["env"][0]=binding;
+        assert!(validate_transition(&old,&new).is_err());
+    }
+}

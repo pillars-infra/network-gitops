@@ -9,6 +9,28 @@ from stage_customer_upgrade import encode, digest, stage, publish, mount_revisio
 
 
 class CustomerTransition(unittest.TestCase):
+    def test_api_verifier_stages(self):
+        import prepare_publicedge_api as api
+        manifest = encode({"images":{"api":api.REPO + "f"*64}})
+        prepare = api.installation_transition("auth.example.org")
+        resource = dict(ownership="infra-managed", expectedUID="live", retain=False, upgradePointers=[],
+            path="/apis/apps/v1/namespaces/network/deployments/" + api.NAME,
+            document=dict(kind="Deployment", apiVersion="apps/v1", metadata=dict(name=api.NAME,namespace="network"),
+            spec=dict(template=dict(spec=dict(containers=[dict(name="api",image=api.BASE)])))))
+        recipe = dict(targetUID="one",kind="CustomerNetworkRecipe",schemaVersion=1,
+                      fieldManager="pillars-installer",resources=[resource])
+        with patch.object(api,"MANIFEST",digest(manifest)[7:]):
+            for expected in ("policy-only","api-image","installation-verifier"):
+                phase,recipe=prepare(recipe,"one",manifest)
+                self.assertEqual(phase,expected)
+            with self.assertRaises(ValueError):
+                prepare(recipe,"one",manifest)
+            with self.assertRaises(ValueError):
+                prepare(recipe,"two",manifest)
+        self.assertEqual(resource["upgradePointers"],[])
+        with self.assertRaises(ValueError):
+            api.installation_transition("auth.example.org/redirect")
+
     def test_separate_commits(self):
         image = "ghcr.io/example/edge@sha256:" + "a" * 64
         manifest = encode(dict(artifacts=[dict(id="controller-image", reference=image)]))
