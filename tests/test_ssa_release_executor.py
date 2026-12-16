@@ -755,4 +755,32 @@ def test_daemonset_old_available_pods_do_not_prove_rollout(updated, expected):
             'metadata': {'name': 'public-edge-manager', 'namespace': 'regional-routing'}}
     healthy, reason = executor.Executor(runner=runner).healthy(item)
     assert healthy is expected
-    assert reason == 'daemon rollout incomplete'
+    assert reason == ('healthy' if expected else 'daemon rollout incomplete')
+
+
+def test_updated_daemon_pods_must_also_be_available():
+    runner = Runner(live={'metadata': {'generation': 2}, 'spec': {}, 'status': {
+        'observedGeneration': 2, 'desiredNumberScheduled': 2,
+        'numberAvailable': 1, 'updatedNumberScheduled': 2}})
+    item = {'apiVersion': 'apps/v1', 'kind': 'DaemonSet',
+            'metadata': {'name': 'example', 'namespace': 'example'}}
+    assert executor.Executor(runner=runner).healthy(item) == (False, 'updated daemon pods unavailable')
+
+
+@pytest.mark.parametrize('verb,failures,attempts', [('get', 1, 2), ('get', 3, 3), ('patch', 1, 1)])
+def test_untrusted_issuer_retries_only_verified_get(verb, failures, attempts):
+    calls, delays = [], []
+    def run(argv, **kwargs):
+        calls.append(list(argv))
+        if len(calls) <= failures:
+            return subprocess.CompletedProcess(argv, 1, '', 'x509: certificate signed by unknown authority')
+        return subprocess.CompletedProcess(argv, 0, 'ok', '')
+    instance = executor.Executor(runner=run, sleeper=delays.append)
+    argv = ['kubectl', verb, 'configmap', 'example']
+    if failures >= attempts:
+        with pytest.raises(executor.Rejected, match='unknown authority'):
+            instance.command(argv)
+    else:
+        assert instance.command(argv).stdout == 'ok'
+    assert calls == [argv] * attempts
+    assert delays == [1, 2][:attempts-1]
