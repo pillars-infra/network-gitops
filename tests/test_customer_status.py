@@ -239,3 +239,14 @@ def test_disabled_reporting_never_observes_customer_or_claims_applied(monkeypatc
     assert value['customers'][0]['state'] == 'off'
     assert value['customers'][0]['runtime']['report'] is None
     assert value['customers'][0]['legacyDelivery']['state'] == 'delivered'
+
+
+def test_readme_only_shows_current_customer_badges():
+    for filename in ('README.md', 'README.zh.md'):
+        text = (ROOT / filename).read_text()
+        assert 'Migration history' not in text and '迁移历史' not in text
+        assert '-delivery.json' not in text and '/badge.svg' not in text
+        assert text.count('img.shields.io/') == 4
+        for customer in ('re8ch', 'atlantic'):
+            for metric in ('native', 'usage'):
+                assert f'customer-status%2F{customer}-{metric}.json' in text
