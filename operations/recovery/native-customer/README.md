@@ -4,6 +4,24 @@ Use only after the customer explicitly authorizes native delivery and the origin
 writers have completed their handoff. Preserve private artifacts and checkpoints.
 Customer UIDs, credentials, topology and rendered units stay in private custody.
 
+## Discover the installed customer
+
+On the existing customer execution host, run `python3 discover.py` from
+this directory with read access to the protected installation. It reads
+the effective systemd command without invoking it, compares the recipe,
+catalog, target, installation record UID and plan with the latest receipt,
+and checks the timer. A running job does not count as a completed apply.
+An inactive timer, incomplete receipt or mismatch gives a nonzero exit.
+
+Use `--local-paths` only at the private operator console to locate the
+installer, config, recipe, catalog and receipt. Never paste this output in
+issues. To check the active installation record as well, pipe the authorized
+customer's JSON read of ConfigMap `kube-system/pillars-network-installation`
+to `discover.py --record-stdin`. A local match alone says nothing about the
+live record or packet delivery. No kubeconfig, tokens or commands are printed.
+
+## Recovery
+
 For an existing worker whose active CRI CNI configuration already selects Cilium
 but has lost its Cilium DaemonSet selector label, first verify the CRI's actual
 configuration directory, absence of another active primary CNI, kernel/BPF and
