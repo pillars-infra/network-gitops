@@ -247,10 +247,7 @@ jobs:
           token="$(jq -r .value "$RUNNER_TEMP/oidc.json")"; echo "::add-mask::$token"; rm "$RUNNER_TEMP/oidc.json"
           export KUBECONFIG="$RUNNER_TEMP/network.kubeconfig"
           EXECUTOR_TOKEN="$token" python customers/report_transport.py
-          test "$(kubectl auth can-i get configmap/pillars-network-flows -n kube-system)" = yes
-          for denied in 'get secrets -A' 'list pods -A' 'list configmaps -n kube-system' 'get configmap/unrelated-report-probe -n kube-system' 'patch configmap/pillars-network-flows -n kube-system' 'get services --subresource=proxy -A' 'impersonate users'; do
-            read -r -a request <<<"$denied"; test "$(kubectl auth can-i "${request[@]}")" = no
-          done
+          python customers/flow_permissions.py
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
       - name: Summarize flows (re-validated against the public allowlist)
         env:
