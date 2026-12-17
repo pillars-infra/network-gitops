@@ -1,3 +1,18 @@
+## Identify the active writer
+
+Use signed commits and reviewed pull requests. Pin release artifacts by digest.
+Keep credentials and decrypted customer data out of Git.
+
+Check the installation record and resource ownership before delivery. For
+[customer-owned resources](../installer/CUSTOMER.md), use the approved native
+recipe and installer. [Locate the customer installation](../operations/recovery/native-customer/README.md)
+and verify its committed revision. An adoption handoff keeps the previous
+writer suspended. Never clear it to force a deployment.
+
+For resources still owned by a reviewed ReleaseContract, use the bounded
+cloud SSA workflow for the named cluster. Stop if ownership is unclear.
+Verify workload health and consumer behavior separately from the apply receipt.
+
 ## Customer deployments
 
 | Customer | Last successful native apply | Usage |
