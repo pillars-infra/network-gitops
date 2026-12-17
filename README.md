@@ -6,7 +6,7 @@ Manage ingress and DNS with PublicEdge, connect services across clusters with Am
 
 [Open installation center](https://pillars-infra.github.io/network-gitops/) · [Example configuration](site/management.example.json) · [Delivery and status](docs/delivery.md)
 
-Run the installer in your environment. Use the product APIs for daily operations. Scheduled checks only observe state. Installation and upgrades require a selected version and customer authorization.
+Run the installer in your environment. [Locate an existing installation](operations/recovery/native-customer/README.md#discover-the-installed-customer). Use the product APIs for daily operations. Scheduled checks only observe state. Installation and upgrades require a selected version and customer authorization.
 
 [Releases and attestations](https://github.com/pillars-infra/network-gitops/releases) · [Wiki](https://github.com/pillars-infra/network-gitops/wiki) · [Discussions](https://github.com/pillars-infra/network-gitops/discussions)
 
