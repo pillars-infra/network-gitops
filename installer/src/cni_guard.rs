@@ -13,6 +13,9 @@ fn family(v:&str)->Option<&'static str>{
  else if s=="kube-router"{Some("kube-router")}else{None}
 }
 pub fn check(daemonsets:&Value,nodes:&Value,target:&str)->Result<()>{
+ for node in nodes["items"].as_array().context("Node inventory absent")?{
+  ensure!(node["metadata"]["annotations"].get("flannel.alpha.coreos.com/backend-type").is_none(),"foreign CNI detected (flannel); migrate explicitly before continuing");
+ }
  let sets=daemonsets["items"].as_array().context("DaemonSet inventory absent; CNI eligibility cannot be established")?;
  let mut owned_cilium=false;
  for ds in sets{
@@ -42,4 +45,32 @@ pub fn check(daemonsets:&Value,nodes:&Value,target:&str)->Result<()>{
   let mut conflict=ds("kube-flannel-ds",true);conflict["metadata"]["labels"]=json!({"app":"cilium"});assert!(check(&json!({"items":[ds("cilium",true),conflict]}),&nodes(true),"owner").is_err());
   let mut v=ds("custom-agent",false);v["metadata"]["labels"]=json!({"k8s-app":"calico-node"});assert!(check(&json!({"items":[v]}),&nodes(false),"owner").is_err());
  }
+}
+
+fn customer_inventory(sets:&Value,nodes:&Value,target:&str)->Result<()> {
+    check(sets,nodes,target)?;
+    ensure!(nodes["items"].as_array().is_some_and(|a|!a.is_empty()),"no nodes");
+    ensure!(sets["items"].as_array().is_some_and(|a|a.iter().any(|d|
+        d["metadata"]["name"]=="cilium" && d["metadata"]["namespace"]=="kube-system"
+        && d["metadata"]["deletionTimestamp"].is_null()
+    )), "missing owned kube-system/cilium; bootstrap the foundation first");
+    Ok(())
+}
+
+pub async fn verify_customer(p:&crate::Plan)->Result<()> {
+    let nodes=crate::request(p,reqwest::Method::GET,"/api/v1/nodes",None).await?;
+    let sets=crate::request(p,reqwest::Method::GET,"/apis/apps/v1/daemonsets",None).await?;
+    customer_inventory(&sets,&nodes,&p.target)
+}
+
+#[test]
+fn customer_requires_owned_cilium_even_before_ready() {
+    use serde_json::json;
+    let mut nodes=json!({"items":[{}]});
+    let sets=json!({"items":[{"metadata":{"name":"cilium","namespace":"kube-system","annotations":{"infra.pillars.io/installation":"a"}}}]});
+    assert!(customer_inventory(&json!({"items":[]}),&nodes,"a").is_err());
+    assert!(customer_inventory(&sets,&nodes,"a").is_ok());
+    assert!(customer_inventory(&sets,&nodes,"b").is_err());
+    nodes["items"][0]["metadata"]=json!({"annotations":{"flannel.alpha.coreos.com/backend-type":"wireguard-native"}});
+    assert!(customer_inventory(&sets,&nodes,"a").unwrap_err().to_string().contains("flannel"));
 }
