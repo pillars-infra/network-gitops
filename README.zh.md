@@ -17,24 +17,6 @@
 | RE8CH | [![RE8CH 原生回执](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-native.json)](https://pillars-infra.github.io/network-gitops/zh.html) | [![RE8CH 用量](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](customers/USAGE.md) |
 | Atlantic | [![Atlantic 原生回执](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-native.json)](https://pillars-infra.github.io/network-gitops/zh.html) | [![Atlantic 用量](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-usage.json)](customers/USAGE.md) |
 
-<details>
-<summary>迁移历史</summary>
-
-| 客户 | 旧交付方式 |
-| --- | --- |
-| RE8CH | [![RE8CH 旧交付](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-delivery.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml) |
-| Atlantic | [![Atlantic 旧交付](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fatlantic-delivery.json)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml) |
-
-</details>
-
 “原生”一列记录最近一次成功的应用，不代表之后的尝试结果或当前工作负载健康。公开的只有[声明过的粗粒度用量摘要](customers/USAGE.md)。客户清单见 [`customers/customers.json`](customers/customers.json)。
-
-<!-- gitops-status:start -->
-[![Reconcile](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml/badge.svg?branch=main)](https://github.com/pillars-infra/network-gitops/actions/workflows/networking-reconcile.yml?query=branch%3Amain)
-[![Contract validation](https://github.com/pillars-infra/network-gitops/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/pillars-infra/network-gitops/actions/workflows/validate.yml?query=branch%3Amain)
-
-徽章只反映最近一次 workflow 的结果，不代表整个域的健康状态。请查看该次运行声明的范围、
-已接受的 digest、SSA 结果，以及单独记录的运行时观测。
-<!-- gitops-status:end -->
 
 [长期产品建设与外部接入验收指标](docs/hybrid-acceptance.zh.md)
