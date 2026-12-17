@@ -29,8 +29,10 @@ spec:
     - core/Service
     - core/ServiceAccount
     - gateway.networking.k8s.io/HTTPRoute
+    - networking.k8s.io/Ingress
     objectNames:
     - advfab-public-api
+    - advfab-public-api-dns
     - external-dns-advfab
     forceConflictObjects:
     - apps/Deployment/advfab-system/advfab-public-api
@@ -40,8 +42,9 @@ spec:
     - core/ServiceAccount/advfab-system/advfab-public-api
     - core/ServiceAccount/advfab-system/external-dns-advfab
     - gateway.networking.k8s.io/HTTPRoute/advfab-system/advfab-public-api
+    - networking.k8s.io/Ingress/advfab-system/advfab-public-api-dns
   inventory:
-    digest: sha256:87c76daafcfc435047e41602f8e39bbf22026329b0bb90ab05bb8b9ed31696ad
+    digest: sha256:ec01ade49fa4c5b3b6a1e0e25b7e5b6f6552caa51a9c0ec11234dba0d67a1e85
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300

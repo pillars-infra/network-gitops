@@ -79,7 +79,8 @@ metadata:
 spec:
   parentRefs:
     - {name: re8ch-gateway-canary, namespace: kube-system, sectionName: service-wildcard-https}
-  hostnames: [advfab.service.re8ch.com]
+    - {name: re8ch-gateway-canary, namespace: kube-system, sectionName: api-advfab-https}
+  hostnames: [advfab.service.re8ch.com, api.advfab.org]
   rules:
     - matches:
         - path: {type: Exact, value: /v1/snapshot.json}
@@ -238,3 +239,26 @@ data:
 
     if __name__ == '__main__':
         main()
+---
+# DNS only: advfab's external-dns publishes api.advfab.org (Cloudflare proxied);
+# traffic lands on the re8ch-gateway-canary api-advfab-https listener.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: advfab-public-api-dns
+  namespace: advfab-system
+  labels: {networking.advfab.org/dns-authority: public-edge}
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: api.advfab.org
+    external-dns.alpha.kubernetes.io/target: 223.159.210.222
+    external-dns.alpha.kubernetes.io/cloudflare-proxied: 'true'
+    external-dns.alpha.kubernetes.io/ttl: '1'
+spec:
+  ingressClassName: external-dns-only
+  rules:
+    - host: api.advfab.org
+      http:
+        paths:
+          - path: /v1/snapshot.json
+            pathType: Exact
+            backend: {service: {name: advfab-public-api, port: {number: 80}}}

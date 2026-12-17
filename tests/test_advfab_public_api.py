@@ -105,6 +105,11 @@ def test_manifests_are_list_only_pinned_hardened_and_routed_to_one_path():
     assert "@sha256:" in container["image"] and pod["securityContext"]["runAsNonRoot"]
     assert container["securityContext"]["readOnlyRootFilesystem"] and container["securityContext"]["capabilities"]["drop"] == ["ALL"]
     route = docs[("HTTPRoute", "advfab-public-api")]["spec"]
-    assert route["hostnames"] == ["advfab.service.re8ch.com"]
+    assert route["hostnames"] == ["advfab.service.re8ch.com", "api.advfab.org"]
+    assert {r["sectionName"] for r in route["parentRefs"]} == {"service-wildcard-https", "api-advfab-https"}
+    dns = docs[("Ingress", "advfab-public-api-dns")]
+    assert dns["spec"]["ingressClassName"] == "external-dns-only"
+    assert dns["metadata"]["labels"] == {"networking.advfab.org/dns-authority": "public-edge"}
+    assert dns["metadata"]["annotations"]["external-dns.alpha.kubernetes.io/hostname"] == "api.advfab.org"
     assert route["rules"][0]["matches"] == [{"path": {"type": "Exact", "value": "/v1/snapshot.json"}}]
     assert "advfab-public-api" in yaml.safe_load((ROOT / "clusters/re8ch/kustomization.yaml").read_text())["resources"]
