@@ -6,6 +6,7 @@ resources:
   - r640-cilium-datapath.yaml
   - resources.yaml
   - kube-api-public.yaml
+  - advfab-public-api
   - kube-api-observer-proxy.yaml
   - kube-api-overseas-relay.yaml
   - kube-api-overseas-relay-upstream.enc.yaml

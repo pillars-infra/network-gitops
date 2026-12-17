@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources: [../../base]
-components: [../../network, ../../flows, ../../advfab-snapshot]
+components: [../../network, ../../flows]
 patches:
   - target: {kind: ClusterRoleBinding, name: pillars-usage-reader}
     patch: |-
@@ -28,13 +28,3 @@ patches:
       - op: replace
         path: /subjects/0/name
         value: pillars-customer-report:re8ch
-  - target: {kind: RoleBinding, name: advfab-public-snapshot-reader}
-    patch: |-
-      - op: replace
-        path: /subjects/0/name
-        value: pillars-customer-report:re8ch
-  - target: {kind: CronJob, name: advfab-public-snapshot}
-    patch: |-
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/containers/0/env/0/value
-        value: re8ch-k3s
