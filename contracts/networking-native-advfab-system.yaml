@@ -25,14 +25,23 @@ spec:
     fieldManager: re8ch-release/networking-native-advfab-system
     resources:
     - apps/Deployment
+    - core/ConfigMap
+    - core/Service
     - core/ServiceAccount
+    - gateway.networking.k8s.io/HTTPRoute
     objectNames:
+    - advfab-public-api
     - external-dns-advfab
     forceConflictObjects:
+    - apps/Deployment/advfab-system/advfab-public-api
     - apps/Deployment/advfab-system/external-dns-advfab
+    - core/ConfigMap/advfab-system/advfab-public-api
+    - core/Service/advfab-system/advfab-public-api
+    - core/ServiceAccount/advfab-system/advfab-public-api
     - core/ServiceAccount/advfab-system/external-dns-advfab
+    - gateway.networking.k8s.io/HTTPRoute/advfab-system/advfab-public-api
   inventory:
-    digest: sha256:24638993a5d018777ca38717a11b270862dfc0a784a38714e0726c27ab5c73f4
+    digest: sha256:87c76daafcfc435047e41602f8e39bbf22026329b0bb90ab05bb8b9ed31696ad
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300

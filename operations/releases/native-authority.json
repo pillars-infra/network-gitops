@@ -9,8 +9,13 @@
       "contract": "contracts/networking-native-advfab-system.yaml",
       "namespace": "advfab-system",
       "inventory": [
+        "apps/Deployment/advfab-system/advfab-public-api",
         "apps/Deployment/advfab-system/external-dns-advfab",
-        "core/ServiceAccount/advfab-system/external-dns-advfab"
+        "core/ConfigMap/advfab-system/advfab-public-api",
+        "core/Service/advfab-system/advfab-public-api",
+        "core/ServiceAccount/advfab-system/advfab-public-api",
+        "core/ServiceAccount/advfab-system/external-dns-advfab",
+        "gateway.networking.k8s.io/HTTPRoute/advfab-system/advfab-public-api"
       ],
       "rules": [
         {
@@ -21,7 +26,23 @@
             "deployments"
           ],
           "resourceNames": [
+            "advfab-public-api",
             "external-dns-advfab"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "resourceNames": [
+            "advfab-public-api"
           ],
           "verbs": [
             "get",
@@ -36,7 +57,38 @@
             "serviceaccounts"
           ],
           "resourceNames": [
+            "advfab-public-api",
             "external-dns-advfab"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "services"
+          ],
+          "resourceNames": [
+            "advfab-public-api"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "gateway.networking.k8s.io"
+          ],
+          "resources": [
+            "httproutes"
+          ],
+          "resourceNames": [
+            "advfab-public-api"
           ],
           "verbs": [
             "get",
@@ -2502,6 +2554,47 @@
     },
     {
       "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "ClusterRole",
+      "metadata": {
+        "name": "advfab-public-api"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            "networking.advfab.org"
+          ],
+          "resources": [
+            "networkpathassessments",
+            "tradeofftriangles",
+            "networkobservationepisodes"
+          ],
+          "verbs": [
+            "list"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "ClusterRoleBinding",
+      "metadata": {
+        "name": "advfab-public-api"
+      },
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "ClusterRole",
+        "name": "advfab-public-api"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "advfab-public-api",
+          "namespace": "advfab-system"
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
       "kind": "Role",
       "metadata": {
         "name": "networking-cloud-platform-exact-proxy",
@@ -3386,6 +3479,14 @@
     {
       "identity": "helm.toolkit.fluxcd.io/HelmRelease/flux-network-system/public-edge-manager",
       "reason": "cloud-helm-render"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/ClusterRole/_/advfab-public-api",
+      "reason": "platform-bootstrap-rbac"
+    },
+    {
+      "identity": "rbac.authorization.k8s.io/ClusterRoleBinding/_/advfab-public-api",
+      "reason": "platform-bootstrap-rbac"
     },
     {
       "identity": "rbac.authorization.k8s.io/Role/ai-operations/networking-cloud-platform-exact-proxy",

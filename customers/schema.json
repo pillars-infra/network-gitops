@@ -244,21 +244,6 @@
                 }
               }
             }
-          },
-          "advfabSnapshot": {
-            "type": "object",
-            "required": [
-              "staleAfterHours"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "staleAfterHours": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 168
-              }
-            },
-            "description": "Opt-in public AdvFab field snapshot (customers/access/advfab-snapshot), published to customer-network/advfab-snapshot.json."
           }
         }
       }

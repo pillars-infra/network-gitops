@@ -123,20 +123,3 @@ namespaces, node names and full IPs stay in the cluster. The reporting
 identity can only `get` that one ConfigMap; the `flows` job of
 `customer-usage` re-validates every field (`customers/flows_report.py`) and
 Pages publishes a rolling 7-day `customer-network/flows.json`.
-
-## Opt-in public AdvFab snapshot
-
-Customers that publish an Advanced Fabric field snapshot (advfab.org
-`/snapshot/`) apply the `customers/access/advfab-snapshot` component and set
-`advfabSnapshot.staleAfterHours` in `customers.json`. A CronJob in
-`kube-system` (twice an hour) can only `list` the three cluster-scoped
-`networking.advfab.org` resources and `patch` one ConfigMap,
-`kube-system/advfab-public-snapshot`. It writes opaque 12-hex ids
-(SHA-256 of a fixed prefix and the object name), states, counts and
-second-precision UTC times; names, nodes, addresses and paths stay in the
-cluster. The reporting identity can only `get` that ConfigMap; the `advfab`
-step of `customer-usage` re-validates every field
-(`customers/advfab_snapshot.py`) and Pages publishes
-`customer-network/advfab-snapshot.json`, which the advfab.org build fetches and
-validates again. Remove the component to opt out; the site keeps its last
-committed snapshot.

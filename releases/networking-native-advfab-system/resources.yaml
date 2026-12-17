@@ -2,6 +2,80 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
+    app.kubernetes.io/name: advfab-public-api
+  name: advfab-public-api
+  namespace: advfab-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: advfab-public-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: advfab-public-api
+    spec:
+      containers:
+      - command:
+        - python3
+        - -I
+        - /app/server.py
+        env:
+        - name: CLUSTER_ID
+          value: re8ch-k3s
+        - name: CACHE_SECONDS
+          value: '60'
+        - name: ALLOWED_ORIGINS
+          value: https://advfab.org,https://www.advfab.org
+        - name: PYTHONDONTWRITEBYTECODE
+          value: '1'
+        image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 30
+        name: api
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 500m
+            memory: 256Mi
+          requests:
+            cpu: 20m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /app
+          name: app
+          readOnly: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: advfab-public-api
+      volumes:
+      - configMap:
+          name: advfab-public-api
+        name: app
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
     app.kubernetes.io/instance: advfab-public-edge
     app.kubernetes.io/name: external-dns
   name: external-dns-advfab
@@ -71,7 +145,143 @@ spec:
       serviceAccountName: external-dns-advfab
 ---
 apiVersion: v1
+data:
+  server.py: "#!/usr/bin/env python3\n\"\"\"Live public AdvFab field view for advfab.org/snapshot/.\n\
+    \nLists the Advanced Fabric evidence resources with a list-only identity and\n\
+    serves only counts, states, booleans, second-precision times and\ndomain-separated\
+    \ SHA-256 fingerprints. Raw objects never leave the pod.\n\"\"\"\nimport collections,\
+    \ datetime as dt, hashlib, http.server, json, os, ssl, threading, time, urllib.parse,\
+    \ urllib.request\n\nGROUP = '/apis/networking.advfab.org/v1alpha1'\nDOMAIN = 'advfab.org/public-v1'\n\
+    SA = '/var/run/secrets/kubernetes.io/serviceaccount'\n\n\ndef fingerprint(identifier):\n\
+    \    return hashlib.sha256(f'{DOMAIN}\\0{identifier}'.encode()).hexdigest()[:12]\n\
+    \n\ndef seconds(value):\n    # Second precision: fractional seconds would trip\
+    \ the site's private-address filter (e.g. \":10.5\").\n    if not value:\n   \
+    \     return None\n    parsed = dt.datetime.fromisoformat(str(value).replace('Z',\
+    \ '+00:00'))\n    return parsed.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n\
+    \n\ndef project(assessments, triangles, episodes, cluster, now):\n    rows = []\n\
+    \    for item in assessments:\n        status = item.get('status') or {}\n   \
+    \     ready = status.get('nodeReady')\n        rows.append({'id': fingerprint(item['metadata']['name']),\
+    \ 'state': str(status.get('state') or 'Unknown'),\n                     'nodeReady':\
+    \ ready if isinstance(ready, bool) else None,\n                     'pathEvidence':\
+    \ len(status.get('pathEvidence') or {}),\n                     'evidenceRefs':\
+    \ len(status.get('evidenceRefs') or []),\n                     'observedAt': seconds(status.get('observedAt'))})\n\
+    \    rows.sort(key=lambda r: r['id'])\n    tris = sorted(({'id': fingerprint(t['metadata']['name']),\
+    \ 'state': str((t.get('status') or {}).get('state') or 'Unknown'),\n         \
+    \           'vertices': len((t.get('status') or {}).get('vertices') or []),\n\
+    \                    'edges': len((t.get('status') or {}).get('edges') or []),\n\
+    \                    'missingEvidence': len((t.get('status') or {}).get('missingEvidence')\
+    \ or [])} for t in triangles),\n                  key=lambda t: t['id'])\n   \
+    \ episode_states = collections.Counter(str((e.get('status') or {}).get('state')\
+    \ or 'unknown') for e in episodes)\n    nodes = [r['nodeReady'] for r in rows\
+    \ if r['nodeReady'] is not None]\n    return {\n        'schemaVersion': '1.0.0',\n\
+    \        'generatedAt': now.astimezone(dt.timezone.utc).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ'),\n\
+    \        'privacy': {'method': 'SHA-256', 'domain': DOMAIN, 'digestLength': 12,\
+    \ 'rawIdentifiersPublished': False},\n        'source': {'cluster': fingerprint(cluster),\
+    \ 'api': 'networking.advfab.org', 'headlampView': 'Advanced Fabric'},\n      \
+    \  'totals': {'pathAssessments': len(rows), 'tradeoffTriangles': len(tris),\n\
+    \                   'observationEpisodes': {'returned': len(episodes), 'capped':\
+    \ False}},\n        'stateDistribution': {'pathAssessments': dict(collections.Counter(r['state']\
+    \ for r in rows).most_common()),\n                              'tradeoffTriangles':\
+    \ dict(collections.Counter(t['state'] for t in tris).most_common()),\n       \
+    \                       'observationEpisodes': dict(episode_states.most_common())},\n\
+    \        'nodeReadiness': {'true': sum(nodes), 'false': len(nodes) - sum(nodes)},\n\
+    \        'pathAssessments': rows,\n        'triangles': tris,\n    }\n\n\ndef\
+    \ kube(path):\n    ctx = ssl.create_default_context(cafile=f'{SA}/ca.crt')\n \
+    \   api = f\"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ['KUBERNETES_SERVICE_PORT']}\"\
+    \n    request = urllib.request.Request(api + path, headers={'Authorization': 'Bearer\
+    \ ' + open(f'{SA}/token').read().strip()})\n    with urllib.request.urlopen(request,\
+    \ context=ctx, timeout=20) as response:\n        return json.load(response)\n\n\
+    \ndef list_all(resource):\n    items, token = [], ''\n    while True:\n      \
+    \  query = urllib.parse.urlencode({'limit': 500, **({'continue': token} if token\
+    \ else {})})\n        page = kube(f'{GROUP}/{resource}?{query}')\n        items\
+    \ += page.get('items', [])\n        token = page.get('metadata', {}).get('continue')\n\
+    \        if not token:\n            return items\n\n\nclass Cache:\n    \"\"\"\
+    One shared projection, refreshed at most every TTL seconds, so public\n    request\
+    \ volume never turns into API-server load.\"\"\"\n\n    def __init__(self, build,\
+    \ ttl, clock=time.monotonic):\n        self.build, self.ttl, self.clock = build,\
+    \ ttl, clock\n        self.lock, self.body, self.at = threading.Lock(), None,\
+    \ None\n\n    def get(self):\n        with self.lock:\n            if self.body\
+    \ is None or self.clock() - self.at >= self.ttl:\n                try:\n     \
+    \               self.body, self.at = json.dumps(self.build(), separators=(',',\
+    \ ':')).encode(), self.clock()\n                except Exception as error:  #\
+    \ Keep serving the last good view; never leak the error text.\n              \
+    \      print('refresh failed:', type(error).__name__, flush=True)\n          \
+    \          if self.body is None:\n                        return None\n      \
+    \      return self.body\n\n\ndef handler(cache, origins):\n    class Handler(http.server.BaseHTTPRequestHandler):\n\
+    \        server_version, sys_version = 'advfab-public', ''\n\n        def send(self,\
+    \ code, body, kind='application/json'):\n            self.send_response(code)\n\
+    \            self.send_header('Content-Type', kind)\n            self.send_header('Cache-Control',\
+    \ f'public, max-age={cache.ttl}' if code == 200 else 'no-store')\n           \
+    \ self.send_header('X-Content-Type-Options', 'nosniff')\n            origin =\
+    \ self.headers.get('Origin')\n            if origin in origins:\n            \
+    \    self.send_header('Access-Control-Allow-Origin', origin)\n               \
+    \ self.send_header('Vary', 'Origin')\n            self.send_header('Content-Length',\
+    \ str(len(body)))\n            self.end_headers()\n            if self.command\
+    \ != 'HEAD':\n                self.wfile.write(body)\n\n        def do_GET(self):\n\
+    \            path = urllib.parse.urlsplit(self.path).path\n            if path\
+    \ == '/healthz':\n                return self.send(200, b'ok', 'text/plain')\n\
+    \            if path != '/v1/snapshot.json':\n                return self.send(404,\
+    \ b'{\"error\":\"not found\"}')\n            body = cache.get()\n            return\
+    \ self.send(200, body) if body else self.send(503, b'{\"error\":\"unavailable\"\
+    }')\n\n        do_HEAD = do_GET\n\n        def log_message(self, *args):  # Client\
+    \ addresses stay out of logs.\n            pass\n\n    return Handler\n\n\ndef\
+    \ main():\n    cluster = os.environ['CLUSTER_ID']\n    cache = Cache(lambda: project(list_all('networkpathassessments'),\
+    \ list_all('tradeofftriangles'),\n                                  list_all('networkobservationepisodes'),\
+    \ cluster, dt.datetime.now(dt.timezone.utc)),\n                  int(os.environ.get('CACHE_SECONDS',\
+    \ '60')))\n    origins = set(filter(None, os.environ.get('ALLOWED_ORIGINS', '').split(',')))\n\
+    \    http.server.ThreadingHTTPServer(('', int(os.environ.get('PORT', '8080'))),\
+    \ handler(cache, origins)).serve_forever()\n\n\nif __name__ == '__main__':\n \
+    \   main()\n"
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/name: advfab-public-api
+  name: advfab-public-api
+  namespace: advfab-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: advfab-public-api
+  namespace: advfab-system
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: advfab-public-api
+---
+apiVersion: v1
+automountServiceAccountToken: true
+kind: ServiceAccount
+metadata:
+  name: advfab-public-api
+  namespace: advfab-system
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: external-dns-advfab
   namespace: advfab-system
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: advfab-public-api
+  namespace: advfab-system
+spec:
+  hostnames:
+  - advfab.service.re8ch.com
+  parentRefs:
+  - name: re8ch-gateway-canary
+    namespace: kube-system
+    sectionName: service-wildcard-https
+  rules:
+  - backendRefs:
+    - name: advfab-public-api
+      port: 80
+    matches:
+    - path:
+        type: Exact
+        value: /v1/snapshot.json
