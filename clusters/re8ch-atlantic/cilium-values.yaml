@@ -76,6 +76,7 @@ extraInitContainers:
       - {name: host-opt-cni, mountPath: /opt-cni}
       - {name: host-k3s-current-bin, mountPath: /k3s-bin, readOnly: true}
 bpf:
+  monitorAggregation: none
   masquerade: false
 envoy:
   enabled: false

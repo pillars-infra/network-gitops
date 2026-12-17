@@ -1,7 +1,9 @@
 # Packet notification preflight
 
-The optional values file disables Cilium monitor aggregation. It is not part
-of either active release. Review it against each customer's pinned inputs.
+Both pinned customer inputs disable Cilium monitor aggregation. The separate
+values file supplies the same change to the native staging tool. Atlantic
+uses a maintenance-managed input. Check the running CNI before staging.
+Neither a rendered chart nor a committed receipt proves packet delivery.
 Use the existing cluster-specific release path and a maintenance window.
 Keep the previous values for rollback. Do not migrate a foreign CNI here.
 
