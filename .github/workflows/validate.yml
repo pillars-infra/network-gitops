@@ -36,6 +36,5 @@ jobs:
         with:
           path: .cache/charts
           key: network-charts-${{ runner.os }}-${{ hashFiles('operations/releases/helm-lock.json') }}
-      - run: python3 operations/releases/compile_helm.py && git diff -U0 -- releases contracts operations/releases | grep -E '^[-+]' | grep -E 'checksum|^\+\+\+|^---' || true  # TEMP: regenerate projection, remove before merge
       - run: python3 operations/releases/compile_helm.py --check
       - run: python3 -m pytest -q
