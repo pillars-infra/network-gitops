@@ -580,7 +580,7 @@
         "chart": "charts/cilium-1.21.0-dev.tgz",
         "chartDigest": "sha256:5eea9d46a5afb92d5ce8b6456b8288b39159fbfd4c4b71efc8a44116105a6147"
       },
-      "renderedSHA256": "c8097ff746e652182c3a6e92aca2ff1ccc86ac1cc8264bcb79cead9b9fb976b3"
+      "renderedSHA256": "e718eeb7567d1fbaf7cf17e80585934a218c2f0123c1319f93ce7341a635f243"
     },
     {
       "releaseId": "networking-helm-public-edge-manager-regional-routing",

@@ -52,6 +52,7 @@ spec:
     bgpControlPlane:
       enabled: true
     bpf:
+      monitorAggregation: none
       distributedLRU:
         enabled: true
       masquerade: false
