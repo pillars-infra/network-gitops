@@ -20,3 +20,14 @@ Log gaps and CPU loss notices separately. Never substitute the ten-minute
 public summary for this stream. Disabling aggregation can increase data-plane
 CPU and buffer pressure. Restore the previous configuration through the
 same release path if the customer budget is exceeded or forwarding degrades.
+
+## Existing native installations
+
+For a customer-owned Cilium ConfigMap, use the customer installation's
+`installer/release/stage_customer_upgrade.py --packet-notifications` with
+this directory's reviewed `values.yaml` as the manifest and a fresh record.
+A policy-only result adds just the scalar pointer. Commit that revision with
+the native installer and refresh the baseline and receipt before staging
+the aggregation-only revision. Review each plan digest independently.
+Never use the suspended legacy writer. An applied ConfigMap does not prove
+the agent has loaded it. Check the running agents before claiming coverage.

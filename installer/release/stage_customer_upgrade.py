@@ -48,6 +48,34 @@ def verify_record(config, recipe, catalog_bytes, receipt):
     return catalog
 
 
+def prepare_notifications(recipe, target, manifest):
+    from copy import deepcopy
+    require(hashlib.sha256(manifest).hexdigest() ==
+            "f50424e2ab4c797d64d751492ac68218e8b80ece527fe86441155b4ef1da1772",
+            "unreviewed packet notification profile")
+    require(target and recipe["targetUID"] == target and recipe["schemaVersion"] == 1
+            and recipe["kind"] == "CustomerNetworkRecipe"
+            and recipe["fieldManager"] == "pillars-installer", "wrong customer baseline")
+    candidate = deepcopy(recipe)
+    item, = [r for r in candidate["resources"]
+             if r["path"] == "/api/v1/namespaces/kube-system/configmaps/cilium-config"]
+    doc = item["document"]
+    require(item["ownership"] == "infra-managed" and item["expectedUID"]
+            and item["retain"] is False and doc["kind"] == "ConfigMap"
+            and doc["apiVersion"] == "v1" and doc["metadata"]["name"] == "cilium-config"
+            and doc["metadata"]["namespace"] == "kube-system", "unexpected Cilium owner or object")
+    require(doc["data"]["monitor-aggregation"] == "medium"
+            and all(doc["data"].get(key) == "true" for key in
+                    ("bpf-events-drop-enabled", "bpf-events-trace-enabled", "enable-hubble")),
+            "Cilium observation baseline changed")
+    pointer = "/data/monitor-aggregation"
+    if pointer not in item["upgradePointers"]:
+        item["upgradePointers"].append(pointer)
+        return "policy-only", candidate
+    doc["data"]["monitor-aggregation"] = "none"
+    return "aggregation-only", candidate
+
+
 def stage(config, recipe, catalog_bytes, receipt, manifest, transition=prepare):
     catalog = verify_record(config, recipe, catalog_bytes, receipt)
     return successor(config, recipe, catalog, manifest, transition)
@@ -117,6 +145,8 @@ if __name__ == "__main__":
     mode.add_argument("--promote-revision")
     product = parser.add_mutually_exclusive_group()
     product.add_argument("--publicedge-decision-host")
+    product.add_argument("--packet-notifications", action="store_true",
+                        help="use customers/packet-observation/values.yaml as manifest")
     product.add_argument("--atlantic-session", action="store_true",
                         help="use reviewed Atlantic resources.yaml as manifest in Atlantic custody")
     args = parser.parse_args()
@@ -124,6 +154,8 @@ if __name__ == "__main__":
     if args.publicedge_decision_host is not None:
         from prepare_publicedge_api import installation_transition
         transition = installation_transition(args.publicedge_decision_host)
+    if args.packet_notifications:
+        transition = prepare_notifications
     if args.atlantic_session:
         from atlantic_session_repair import prepare_session
         transition = prepare_session
