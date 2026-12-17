@@ -123,3 +123,18 @@ namespaces, node names and full IPs stay in the cluster. The reporting
 identity can only `get` that one ConfigMap; the `flows` job of
 `customer-usage` re-validates every field (`customers/flows_report.py`) and
 Pages publishes a rolling 7-day `customer-network/flows.json`.
+
+### Independent reporting permission handoff
+
+When the customer already owns the sampler, render only
+`kubectl kustomize customers/access/overlays/atlantic/flow-reader`
+(or select the re8ch overlay). The complete overlay includes these same two
+objects. Never install both as separate owners.
+
+The customer operator must match the subject against the working runtime
+reader and check the existing object UIDs and owner before planning. Add the
+Role and RoleBinding through the customer's authorized installation recipe
+only when both are absent. Stop for an explicit handoff if ownership differs.
+Do not replace the runtime reader, bootstrap a writer or resume a retired
+release. Verify with the dedicated customer-usage job. A passing authorization
+check alone does not prove the summary exists or is fresh.
