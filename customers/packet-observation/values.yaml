@@ -1,0 +1,3 @@
+# Review and merge with the customer's pinned chart inputs only for approved observation.
+bpf:
+  monitorAggregation: none
