@@ -1,5 +1,7 @@
 # Customer steady-state mode
 
+Customer planning and job execution require list access to Nodes and DaemonSets and an installation-owned kube-system/cilium DaemonSet. A missing or foreign CNI blocks the plan (cniVerified=false). This inventory check does not prove Hubble or forwarding health. Complete the [Atlantic migration](../docs/atlantic-cilium-migration.md) before enabling this check on existing flannel clusters. No automatic CNI migration occurs.
+
 After an explicit one-time promotion, ordinary `plan` / `install` use
 `profile: "customer"`. They do not read migration state, RE8CH contracts,
 legacy release locks, node inventory or a default management catalog.
