@@ -11,23 +11,6 @@ CHART = "34a88ab96625d179ff7884a1eea4dfaf0758e0072d642e93a52f0ab3f20120f0"
 NAME = "advanced-fabric-live-events"
 SINK = "http://re8ch-gateway-collector.observability-system.svc:4318/v1/logs"
 
-# Count before sampling. Forward CPU loss notices independently of the packet cap.
-FILTER = r"""
-BEGIN { report = systime() }
-/^CPU [0-9]+: Lost [0-9]+ events$/ { lost += $4; print; fflush(); next }
-/^\{/ {
-    now = systime()
-    if (second != now) { second = now; used = 0 }
-    seen++
-    if (used++ < 5) { sent++; print; fflush() }
-    if (now - report >= 30) {
-        printf "observed=%.0f selected=%.0f sampled_out=%.0f cpu_lost=%.0f\n", seen, sent, seen-sent, lost > "/dev/stderr"
-        fflush("/dev/stderr")
-        report = now
-    }
-}
-"""
-
 
 def render(chart, nodes):
     if hashlib.sha256(chart.read_bytes()).hexdigest() != CHART:
@@ -40,6 +23,7 @@ def render(chart, nodes):
         "--set", "advancedFabric.liveEvents.enabled=true",
         "--set", "advancedFabric.liveEvents.cluster=re8ch",
         "--set", "advancedFabric.liveEvents.otlpLogs=" + SINK,
+        "--set", "advancedFabric.liveEvents.vmImport=http://vmagent-re8ch.observability-system.svc:8429/api/v1/import/prometheus",
     ])
     docs = [doc for doc in yaml.safe_load_all(output) if doc]
     script, = [doc["data"]["live_events.py"] for doc in docs
@@ -47,13 +31,10 @@ def render(chart, nodes):
     agent, = [doc["spec"]["template"]["spec"] for doc in docs
               if doc["kind"] == "DaemonSet" and doc["metadata"]["name"] == "advanced-fabric-agent"]
     containers = [c for c in agent["containers"] if c["name"] in ("monitor-source", "live-events")]
-    source, exporter = containers
-    source["args"][0] = source["args"][0].replace(
-        "exec cilium-dbg", "cilium-dbg").replace(
-        " > /events/stream", " | awk '" + FILTER + "' > /events/stream")
-    for c, cpu in [(source, "500m"), (exporter, "100m")]:
-        c["resources"] = {"requests": {"cpu": "20m", "memory": "32Mi"},
-                          "limits": {"cpu": cpu, "memory": "128Mi"}}
+    if [c["name"] for c in containers] != ["monitor-source", "live-events"]:
+        raise ValueError("expected both release containers")
+    for c in containers:
+        c["resources"] = {"requests": {"cpu": "100m", "memory": "64Mi"}}
     volumes = [v for v in agent["volumes"] if v["name"] in ("monitor-events", "monitor-socket")]
     volumes.append({"name": "runtime", "configMap": {"name": NAME}})
     labels = {"app.kubernetes.io/name": NAME}

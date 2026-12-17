@@ -1,6 +1,5 @@
 from pathlib import Path
 import runpy
-import subprocess
 
 import pytest
 
@@ -15,8 +14,22 @@ def test_reject_unlocked_chart(tmp_path):
         profile["render"](chart, ["worker"])
 
 
-def test_packet_cap_preserves_loss_notices():
-    program = profile["FILTER"].replace("systime()", "100")
-    data = "monitor ready\n" + "{}\n" * 9 + "CPU 2: Lost 13 events\n"
-    result = subprocess.run(["awk", program], input=data, text=True, capture_output=True, check=True)
-    assert result.stdout == "{}\n" * 5 + "CPU 2: Lost 13 events\n"
+def test_no_container_filter_or_sampling(monkeypatch, tmp_path):
+    import hashlib
+    import json
+
+    chart = tmp_path / "chart.tgz"
+    chart.write_bytes(b"fixture")
+    render = profile["render"]
+    monkeypatch.setitem(render.__globals__, "CHART", hashlib.sha256(chart.read_bytes()).hexdigest())
+    containers = [{"name": name, "args": ["unchanged"]} for name in
+                  ["monitor-source", "live-events", "agent"]]
+    agent = {"kind": "DaemonSet", "metadata": {"name": "advanced-fabric-agent"},
+             "spec": {"template": {"spec": {"containers": containers, "volumes": []}}}}
+    docs = [agent, {"kind": "ConfigMap", "data": {"live_events.py": "source"}}]
+    monkeypatch.setattr("subprocess.check_output", lambda _: "\n---\n".join(map(json.dumps, docs)))
+    cm, ds = render(chart, ["worker"])
+    pod = ds["spec"]["template"]["spec"]
+    assert cm["data"]["live_events.py"] == "source"
+    assert [c["args"] for c in pod["containers"]] == [["unchanged"], ["unchanged"]]
+    assert not pod["automountServiceAccountToken"]
