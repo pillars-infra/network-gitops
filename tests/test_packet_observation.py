@@ -37,8 +37,6 @@ def test_pinned_render(source):
             "kube-system",
             "-f",
             "-",
-            "-f",
-            str(overlay),
         ],
         input=json.dumps(values),
         text=True,
