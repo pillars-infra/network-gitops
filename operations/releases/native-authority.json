@@ -15,7 +15,8 @@
         "core/Service/advfab-system/advfab-public-api",
         "core/ServiceAccount/advfab-system/advfab-public-api",
         "core/ServiceAccount/advfab-system/external-dns-advfab",
-        "gateway.networking.k8s.io/HTTPRoute/advfab-system/advfab-public-api"
+        "gateway.networking.k8s.io/HTTPRoute/advfab-system/advfab-public-api",
+        "networking.k8s.io/Ingress/advfab-system/advfab-public-api-dns"
       ],
       "rules": [
         {
@@ -89,6 +90,21 @@
           ],
           "resourceNames": [
             "advfab-public-api"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "networking.k8s.io"
+          ],
+          "resources": [
+            "ingresses"
+          ],
+          "resourceNames": [
+            "advfab-public-api-dns"
           ],
           "verbs": [
             "get",
@@ -1279,9 +1295,11 @@
         "apps/Deployment/kube-system/kube-api-overseas-relay",
         "apps/Deployment/kube-system/zerotier-planet",
         "cert-manager.io/Certificate/kube-system/access-subdomains",
+        "cert-manager.io/Certificate/kube-system/api-advfab-origin",
         "cert-manager.io/Certificate/kube-system/headlamp-service-pilot",
         "cert-manager.io/Certificate/kube-system/re8ch-apps-public-gateway",
         "cert-manager.io/Certificate/kube-system/re8ch-service-public-gateway",
+        "cert-manager.io/Issuer/kube-system/api-advfab-origin-selfsigned",
         "cilium.io/CiliumGatewayClassConfig/kube-system/re8ch-service-vip",
         "cilium.io/CiliumNodeConfig/kube-system/advfab-worker-node-ips",
         "cilium.io/CiliumNodeConfig/kube-system/domain-api-bootstrap",
@@ -1357,9 +1375,25 @@
           ],
           "resourceNames": [
             "access-subdomains",
+            "api-advfab-origin",
             "headlamp-service-pilot",
             "re8ch-apps-public-gateway",
             "re8ch-service-public-gateway"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            "cert-manager.io"
+          ],
+          "resources": [
+            "issuers"
+          ],
+          "resourceNames": [
+            "api-advfab-origin-selfsigned"
           ],
           "verbs": [
             "get",

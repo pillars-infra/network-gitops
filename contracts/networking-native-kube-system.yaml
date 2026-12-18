@@ -27,6 +27,7 @@ spec:
     - apps/DaemonSet
     - apps/Deployment
     - cert-manager.io/Certificate
+    - cert-manager.io/Issuer
     - cilium.io/CiliumGatewayClassConfig
     - cilium.io/CiliumNodeConfig
     - core/ConfigMap
@@ -36,6 +37,8 @@ spec:
     objectNames:
     - access-subdomains
     - advfab-worker-node-ips
+    - api-advfab-origin
+    - api-advfab-origin-selfsigned
     - cilium-multi-pool-cutover
     - control-api-source
     - control-dns-reachability
@@ -78,9 +81,11 @@ spec:
     - apps/Deployment/kube-system/kube-api-overseas-relay
     - apps/Deployment/kube-system/zerotier-planet
     - cert-manager.io/Certificate/kube-system/access-subdomains
+    - cert-manager.io/Certificate/kube-system/api-advfab-origin
     - cert-manager.io/Certificate/kube-system/headlamp-service-pilot
     - cert-manager.io/Certificate/kube-system/re8ch-apps-public-gateway
     - cert-manager.io/Certificate/kube-system/re8ch-service-public-gateway
+    - cert-manager.io/Issuer/kube-system/api-advfab-origin-selfsigned
     - cilium.io/CiliumGatewayClassConfig/kube-system/re8ch-service-vip
     - cilium.io/CiliumNodeConfig/kube-system/advfab-worker-node-ips
     - cilium.io/CiliumNodeConfig/kube-system/domain-api-bootstrap
@@ -108,7 +113,7 @@ spec:
     - core/ServiceAccount/kube-system/host-network-controller
     - gateway.networking.k8s.io/Gateway/kube-system/re8ch-gateway-canary
   inventory:
-    digest: sha256:faa65fbb2465192cafeabab474886eb53b2c2121bce0415f594b6ba00a158663
+    digest: sha256:58338e957c54b142dbe3a1b3dfcb65e86159e8b481993fa8f3264e98c23a05b2
   lifecycle:
     prune: false
     healthTimeoutSeconds: 300
@@ -132,5 +137,6 @@ spec:
       - DaemonSet
       - Deployment
       - Gateway
+      - Issuer
       - Service
       - ServiceAccount

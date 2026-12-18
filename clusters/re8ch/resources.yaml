@@ -23300,6 +23300,33 @@ spec:
   secretName: headlamp-service-pilot-tls
 ---
 apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: api-advfab-origin-selfsigned
+  namespace: kube-system
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: api-advfab-origin
+  namespace: kube-system
+spec:
+  dnsNames:
+  - api.advfab.org
+  duration: 8760h
+  issuerRef:
+    kind: Issuer
+    name: api-advfab-origin-selfsigned
+  privateKey:
+    algorithm: ECDSA
+    rotationPolicy: Always
+    size: 256
+  renewBefore: 720h
+  secretName: api-advfab-origin-tls
+---
+apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: re8ch-apps-public-gateway
@@ -24023,6 +24050,18 @@ spec:
       certificateRefs:
       - kind: Secret
         name: re8ch-service-wildcard-tls
+      mode: Terminate
+  - allowedRoutes:
+      namespaces:
+        from: All
+    hostname: api.advfab.org
+    name: api-advfab-https
+    port: 443
+    protocol: HTTPS
+    tls:
+      certificateRefs:
+      - kind: Secret
+        name: api-advfab-origin-tls
       mode: Terminate
   - allowedRoutes:
       namespaces:
