@@ -12,9 +12,14 @@ fn family(v:&str)->Option<&'static str>{
  else if s.contains("ovnkube")||s.starts_with("kube-ovn")||s=="ovn"||s.starts_with("ovn-"){Some("ovn")}
  else if s=="kube-router"{Some("kube-router")}else{None}
 }
+#[path="customer_cni_evidence.rs"]
+mod evidence;
 pub fn check(daemonsets:&Value,nodes:&Value,target:&str)->Result<()>{
+ inventory(daemonsets,nodes,target,None)
+}
+fn inventory(daemonsets:&Value,nodes:&Value,target:&str,proof:Option<&evidence::Evidence>)->Result<()>{
  for node in nodes["items"].as_array().context("Node inventory absent")?{
-  ensure!(node["metadata"]["annotations"].get("flannel.alpha.coreos.com/backend-type").is_none(),"foreign CNI detected (flannel); migrate explicitly before continuing");
+  ensure!(node["metadata"]["annotations"].get(evidence::BACKEND).is_none() || proof.is_some_and(|e|e.corroborates(node,daemonsets,target)),"foreign CNI detected (flannel); migrate explicitly before continuing");
  }
  let sets=daemonsets["items"].as_array().context("DaemonSet inventory absent; CNI eligibility cannot be established")?;
  let mut owned_cilium=false;
@@ -47,8 +52,8 @@ pub fn check(daemonsets:&Value,nodes:&Value,target:&str)->Result<()>{
  }
 }
 
-fn customer_inventory(sets:&Value,nodes:&Value,target:&str)->Result<()> {
-    check(sets,nodes,target)?;
+fn customer_inventory(sets:&Value,nodes:&Value,target:&str,proof:Option<&evidence::Evidence>)->Result<()> {
+    inventory(sets,nodes,target,proof)?;
     ensure!(nodes["items"].as_array().is_some_and(|a|!a.is_empty()),"no nodes");
     ensure!(sets["items"].as_array().is_some_and(|a|a.iter().any(|d|
         d["metadata"]["name"]=="cilium" && d["metadata"]["namespace"]=="kube-system"
@@ -60,7 +65,10 @@ fn customer_inventory(sets:&Value,nodes:&Value,target:&str)->Result<()> {
 pub async fn verify_customer(p:&crate::Plan)->Result<()> {
     let nodes=crate::request(p,reqwest::Method::GET,"/api/v1/nodes",None).await?;
     let sets=crate::request(p,reqwest::Method::GET,"/apis/apps/v1/daemonsets",None).await?;
-    customer_inventory(&sets,&nodes,&p.target)
+    let proof=if nodes["items"].as_array().is_some_and(|ns|ns.iter().any(|n|n["metadata"]["annotations"].get(evidence::BACKEND).is_some())) {
+        Some(evidence::Evidence::read(p).await?)
+    } else {None};
+    customer_inventory(&sets,&nodes,&p.target,proof.as_ref())
 }
 
 #[test]
@@ -68,9 +76,9 @@ fn customer_requires_owned_cilium_even_before_ready() {
     use serde_json::json;
     let mut nodes=json!({"items":[{}]});
     let sets=json!({"items":[{"metadata":{"name":"cilium","namespace":"kube-system","annotations":{"infra.pillars.io/installation":"a"}}}]});
-    assert!(customer_inventory(&json!({"items":[]}),&nodes,"a").is_err());
-    assert!(customer_inventory(&sets,&nodes,"a").is_ok());
-    assert!(customer_inventory(&sets,&nodes,"b").is_err());
+    assert!(customer_inventory(&json!({"items":[]}),&nodes,"a",None).is_err());
+    assert!(customer_inventory(&sets,&nodes,"a",None).is_ok());
+    assert!(customer_inventory(&sets,&nodes,"b",None).is_err());
     nodes["items"][0]["metadata"]=json!({"annotations":{"flannel.alpha.coreos.com/backend-type":"wireguard-native"}});
-    assert!(customer_inventory(&sets,&nodes,"a").unwrap_err().to_string().contains("flannel"));
+    assert!(customer_inventory(&sets,&nodes,"a",None).unwrap_err().to_string().contains("flannel"));
 }

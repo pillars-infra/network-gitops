@@ -185,3 +185,12 @@ verify convergence of omitted resources.
 On HTTPRoute v1 replay the installer fills omitted Gateway parent group and kind,
 Service backend group and kind, and backend weight in the submitted copy.
 Explicit values and the committed source remain unchanged.
+
+For migrated k3s customers with residual Flannel VXLAN annotations, inventory
+also reads the kube-system Cilium configuration, CiliumNodes and Cilium agent
+Pods. It requires installation-owned exclusive Cilium, the CiliumIsUp condition,
+matching Node UID and Pod CIDRs, and a Ready agent of the owned DaemonSet on
+each annotated Ready node. A NodeStatusUnknown node can retain its recorded
+binding without reporting live readiness. Verify the actual CRI network on
+online hosts during migration. The inventory cannot inspect host files.
+Bootstrap and foreign DaemonSet checks remain strict.
