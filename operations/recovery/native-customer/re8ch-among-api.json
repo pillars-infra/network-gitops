@@ -1,0 +1,13 @@
+{
+  "customer": "re8ch",
+  "release": "api-v0.1.0-candidate.3",
+  "sourceCommit": "e9ab4fd851d39f478cd40e0bb89a4622297cbf8c",
+  "openapiSha256": "sha256:f3f158e3aa6901d5e8ce245ed3fd07f2a55d9db33fd875b82b99af3990511790",
+  "path": "/apis/apps/v1/namespaces/among-clusters/deployments/pillars-network-among-api",
+  "pointer": "/spec/template/spec/containers/0/image",
+  "image": "ghcr.io/pillars-infra/among-clusters-api@sha256:ae7df5581e43800d120370e5215a99bb22b994afc69564ff56eae430353b4dcf",
+  "writeIds": [
+    "api-among-deployment-pillars-network-among-api",
+    "apis/gateway.networking.k8s.io/v1/namespaces/regional-routing/httproutes/pillars-atlantic-otlp"
+  ]
+}
