@@ -169,3 +169,19 @@ plan the returned recipeRevision, then submit the approved native plan. Repeat
 the file command with --promote-revision and the new applied receipt. The owner
 must authenticate the receipt source. The adapter verifies its commitments
 locally and never issues cluster requests. Keep old generations private.
+
+### Scoped replay of existing managed resources
+
+Set optional `customer.writeIds` in the install configuration to a nonempty
+array of unique recipe resource IDs. The installer preflights the full recipe,
+then writes only selected managed documents in recipe order plus normal lease
+and installation record updates. The plan binds the list and catalog digest.
+Check the returned IDs and task count before approving. Unselected resources
+must be unchanged from the committed baseline. Creation, policy amendments,
+identity changes and retained resources require their usual full workflow.
+Omitting the field preserves full reconciliation. A scoped receipt does not
+verify convergence of omitted resources.
+
+On HTTPRoute v1 replay the installer fills omitted Gateway parent group and kind,
+Service backend group and kind, and backend weight in the submitted copy.
+Explicit values and the committed source remain unchanged.
