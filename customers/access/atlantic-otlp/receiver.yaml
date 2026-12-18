@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: regional-routing
+  name: pillars-atlantic-otlp
+data:
+  haproxy.cfg: |
+    global
+      log stdout format raw local0 warning
+    defaults
+      mode http
+      timeout connect 5s
+      timeout client 30s
+      timeout server 30s
+      timeout http-request 10s
+    frontend write
+      bind :8080
+      http-request deny deny_status 404 unless { url -m str /ingest/atlantic/v1/logs }
+      http-request deny deny_status 405 unless { method POST }
+      http-request deny deny_status 403 unless { req.fhdr_cnt(authorization) eq 1 }
+      http-request deny deny_status 403 unless { req.fhdr(authorization),sha2(256),hex -m str -i __ATLANTIC_AUTH_SHA256__ }
+      http-request deny deny_status 400 unless { req.hdr(content-type) -m str -i application/json }
+      http-request del-header Authorization
+      http-request del-header Proxy-Authorization
+      http-request set-path /v1/logs
+      default_backend logs
+    backend logs
+      server collector 127.0.0.1:4318 check
+  collector.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 127.0.0.1:4318
+    processors:
+      resource:
+        attributes:
+          - {key: k8s.cluster.name, action: upsert, value: atlantic}
+          - {key: pillars.customer, action: upsert, value: atlantic}
+      attributes:
+        actions:
+          - {key: pillars.customer, action: upsert, value: atlantic}
+          - {key: k8s.cluster.name, action: upsert, value: atlantic}
+    exporters:
+      otlphttp:
+        endpoint: http://re8ch-gateway-collector.observability-system.svc:4318
+        sending_queue:
+          enabled: false
+    service:
+      pipelines:
+        logs:
+          receivers: [otlp]
+          processors: [resource, attributes]
+          exporters: [otlphttp]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: regional-routing
+  name: pillars-atlantic-otlp
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: pillars-atlantic-otlp}
+  template:
+    metadata:
+      labels: {app: pillars-atlantic-otlp}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: auth
+          image: docker.io/library/haproxy@sha256:7816a9801a6846b912bc37e48529808e2fa87c3c47992441940f68e393ebcfeb
+          command: [haproxy, -W, -db, -f, /config/haproxy.cfg]
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            tcpSocket: {port: http}
+          volumeMounts: [{name: auth, mountPath: /config, readOnly: true}]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+        - name: attribution
+          image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.153.0@sha256:93aad750175cbf1a973ae1c5886c3371f4d800f61be25cdd26870b8441ffe9fa
+          args: [--config=/config/collector.yaml]
+          volumeMounts: [{name: attribution, mountPath: /config, readOnly: true}]
+          securityContext: *restricted
+      volumes:
+        - name: auth
+          configMap:
+            name: pillars-atlantic-otlp
+            items: [{key: haproxy.cfg, path: haproxy.cfg}]
+        - name: attribution
+          configMap:
+            name: pillars-atlantic-otlp
+            items: [{key: collector.yaml, path: collector.yaml}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: regional-routing
+  name: pillars-atlantic-otlp
+spec:
+  selector: {app: pillars-atlantic-otlp}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: regional-routing
+  name: pillars-atlantic-otlp
+spec:
+  parentRefs:
+    - name: re8ch-gateway-canary
+      namespace: kube-system
+      sectionName: service-wildcard-https
+  hostnames: [pillars.service.re8ch.com]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /ingest/atlantic/v1/logs}
+      backendRefs:
+        - name: pillars-atlantic-otlp
+          port: 8080
