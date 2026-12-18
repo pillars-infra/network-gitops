@@ -15,6 +15,8 @@ Verify workload health and consumer behavior separately from the apply receipt.
 
 ## Customer deployments
 
+Use the [Re8ch and Atlantic exchange contract](atlantic-exchange.md) to classify cross-cluster traffic before changing a route.
+
 | Customer | Last successful native apply | Usage |
 | --- | --- | --- |
 | RE8CH | [![RE8CH native receipt](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-native.json)](https://pillars-infra.github.io/network-gitops/#customers) | [![RE8CH usage](https://img.shields.io/endpoint?url=https%3A%2F%2Fpillars-infra.github.io%2Fnetwork-gitops%2Fcustomer-status%2Fre8ch-usage.json)](../customers/USAGE.md) |
