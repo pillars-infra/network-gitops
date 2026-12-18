@@ -193,7 +193,7 @@ mod tests {
                 for index in 0..3 {
                     if index==1 { desired["resources"][0]["document"]["data"]["value"]=json!("two"); }
                     let sha=recipe_sha256(&desired);let catalog=json!({"schemaVersion":1,"profile":"customer","recipeSha256":sha}).to_string();
-                    let cfg=Config{target_uid:target.clone(),record:RecordRef{namespace:"kube-system".into(),name:"pillars-network-installation".into(),uid:record_uid.clone()},recipe_sha256:sha,
+                    let cfg=Config{write_ids:None,target_uid:target.clone(),record:RecordRef{namespace:"kube-system".into(),name:"pillars-network-installation".into(),uid:record_uid.clone()},recipe_sha256:sha,
                         recipe_file:String::new(),baseline_recipe_file:String::new(),catalog_file:String::new(),catalog_sha256:format!("sha256:{}",crate::hash(catalog.as_bytes()))};
                     p.customer=Some(crate::customer_recipe::prepare(&p,&cfg,&Artifacts{recipe:desired.clone(),baseline:Some(recipe.clone()),catalog_text:catalog}).await?);
                     let mut job=crate::Job{job_id:uuid::Uuid::new_v4().to_string(),status:"running".into(),completed:0,total:1,error:None,receipt:json!({}),plan_id:"local".into()};
