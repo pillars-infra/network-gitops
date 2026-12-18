@@ -220,4 +220,10 @@ def gateway_facts(runner=subprocess.run):
 
 
 if __name__ == '__main__':
-    print(json.dumps(project(json.load(sys.stdin)) | observer_facts() | {"gateway": gateway_facts()}, sort_keys=True))
+    from atlantic_fabric_authority import fabric_authority
+
+    facts = project(json.load(sys.stdin)) | observer_facts()
+    facts["gateway"] = gateway_facts()
+    if sys.argv[1:] == ["--atlantic-observe"]:
+        facts["fabricAuthority"] = fabric_authority()
+    print(json.dumps(facts, sort_keys=True))
