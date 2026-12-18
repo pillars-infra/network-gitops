@@ -26654,6 +26654,11 @@ spec:
       - functions.re8ch.com.
       - test.re8ch.com.
       externalRecords:
+        strata.service.re8ch.com.:
+        - externalCDN: true
+          provider: cloudflare-pages
+          type: CNAME
+          value: image-website-16t.pages.dev.
         _acme-challenge.service.re8ch.com.:
         - externalCDN: true
           provider: cloudflare-dns01
