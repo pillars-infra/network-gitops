@@ -1,8 +1,8 @@
-"""Render private Re8ch inputs from the released Fabric chart, without applying."""
+"""Render private customer inputs from the released Fabric chart, without applying."""
+import argparse
 import hashlib
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import yaml
@@ -12,7 +12,14 @@ NAME = "advanced-fabric-live-events"
 SINK = "http://re8ch-gateway-collector.observability-system.svc:4318/v1/logs"
 
 
-def render(chart, nodes):
+ATLANTIC = "https://pillars.service.re8ch.com/ingest/atlantic/v1/logs"
+WRITER = "fabric-api-atlantic-otlp-writer"
+
+
+def render(chart, nodes, customer="re8ch"):
+    if customer not in ("re8ch", "atlantic"):
+        raise ValueError("unknown customer")
+    atlantic = customer == "atlantic"
     if hashlib.sha256(chart.read_bytes()).hexdigest() != CHART:
         raise ValueError("expected rc.19")
     if not nodes or len(nodes) != len(set(nodes)) or not all(nodes):
@@ -21,9 +28,9 @@ def render(chart, nodes):
         "helm", "template", "live", str(chart), "-n", "kube-system",
         "--set", "advancedFabric.enabled=true",
         "--set", "advancedFabric.liveEvents.enabled=true",
-        "--set", "advancedFabric.liveEvents.cluster=re8ch",
-        "--set", "advancedFabric.liveEvents.otlpLogs=" + SINK,
-        "--set", "advancedFabric.liveEvents.vmImport=http://vmagent-re8ch.observability-system.svc:8429/api/v1/import/prometheus",
+        "--set", "advancedFabric.liveEvents.cluster=" + customer,
+        "--set", "advancedFabric.liveEvents.otlpLogs=" + (ATLANTIC if atlantic else SINK),
+        *([] if atlantic else ["--set", "advancedFabric.liveEvents.vmImport=http://vmagent-re8ch.observability-system.svc:8429/api/v1/import/prometheus"]),
     ])
     docs = [doc for doc in yaml.safe_load_all(output) if doc]
     script, = [doc["data"]["live_events.py"] for doc in docs
@@ -33,6 +40,11 @@ def render(chart, nodes):
     containers = [c for c in agent["containers"] if c["name"] in ("monitor-source", "live-events")]
     if [c["name"] for c in containers] != ["monitor-source", "live-events"]:
         raise ValueError("expected both release containers")
+    if atlantic:
+        containers[1]["env"].append({
+            "name": "OTLP_TOKEN",
+            "valueFrom": {"secretKeyRef": {"name": WRITER, "key": "token"}},
+        })
     for c in containers:
         c["resources"] = {"requests": {"cpu": "100m", "memory": "64Mi"}}
     volumes = [v for v in agent["volumes"] if v["name"] in ("monitor-events", "monitor-socket")]
@@ -59,4 +71,9 @@ def render(chart, nodes):
 
 
 if __name__ == "__main__":
-    print(json.dumps(render(Path(sys.argv[1]), sys.argv[2:])))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--customer", choices=["re8ch", "atlantic"], default="re8ch")
+    parser.add_argument("chart", type=Path)
+    parser.add_argument("nodes", nargs="+")
+    args = parser.parse_args()
+    print(json.dumps(render(args.chart, args.nodes, args.customer)))

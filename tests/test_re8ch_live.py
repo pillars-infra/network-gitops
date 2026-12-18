@@ -33,3 +33,30 @@ def test_no_container_filter_or_sampling(monkeypatch, tmp_path):
     assert cm["data"]["live_events.py"] == "source"
     assert [c["args"] for c in pod["containers"]] == [["unchanged"], ["unchanged"]]
     assert not pod["automountServiceAccountToken"]
+
+
+def test_atlantic_requires_separate_writer(monkeypatch, tmp_path):
+    import hashlib
+    import json
+
+    chart = tmp_path / "chart"
+    chart.write_bytes(b"fixture")
+    render = profile["render"]
+    monkeypatch.setitem(render.__globals__, "CHART", hashlib.sha256(chart.read_bytes()).hexdigest())
+
+    def helm(args):
+        assert "advancedFabric.liveEvents.cluster=atlantic" in args
+        assert "advancedFabric.liveEvents.otlpLogs=" + profile["ATLANTIC"] in args
+        assert not any("vmImport" in a or ".svc:" in a for a in args)
+        pod = {"containers": [{"name": "monitor-source"}, {"name": "live-events", "env": []}], "volumes": []}
+        docs = [{"kind": "DaemonSet", "metadata": {"name": "advanced-fabric-agent"},
+                 "spec": {"template": {"spec": pod}}},
+                {"kind": "ConfigMap", "data": {"live_events.py": "fixture"}}]
+        return "\n---\n".join(map(json.dumps, docs))
+
+    monkeypatch.setattr("subprocess.check_output", helm)
+    _, ds = render(chart, ["worker"], "atlantic")
+    source, exporter = ds["spec"]["template"]["spec"]["containers"]
+    assert "env" not in source
+    assert exporter["env"] == [{"name": "OTLP_TOKEN", "valueFrom": {
+        "secretKeyRef": {"name": "fabric-api-atlantic-otlp-writer", "key": "token"}}}]
