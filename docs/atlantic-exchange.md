@@ -10,8 +10,9 @@ for removal gates. A service announcement does not authorize a route.
 
 | Consumer → owner | Data and protocol | Target path |
 | --- | --- | --- |
-| H → Atlantic | WebMail UI, attachments and mail HTTP APIs | Public HTTPS on `mail.re8ch.com` to Atlantic WebMail |
-| H → Atlantic | Identity, OIDC discovery, redirects and login | Public HTTPS on `id.re8ch.com` to Atlantic Stalwart |
+| H → Atlantic | WebMail UI and application requests | Public HTTPS on `mail.re8ch.com` to Atlantic WebMail |
+| H → Atlantic | JMAP, mailbox data and Stalwart HTTP endpoints | Public HTTPS on `id.re8ch.com` to Atlantic Stalwart |
+| Atlantic WebMail and browsers → identity provider | OAuth discovery, login redirects, codes and tokens | Public HTTPS. Track issuer ownership separately from the Stalwart endpoint under [#381](https://github.com/pillars-infra/network-gitops/issues/381). |
 | Mail clients → Atlantic | SMTP submission and mailbox retrieval | Atlantic public mail listeners with TLS and protocol authentication |
 | H → Atlantic | Administration and other mail aliases | Explicit authenticated public endpoints owned by Atlantic. Do not publish a raw management listener. |
 | Atlantic → H | Fabric packet metadata, drop and loss notifications | HTTPS POST to `pillars.service.re8ch.com/ingest/atlantic/v1/logs` using the Atlantic-only writer. No read or general proxy access. |
