@@ -185,3 +185,10 @@ verify convergence of omitted resources.
 On HTTPRoute v1 replay the installer fills omitted Gateway parent group and kind,
 Service backend group and kind, and backend weight in the submitted copy.
 Explicit values and the committed source remain unchanged.
+
+For existing customer installations with control-plane or legacy master role
+labels, the node annotation check uses those nodes only. Worker readiness and
+residual worker annotations are separate diagnostics. A customer plan does
+not certify worker CNI health. Clusters without visible control-plane labels
+retain the full inventory check. Bootstrap still checks every node. Customer
+mode still checks all DaemonSets and requires installation-owned Cilium.

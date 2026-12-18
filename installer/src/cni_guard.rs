@@ -47,8 +47,42 @@ pub fn check(daemonsets:&Value,nodes:&Value,target:&str)->Result<()>{
  }
 }
 
+// Customer delivery is cluster-scoped. Worker annotations are node-level
+// diagnostics, and cannot determine whether the control plane accepts a plan.
+fn customer_control_plane(nodes: &Value) -> Result<Value> {
+    let items = nodes["items"].as_array().context("Node inventory absent")?;
+    let control: Vec<_> = items.iter().filter(|node| {
+        let labels = &node["metadata"]["labels"];
+        ["node-role.kubernetes.io/control-plane", "node-role.kubernetes.io/master"]
+            .iter().any(|key| labels.get(*key).is_some())
+    }).collect();
+    // Hosted control planes may expose no role labels. Preserve their existing inventory check.
+    if control.is_empty() {
+        return Ok(nodes.clone());
+    }
+    Ok(serde_json::json!({"items": control}))
+}
+
+#[test]
+fn worker_metadata_does_not_block_customer_delivery() {
+    use serde_json::json;
+    let sets=json!({"items":[{"metadata":{"name":"cilium","namespace":"kube-system","annotations":{"infra.pillars.io/installation":"a"}}}]});
+    let mut nodes=json!({"items":[
+        {"metadata":{"labels":{"node-role.kubernetes.io/control-plane":""}}},
+        {"metadata":{"annotations":{"flannel.alpha.coreos.com/backend-type":"vxlan"}},"status":{"conditions":[{"type":"Ready","status":"Unknown"}]}}
+    ]});
+    assert!(customer_inventory(&sets,&nodes,"a").is_ok());
+    assert!(check(&sets,&nodes,"a").is_err());
+    assert!(customer_inventory(&sets,&nodes,"foreign").is_err());
+    nodes["items"][1]["status"]["conditions"][0]["status"]=json!("True");
+    assert!(customer_inventory(&sets,&nodes,"a").is_ok());
+    nodes["items"][0]["metadata"]["annotations"]=json!({"flannel.alpha.coreos.com/backend-type":"vxlan"});
+    assert!(customer_inventory(&sets,&nodes,"a").is_err());
+}
+
 fn customer_inventory(sets:&Value,nodes:&Value,target:&str)->Result<()> {
-    check(sets,nodes,target)?;
+    let inventory = customer_control_plane(nodes)?;
+    check(sets,&inventory,target)?;
     ensure!(nodes["items"].as_array().is_some_and(|a|!a.is_empty()),"no nodes");
     ensure!(sets["items"].as_array().is_some_and(|a|a.iter().any(|d|
         d["metadata"]["name"]=="cilium" && d["metadata"]["namespace"]=="kube-system"
