@@ -1,0 +1,19 @@
+name: pillars-identity-https
+hostname: db-rw.pilrs.org
+port: 443
+protocol: HTTPS
+tls:
+  mode: Terminate
+  certificateRefs:
+    - group: ""
+      kind: Secret
+      name: pillars-identity-tls
+allowedRoutes:
+  kinds:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+  namespaces:
+    from: Selector
+    selector:
+      matchLabels:
+        kubernetes.io/metadata.name: pillars-infra-identity
