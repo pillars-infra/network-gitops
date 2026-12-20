@@ -27200,6 +27200,12 @@ spec:
         class: service-pilot
         probePath: /grafana/api/health
         service: grafana-service
+      siren.service.re8ch.com.:
+        acceptedStatuses:
+        - 200
+        class: service-pilot
+        probePath: /healthz
+        service: siren-service
       headlamp.service.re8ch.com.:
         class: service-pilot
         probePath: /
