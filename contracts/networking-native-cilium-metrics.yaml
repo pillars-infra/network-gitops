@@ -1,0 +1,53 @@
+apiVersion: delivery.re8ch.com/v1alpha1
+kind: ReleaseContract
+metadata:
+  name: networking-native-cilium-metrics
+spec:
+  authorityDomain: networking
+  target:
+    cluster: re8ch
+    namespace: kube-system
+  source:
+    renderer: kustomize
+    revision: github-main-reviewed
+    repository: pillars-infra/network-gitops
+    path: releases/networking-native-cilium-metrics
+  provenance:
+    repository: pillars-infra/network-gitops
+    workflow: .github/workflows/static-release.yml
+    ref: refs/heads/main
+    environment: release-executor-networking
+    audience: https://kube-api.re8ch.com/release-executor-networking
+    signer: https://github.com/pillars-infra/network-gitops/.github/workflows/static-release.yml@refs/heads/main
+    issuer: https://token.actions.githubusercontent.com
+  authorization:
+    requireExisting: true
+    fieldManager: re8ch-release/networking-native-cilium-metrics
+    resources:
+    - cilium.io/CiliumNodeConfig
+    objectNames:
+    - cilium-metrics-a1-wsl-zt
+    - cilium-metrics-b1-wsl-zt
+    - cilium-metrics-domain-ex
+    - cilium-metrics-r640
+    - cilium-metrics-suxunji
+    - cilium-metrics-zan
+    forceConflictObjects:
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-a1-wsl-zt
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-b1-wsl-zt
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-domain-ex
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-r640
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-suxunji
+    - cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-zan
+  inventory:
+    digest: sha256:9ce8648697a87e2c9dca688376ae5b86fcd5854aec13667b6168d15f7389f799
+  lifecycle:
+    prune: false
+    healthTimeoutSeconds: 300
+    protectedKinds:
+    - Namespace
+    - CustomResourceDefinition
+    - PersistentVolume
+    - PersistentVolumeClaim
+    - StorageClass
+    deletionAllowlist: []
