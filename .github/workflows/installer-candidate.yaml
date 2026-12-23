@@ -4,8 +4,16 @@ on:
     paths: ['installer/**', '.github/workflows/installer-candidate.yaml']
   push:
     tags: ['installer-v*']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to publish from main, such as installer-v0.1.0-candidate.13
+        required: true
 permissions:
   contents: read
+env:
+  # Empty on pull requests, which publish nothing.
+  RELEASE: ${{ inputs.release || (startsWith(github.ref, 'refs/tags/installer-v') && github.ref_name) || '' }}
 jobs:
   native:
     strategy:
@@ -19,6 +27,13 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Accept only a new release from main
+        if: github.event_name == 'workflow_dispatch'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "dispatch from main"; exit 1; }
+          [[ "$RELEASE" =~ ^installer-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "not a release name"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" >/dev/null 2>&1; then echo "$RELEASE already exists"; exit 1; fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: |
           python3 installer/release/check_source.py
@@ -29,7 +44,7 @@ jobs:
         run: python3 installer/release/supplier_pins.py
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
-        if: startsWith(github.ref, 'refs/tags/installer-v')
+        if: env.RELEASE != ''
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -38,7 +53,7 @@ jobs:
         run: |
           mkdir -p dist/binaries
           release_version="0.1.0+${GITHUB_SHA:0:7}"
-          if [[ "$GITHUB_REF" == refs/tags/installer-v* ]]; then release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"; fi
+          if [ -n "$RELEASE" ]; then release_version="${RELEASE#installer-v}+${GITHUB_SHA:0:7}"; fi
           docker buildx build installer -f installer/Dockerfile.installer --target binaries --output type=local,dest=dist/binaries --build-arg REVISION="$GITHUB_SHA" --build-arg RELEASE_VERSION="$release_version"
           for binary in dist/binaries/pillars-installer dist/binaries/pillars-task dist/binaries/pillars-adoption; do
             file "$binary"
@@ -53,11 +68,11 @@ jobs:
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-task-linux-${{ matrix.arch }}.tar.gz" pillars-task LICENSE
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist/binaries -czf "dist/pillars-adoption-linux-${{ matrix.arch }}.tar.gz" pillars-adoption LICENSE
       - name: Same-source native images
-        if: startsWith(github.ref, 'refs/tags/installer-v')
+        if: env.RELEASE != ''
         run: |
-          release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"
+          release_version="${RELEASE#installer-v}+${GITHUB_SHA:0:7}"
           for target in installer task; do
-            docker buildx build installer -f installer/Dockerfile.installer --target "$target" --build-arg REVISION="$GITHUB_SHA" --build-arg RELEASE_VERSION="$release_version" --provenance=mode=max --sbom=true --push -t "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME-${{ matrix.arch }}" --metadata-file "dist/$target-${{ matrix.arch }}.json"
+            docker buildx build installer -f installer/Dockerfile.installer --target "$target" --build-arg REVISION="$GITHUB_SHA" --build-arg RELEASE_VERSION="$release_version" --provenance=mode=max --sbom=true --push -t "ghcr.io/pillars-infra/pillars-$target:$RELEASE-${{ matrix.arch }}" --metadata-file "dist/$target-${{ matrix.arch }}.json"
           done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
@@ -77,7 +92,7 @@ jobs:
           path: ${{ runner.temp }}/workflow-failure.json
           if-no-files-found: error
   publish:
-    if: startsWith(github.ref, 'refs/tags/installer-v')
+    if: startsWith(github.ref, 'refs/tags/installer-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     needs: native
     runs-on: ubuntu-24.04
     permissions:
@@ -100,17 +115,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Merge immutable native platform images
         run: |
-          release_version="${GITHUB_REF_NAME#installer-v}+${GITHUB_SHA:0:7}"
+          release_version="${RELEASE#installer-v}+${GITHUB_SHA:0:7}"
           for target in installer task; do
             amd64=$(jq -r '."containerimage.digest"' "dist/$target-amd64.json")
             arm64=$(jq -r '."containerimage.digest"' "dist/$target-arm64.json")
-            docker buildx imagetools create --tag "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME" "ghcr.io/pillars-infra/pillars-$target@$amd64" "ghcr.io/pillars-infra/pillars-$target@$arm64"
-            docker buildx imagetools inspect "ghcr.io/pillars-infra/pillars-$target:$GITHUB_REF_NAME" --format '{{.Manifest.Digest}}' > "dist/$target.digest"
+            docker buildx imagetools create --tag "ghcr.io/pillars-infra/pillars-$target:$RELEASE" "ghcr.io/pillars-infra/pillars-$target@$amd64" "ghcr.io/pillars-infra/pillars-$target@$arm64"
+            docker buildx imagetools inspect "ghcr.io/pillars-infra/pillars-$target:$RELEASE" --format '{{.Manifest.Digest}}' > "dist/$target.digest"
           done
       - name: Complete public catalog gate
         run: |
           task_digest=$(cat dist/task.digest)
-          python3 installer/release/prepare_catalog.py --source installer/release/catalog-source --release "$GITHUB_REF_NAME" --output dist/profiles --task-image "ghcr.io/pillars-infra/pillars-task@$task_digest"
+          python3 installer/release/prepare_catalog.py --source installer/release/catalog-source --release "$RELEASE" --output dist/profiles --task-image "ghcr.io/pillars-infra/pillars-task@$task_digest"
           tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -C dist -czf dist/profiles.tar.gz profiles
           cp installer/release/bootstrap.sh dist/bootstrap.sh
           cp installer/openapi.json dist/installer.openapi.json
@@ -120,8 +135,8 @@ jobs:
           cp installer/build/prepare_adoption_artifact.py dist/prepare-adoption-artifact.py
           cp installer/release/cli-lock.json dist/component-cli-lock.json
           python3 installer/release/prepare_clis.py --lock installer/release/cli-lock.json --output dist/cli-install.sh
-          python3 installer/release/release_metadata.py --root dist --release "$GITHUB_REF_NAME" --source "$GITHUB_SHA" --catalog-source installer/release/catalog-source/source-lock.json
-          python3 installer/release/install_command.py dist "$GITHUB_REF_NAME" > dist/INSTALL.txt
+          python3 installer/release/release_metadata.py --root dist --release "$RELEASE" --source "$GITHUB_SHA" --catalog-source installer/release/catalog-source/source-lock.json
+          python3 installer/release/install_command.py dist "$RELEASE" > dist/INSTALL.txt
       - uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
         with:
           subject-path: |
@@ -141,7 +156,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Customer-owned identity/config/artifact storage; explicit adoption plan and digest approval. No backend dependency or public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt dist/catalog-source.json dist/prepare-adoption-artifact.py dist/component-cli-lock.json dist/cli-install.sh dist/CUSTOMER.md dist/API_IDENTITIES.md dist/profiles/*.bundle.json
+          # A tag push already has its tag; a dispatch creates it at the tested commit.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then at=(--verify-tag); else at=(--target "$GITHUB_SHA"); fi
+          gh release create "$RELEASE" "${at[@]}" --prerelease --title "$RELEASE" --notes 'Native Linux amd64/arm64 candidate. Verify SHA256SUMS using its attestation and trusted digest before bootstrap. Customer-owned identity/config/artifact storage; explicit adoption plan and digest approval. No backend dependency or public edge or cross-cluster business acceptance is implied.' dist/*.tar.gz dist/bootstrap.sh dist/installer.openapi.json dist/LICENSE dist/release.json dist/SHA256SUMS dist/INSTALL.txt dist/catalog-source.json dist/prepare-adoption-artifact.py dist/component-cli-lock.json dist/cli-install.sh dist/CUSTOMER.md dist/API_IDENTITIES.md dist/profiles/*.bundle.json
       - name: Preserve workflow failure evidence
         if: failure()
         run: |
