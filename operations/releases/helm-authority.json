@@ -262,7 +262,7 @@
         "path": "releases/networking-helm-among-clusters-hub-among-clusters",
         "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c"
       },
-      "renderedSHA256": "912f857961e04aaee78e4af358f3e9355352d75b6fd014dd3e5a6572fdd32d81"
+      "renderedSHA256": "f80988b0f2b7940d523841eb9685600ce6b9352a3764a80ee85f329c418a6fee"
     },
     {
       "releaseId": "networking-helm-among-clusters-hub-credential-broker",
@@ -383,7 +383,7 @@
         "path": "releases/networking-helm-among-clusters-hub-credential-broker",
         "chartOCI": "oci://ghcr.io/among-clusters/charts/among-clusters-hub@sha256:079bb56d6b3d0bdc14d9f28e195ae3a645b1192afbf2e436a6bf8450c270118c"
       },
-      "renderedSHA256": "8e1c80526ec32ad58ab6838cd25a6d236b0f76abcf4655fb473b9bd4558ce9e8"
+      "renderedSHA256": "b5e6233edd7c3bbf42068d6d33cf49af431907e057c715e306273d6b63486722"
     },
     {
       "releaseId": "networking-helm-among-clusters-hub-kube-system",

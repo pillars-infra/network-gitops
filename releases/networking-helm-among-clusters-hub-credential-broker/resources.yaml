@@ -26,10 +26,6 @@ spec:
           value: http://among-clusters-hub.among-clusters.svc
         - name: CREDENTIAL_NAMESPACE
           value: credential-broker
-        - name: SENTRY_RELEASE
-          value: among-clusters@9f57051793c9f5218d1cd0827fa705d54d0bccfd
-        - name: SENTRY_ENVIRONMENT
-          value: production
         image: ghcr.io/among-clusters/among-clusters@sha256:e4318df4f9f6cc47c391c20f178c4b8000627c69c09cc48364630c4a68853d45
         name: broker
         ports:
@@ -108,14 +104,6 @@ spec:
       protocol: TCP
     to:
     - namespaceSelector: {}
-  - ports:
-    - port: 443
-      protocol: TCP
-    to:
-    - ipBlock:
-        cidr: 0.0.0.0/0
-    - ipBlock:
-        cidr: ::/0
   ingress:
   - from:
     - namespaceSelector:
