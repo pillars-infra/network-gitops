@@ -1,0 +1,83 @@
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-a1-wsl-zt
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.147:9965
+    prometheus-serve-addr: 10.250.0.147:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: a1-wsl-zt
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-b1-wsl-zt
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.125:9965
+    prometheus-serve-addr: 10.250.0.125:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: b1-wsl-zt
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-domain-ex
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.186:9965
+    prometheus-serve-addr: 10.250.0.186:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: domain-ex
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-r640
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.128:9965
+    prometheus-serve-addr: 10.250.0.128:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: r640
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-suxunji
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.77:9965
+    prometheus-serve-addr: 10.250.0.77:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: suxunji
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-zan
+  namespace: kube-system
+spec:
+  defaults:
+    hubble-metrics: drop
+    hubble-metrics-server: 10.250.0.16:9965
+    prometheus-serve-addr: 10.250.0.16:9962
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: zan

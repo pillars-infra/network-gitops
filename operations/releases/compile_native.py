@@ -26,7 +26,10 @@ KUBE_API_RELEASE_OBJECTS={
     'gateway.networking.k8s.io/HTTPRoute/kube-system/kube-api-service',
 }
 HOTCHECK_RELEASE = 'networking-native-hotcheck-subject'
+CILIUM_METRICS_NODES=('a1-wsl-zt','b1-wsl-zt','domain-ex','r640','suxunji','zan')
 DEDICATED_NATIVE_RELEASES={
+    **{f'cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-{node}': 'networking-native-cilium-metrics'
+       for node in CILIUM_METRICS_NODES},
     'core/ServiceAccount/regional-routing/pillars-hotcheck': HOTCHECK_RELEASE,
     'core/ConfigMap/egress-fabric/mihomos-node-configs': 'networking-native-mihomo-routing',
     'core/Service/egress-fabric/mihomos-global-exit-atlantic': 'networking-native-mihomo-routing',

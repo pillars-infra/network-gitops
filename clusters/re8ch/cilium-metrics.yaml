@@ -1,0 +1,87 @@
+# Expose Cilium agent and Hubble drop metrics on each node's internal address only.
+# The address differs per node, so each node needs its own object. Listed in rollout order.
+# An agent reads these keys when its Pod is recreated; applying them restarts nothing.
+# Nodes that are down or cut off from the fabric are added after they recover.
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-suxunji
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: suxunji
+  defaults:
+    prometheus-serve-addr: "10.250.0.77:9962"
+    hubble-metrics-server: "10.250.0.77:9965"
+    hubble-metrics: drop
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-domain-ex
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: domain-ex
+  defaults:
+    prometheus-serve-addr: "10.250.0.186:9962"
+    hubble-metrics-server: "10.250.0.186:9965"
+    hubble-metrics: drop
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-zan
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: zan
+  defaults:
+    prometheus-serve-addr: "10.250.0.16:9962"
+    hubble-metrics-server: "10.250.0.16:9965"
+    hubble-metrics: drop
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-b1-wsl-zt
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: b1-wsl-zt
+  defaults:
+    prometheus-serve-addr: "10.250.0.125:9962"
+    hubble-metrics-server: "10.250.0.125:9965"
+    hubble-metrics: drop
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-r640
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: r640
+  defaults:
+    prometheus-serve-addr: "10.250.0.128:9962"
+    hubble-metrics-server: "10.250.0.128:9965"
+    hubble-metrics: drop
+---
+apiVersion: cilium.io/v2
+kind: CiliumNodeConfig
+metadata:
+  name: cilium-metrics-a1-wsl-zt
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: a1-wsl-zt
+  defaults:
+    prometheus-serve-addr: "10.250.0.147:9962"
+    hubble-metrics-server: "10.250.0.147:9965"
+    hubble-metrics: drop

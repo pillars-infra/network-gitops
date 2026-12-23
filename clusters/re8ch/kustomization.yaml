@@ -4,6 +4,7 @@ resources:
   - hotcheck-subject.yaml
   - cilium-release.yaml
   - r640-cilium-datapath.yaml
+  - cilium-metrics.yaml
   - resources.yaml
   - kube-api-public.yaml
   - advfab-public-api

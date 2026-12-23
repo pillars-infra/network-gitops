@@ -595,6 +595,65 @@
       }
     },
     {
+      "releaseId": "networking-native-cilium-metrics",
+      "contract": "contracts/networking-native-cilium-metrics.yaml",
+      "namespace": "kube-system",
+      "inventory": [
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-a1-wsl-zt",
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-b1-wsl-zt",
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-domain-ex",
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-r640",
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-suxunji",
+        "cilium.io/CiliumNodeConfig/kube-system/cilium-metrics-zan"
+      ],
+      "rules": [
+        {
+          "apiGroups": [
+            "cilium.io"
+          ],
+          "resources": [
+            "ciliumnodeconfigs"
+          ],
+          "resourceNames": [
+            "cilium-metrics-a1-wsl-zt",
+            "cilium-metrics-b1-wsl-zt",
+            "cilium-metrics-domain-ex",
+            "cilium-metrics-r640",
+            "cilium-metrics-suxunji",
+            "cilium-metrics-zan"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        },
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "resourceNames": [
+            "ssa-state-networking-native-cilium-metrics"
+          ],
+          "verbs": [
+            "get",
+            "patch"
+          ]
+        }
+      ],
+      "stateConfigMap": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "ssa-state-networking-native-cilium-metrics",
+          "namespace": "kube-system"
+        },
+        "data": {}
+      }
+    },
+    {
       "releaseId": "networking-native-codex-platform",
       "contract": "contracts/networking-native-codex-platform.yaml",
       "namespace": "codex-platform",
