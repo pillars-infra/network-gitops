@@ -1,11 +1,9 @@
 """The existing Among owners expose telemetry without moving public authority."""
 from pathlib import Path
-from urllib.parse import urlsplit
 import yaml
 
 ROOT = Path(__file__).parents[1]
 IMAGE = 'ghcr.io/among-clusters/among-clusters@sha256:e4318df4f9f6cc47c391c20f178c4b8000627c69c09cc48364630c4a68853d45'
-RELEASE = 'among-clusters@9f57051793c9f5218d1cd0827fa705d54d0bccfd'
 
 
 def test_existing_hub_and_broker_private_telemetry_contract():
@@ -19,11 +17,7 @@ def test_existing_hub_and_broker_private_telemetry_contract():
         assert container['image'] == IMAGE
         env = {e['name']: e for e in container['env']}
         assert env['POD_IP']['valueFrom']['fieldRef']['fieldPath'] == 'status.podIP'
-        assert env['SENTRY_RELEASE']['value'] == RELEASE
-        assert env['SENTRY_ENVIRONMENT']['value'] == 'production'
-        dsn = urlsplit(env['SENTRY_DSN']['value'])
-        assert dsn.scheme == 'https' and dsn.username and not dsn.password
-        assert dsn.path == '/4509349088985088' and not dsn.query and not dsn.fragment
+        assert not any(key.startswith('SENTRY_') for key in env)
         assert not any('AUTH_TOKEN' in e for e in env)
         if namespace == 'among-clusters':
             assert pod['hostNetwork'] is True
@@ -42,6 +36,6 @@ def test_existing_hub_and_broker_private_telemetry_contract():
             'app.kubernetes.io/instance': 're8ch', 'app.kubernetes.io/name': 'vmagent'}}}],
             'ports': [{'port': 9090, 'protocol': 'TCP'}]}]
         assert {'ports': [{'port': 443, 'protocol': 'TCP'}], 'to': [
-            {'ipBlock': {'cidr': '0.0.0.0/0'}}, {'ipBlock': {'cidr': '::/0'}}]} in policy['egress']
+            {'ipBlock': {'cidr': '0.0.0.0/0'}}, {'ipBlock': {'cidr': '::/0'}}]} not in policy['egress']
         for route in [o for o in objects if o['kind'] in ('HTTPRoute', 'Ingress')]:
             assert '9090' not in yaml.safe_dump(route)
