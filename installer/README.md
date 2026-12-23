@@ -12,6 +12,12 @@ The supported existing-cluster profiles are:
 - `edge`: Cilium foundation plus the owner's enrolled Among Agent/Gateway/API.
   Enrollment carries a one-use invitation and public Hub CA, never the management
   CA private key or Hub administrator token.
+- `outside-computers`: Cilium foundation plus the relay from
+  [among-clusters](https://github.com/pillars-infra/among-clusters/blob/main/docs/edge-node.md).
+  People share a service or a web page from their own computer, and visitors open an
+  approved page with a personal link. It needs cert-manager with a DNS issuer, one
+  machine with a public address, and port 8449 open there for UDP and TCP. Its
+  verification is workload readiness, not a test through the public address.
 - `foundation`: the explicit Cilium-only profile. It is never substituted for a
   failed or unavailable full profile. Its pinned Cilium build is an upstream
   development candidate, not a GA release.
@@ -72,7 +78,7 @@ suitability. Broader failure-injection qualification remains necessary.
 
 ### Retained resource removal (candidate maintenance command)
 
-`uninstall-plan` reads the selected management or edge profile and freezes exact
+`uninstall-plan` reads the selected management, edge or outside-computers profile and freezes exact
 resource names, UIDs and resourceVersions. It never deletes anything. Review the
 JSON and its digest, then invoke `uninstall-execute --plan-file PLAN.json
 --expect-digest DIGEST --approve` with the same kubeconfig, configuration, release

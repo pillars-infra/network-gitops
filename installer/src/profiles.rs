@@ -17,6 +17,10 @@ pub fn namespace_ok(s:&str)->bool{!s.is_empty()&&s.len()<=63&&s.bytes().all(|c|c
 pub fn load()->Result<Option<Catalog>>{
  let Some(path)=std::env::var_os("PILLARS_PROFILE_LOCK")else{return Ok(None)};let path=PathBuf::from(path);let bytes=std::fs::read(&path)?;ensure!(bytes.len()<=1024*1024,"release lock too large");let expected=std::env::var("PILLARS_PROFILE_LOCK_SHA256").context("custom release lock requires PILLARS_PROFILE_LOCK_SHA256")?;let actual=crate::hash(&bytes);ensure!(expected.trim_start_matches("sha256:")==actual,"release lock SHA256 mismatch");let mut c:Catalog=serde_json::from_slice(&bytes)?;ensure!(c.schema_version==1,"unsupported release schema");ensure!(!c.local_only||std::env::var("PILLARS_ALLOW_LOCAL_ARTIFACTS").as_deref()==Ok("true"),"local-only catalog requires explicit PILLARS_ALLOW_LOCAL_ARTIFACTS=true; not public delivery");c.root=path.parent().context("lock parent absent")?.canonicalize()?;c.digest=actual;for p in &c.profiles{c.order(p)?;}Ok(Some(c))
 }
+/// Only these profiles install the product APIs that the native consumer check calls.
+/// Every other profile is verified by workload readiness, and says so.
+fn manages_products(p:&Profile)->bool{["management","edge"].contains(&p.profile_id.as_str())}
+impl Materialized{pub fn has_consumer_check(&self)->bool{self.units.iter().any(|u|u.builtin.as_deref()==Some("consumer-verification"))}}
 impl Catalog{
  pub fn profile(&self,id:&str)->Result<&Profile>{self.profiles.iter().find(|p|p.profile_id==id).context("unknown profile in immutable release")}
  pub fn order<'a>(&'a self,p:&'a Profile)->Result<Vec<&'a Component>>{
@@ -44,8 +48,24 @@ impl Catalog{
    if !component_checks.is_empty(){units.push(Unit{component:c.component_id.clone(),resource_id:format!("builtin/ready/{}",c.component_id),ownership:"verify".into(),document:Some(json!({"checks":component_checks})),builtin:Some("component-ready".into())});}
    for mut check in component_checks{check["component"]=json!(c.component_id);checks.push(check);}
   }
-  units.push(Unit{component:"consumer-verification".into(),resource_id:"builtin/consumer-verification".into(),ownership:"verify".into(),document:None,builtin:Some("consumer-verification".into())});
+  if manages_products(p){units.push(Unit{component:"consumer-verification".into(),resource_id:"builtin/consumer-verification".into(),ownership:"verify".into(),document:None,builtin:Some("consumer-verification".into())});}
   Ok(Materialized{profile:profile.into(),namespace:namespace.into(),release_id:self.release_id.clone(),release_digest:self.digest.clone(),local_only:self.local_only,task_image:self.task_image.clone(),units,checks,components,context})
  }
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn refuses_cycles_missing_dependencies_and_floating_task_image(){let mut c:Catalog=serde_json::from_value(json!({"schemaVersion":1,"releaseId":"x","localOnly":true,"taskImage":"repo:latest","profiles":[{"profileId":"management","name":"x","componentIds":["a","b"],"settingsSchema":{}}],"components":[{"componentId":"a","requires":["b"],"builtin":"identity","source":{}},{"componentId":"b","requires":["a"],"builtin":"identity","source":{}}]})).unwrap();assert!(c.order(&c.profiles[0]).is_err());c.components[1].requires=vec!["missing".into()];assert!(c.order(&c.profiles[0]).is_err());assert!(!pinned_image(&c.task_image));assert!(namespace_ok("pillars-system"));assert!(!namespace_ok("Other/namespace"));}}
+#[cfg(test)]mod tests{use super::*;#[test]fn refuses_cycles_missing_dependencies_and_floating_task_image(){let mut c:Catalog=serde_json::from_value(json!({"schemaVersion":1,"releaseId":"x","localOnly":true,"taskImage":"repo:latest","profiles":[{"profileId":"management","name":"x","componentIds":["a","b"],"settingsSchema":{}}],"components":[{"componentId":"a","requires":["b"],"builtin":"identity","source":{}},{"componentId":"b","requires":["a"],"builtin":"identity","source":{}}]})).unwrap();assert!(c.order(&c.profiles[0]).is_err());c.components[1].requires=vec!["missing".into()];assert!(c.order(&c.profiles[0]).is_err());assert!(!pinned_image(&c.task_image));assert!(namespace_ok("pillars-system"));assert!(!namespace_ok("Other/namespace"));}
+#[tokio::test]async fn only_profiles_with_product_apis_claim_a_consumer_check(){
+ let dir=std::env::temp_dir().join(format!("pillars-profile-{}",crate::id()));std::fs::create_dir(&dir).unwrap();
+ let bundle=json!({"schemaVersion":1,"componentId":"edge-node","healthChecks":[{"kind":"deployment-ready","resourceId":"d","timeoutSeconds":1}],
+  "bindings":[{"input":"outside.machine","resourceId":"d","jsonPointer":"/spec/node","expectedBase":"placeholder"}],
+  "resources":[{"resourceId":"d","ownership":"infra-managed","document":{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"relay","namespace":"lab"},"spec":{"node":"placeholder"}}}]}).to_string();
+ std::fs::write(dir.join("edge-node.bundle.json"),&bundle).unwrap();let schema=json!({"properties":{"outside.machine":{"type":"string"}},"required":["outside.machine"]});
+ let mut c:Catalog=serde_json::from_value(json!({"schemaVersion":1,"releaseId":"x","localOnly":true,"taskImage":format!("example.invalid/task@sha256:{}","a".repeat(64)),
+  "profiles":[{"profileId":"outside-computers","name":"x","componentIds":["edge-node"],"settingsSchema":schema},{"profileId":"edge","name":"x","componentIds":["edge-node"],"settingsSchema":schema}],
+  "components":[{"componentId":"edge-node","bundleFile":"edge-node.bundle.json","bundleSha256":format!("sha256:{}",crate::hash(bundle.as_bytes())),"source":{}}]})).unwrap();c.root=dir.canonicalize().unwrap();
+ let answers=HashMap::from([("outside.machine".to_string(),"node-a".to_string())]);
+ let outside=c.materialize("outside-computers","lab",&answers,HashMap::new()).await.unwrap();
+ assert!(!outside.has_consumer_check());assert_eq!(outside.checks.len(),1);assert_eq!(outside.units[0].document.as_ref().unwrap()["spec"]["node"],"node-a");
+ assert!(c.materialize("edge","lab",&answers,HashMap::new()).await.unwrap().has_consumer_check());
+ assert!(c.materialize("outside-computers","lab",&HashMap::new(),HashMap::new()).await.is_err());
+ std::fs::remove_dir_all(dir).unwrap();
+}}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Release trust-boundary regression; no cluster or network writes."""
-import hashlib,io,json,os,pathlib,subprocess,tarfile,tempfile,unittest,sys
+import hashlib,io,json,os,pathlib,re,subprocess,tarfile,tempfile,unittest,sys
 HERE=pathlib.Path(__file__).resolve().parent
 class Release(unittest.TestCase):
  def test_catalog_gate(self):
@@ -48,7 +48,7 @@ class Release(unittest.TestCase):
   components=json.loads((src/'lock.json').read_text())['components']
   cli=json.loads((HERE/'cli-lock.json').read_text())
   _,verified=supplier_pins.verify_locks(src,template,components,cli)
-  self.assertEqual(len(verified),4)
+  self.assertEqual(len(verified),5)
   for change in (dict(manifestSHA256='0'*64),dict(repository='https://github.com/other/among-clusters'),
                  dict(sourceCommit='a'*40),dict(manifestURL='https://example.invalid/'),
                  dict(images={}),dict(release='../other')):
@@ -61,6 +61,21 @@ class Release(unittest.TestCase):
   cli['tools'][0]['platforms']['arm64']['sha256']='0'*64
   with self.assertRaisesRegex(ValueError,'CLI asset mismatch'):
    supplier_pins.verify_locks(src,template,components,cli)
+ def test_outside_computers_takes_every_answer_and_keeps_its_register(self):
+  src=HERE/'catalog-source';lock=json.loads((src/'lock.json').read_text());bundle=json.loads((src/'edge-node.bundle.json').read_text())
+  profile,=[p for p in lock['profiles'] if p['profileId']=='outside-computers']
+  settings=set(profile['settingsSchema']['required']);self.assertEqual(settings,set(profile['settingsSchema']['properties']))
+  resources={r['resourceId']:r for r in bundle['resources']};used=set()
+  for binding in bundle['bindings']:
+   *path,last=[part.replace('~1','/').replace('~0','~') for part in binding['jsonPointer'].split('/')[1:]]
+   node=resources[binding['resourceId']]['document']
+   for part in path:node=node[int(part)] if isinstance(node,list) else node[part]
+   key=int(last) if isinstance(node,list) else last;self.assertEqual(node[key],binding['expectedBase'])
+   template=binding.get('template','${'+binding['input']+'}');used|=set(re.findall(r'\$\{([^}]+)\}',template));node[key]=re.sub(r'\$\{[^}]+\}','answer',template)
+  self.assertEqual(used,settings|{'installation.namespace'})
+  for resource in bundle['resources']:self.assertNotRegex(json.dumps(resource['document']),'placeholder|192\\.0\\.2\\.|pillars-system')
+  kept={r['document']['kind'] for r in bundle['resources'] if r['retainOnUninstall']};self.assertEqual(kept,{'Namespace','PersistentVolumeClaim'})
+  self.assertNotIn('Secret',{r['document']['kind'] for r in bundle['resources']})
  def test_bootstrap_verified_download_and_tamper_rejection(self):
   with tempfile.TemporaryDirectory() as t:
    r=pathlib.Path(t);assets=r/'assets';assets.mkdir();tools=r/'tools';tools.mkdir()
