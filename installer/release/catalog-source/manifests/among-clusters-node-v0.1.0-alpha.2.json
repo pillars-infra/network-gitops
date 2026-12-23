@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "0a190ac26c67808f36177957b9fff8a3dd1ed63c",
+  "release": "node-v0.1.0-alpha.2",
+  "images": {
+    "relay": "ghcr.io/pillars-infra/among-clusters@sha256:79cb8ecfe590c7843abc07496706f549a665c10362eb3e463c8dc17861902191"
+  },
+  "files": {
+    "among-node-darwin-amd64": "sha256:c1e5bf7eb89908489914233480e89bac5174947a0ec111860892b69cfa108733",
+    "among-node-darwin-arm64": "sha256:db6c00d7b226ac3f68122d8833543b96ee9ada709752c461e2c9bc724e5b6556",
+    "among-node-linux-amd64": "sha256:59bfe051d5ccebcd53faafd8a2748df708fcfde1aa7fac202fea6b03ad6e5533",
+    "among-node-linux-arm64": "sha256:18742af660aed3bc34f0d018d3b72b64126ab9364e48abf128f0bb42b1fdfbdd",
+    "among-node-windows-amd64.exe": "sha256:ef076d428ec741e6ea6de9ec298d0debb7d525b2abb64b629378ea69f30d6a10",
+    "among-node-windows-arm64.exe": "sha256:44b71e05ccd93a2dc453c97ec9d38032cf4c4c28c618fcfd29ee360c118921af",
+    "edge-node-0.1.0-alpha.2.tgz": "sha256:f7fd6408a9ce29d7307482cfbc948bc93641ff9b3f575c61d355f9eb786ae7df",
+    "node-relay-linux-amd64": "sha256:4634c207895279186d99b94a06c6a5e4d3cbd5e6e3339a3b5a6f818210958d05",
+    "node-relay-linux-arm64": "sha256:4c740c4361d488cae0820c2118a7c232aa417cbf71ac89310f72a5aa9fc61e83"
+  }
+}

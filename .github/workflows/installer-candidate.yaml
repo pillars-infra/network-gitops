@@ -23,6 +23,10 @@ jobs:
       - run: |
           python3 installer/release/check_source.py
           python3 installer/release/test_release.py
+      - name: Verify who built every supplier release in the catalog
+        if: matrix.arch == 'amd64'
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: python3 installer/release/supplier_pins.py
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
         if: startsWith(github.ref, 'refs/tags/installer-v')

@@ -36,6 +36,16 @@
         "api": "ghcr.io/pillars-infra/among-clusters-api@sha256:8d9d7f51a4b97f1145cc92c7c32568eae01d0311ed40102943a29b163b07d582",
         "runtime": "ghcr.io/pillars-infra/among-clusters@sha256:a82d2dd6dedfc39ddd9859dcf09292b41510189fbc80ea85aecc9a3202898428"
       }
+    },
+    {
+      "repository": "https://github.com/pillars-infra/among-clusters",
+      "sourceCommit": "0a190ac26c67808f36177957b9fff8a3dd1ed63c",
+      "release": "node-v0.1.0-alpha.2",
+      "manifestURL": "https://github.com/pillars-infra/among-clusters/releases/download/node-v0.1.0-alpha.2/delivery-manifest.json",
+      "manifestSHA256": "1c2149168447fcfbaf47a3e6eea35999237904748013e659adb208ed1ff59dc1",
+      "images": {
+        "relay": "ghcr.io/pillars-infra/among-clusters@sha256:79cb8ecfe590c7843abc07496706f549a665c10362eb3e463c8dc17861902191"
+      }
     }
   ],
   "taskImageBinding": "same tagged source; workflow replaces ${PILLARS_TASK_IMAGE} with published multiarch digest",
