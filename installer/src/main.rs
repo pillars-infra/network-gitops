@@ -372,6 +372,7 @@ async fn run(a:App,mut j:Job,p:Plan){
         Ok::<(),anyhow::Error>(())
     }.await;
     if let Ok(lease)=lease{if let Err(e)=lease.release().await{j.receipt["coordinationWarning"]=json!(format!("conditional lease release failed: {e}"));}}
+    if result.is_ok()&&p.full.as_ref().is_some_and(|f|!f.has_consumer_check()){j.receipt["verification"]=json!("workloads_ready");j.receipt["consumerTrafficVerified"]=json!(false);}
     match result{Ok(())=>{j.status=if p.full.is_some()&&j.receipt["verification"]=="consumer_passed"{"ready".into()}else{"applied".into()};j.receipt["delivery"]=json!("applied");},Err(e)=>{j.status=if stopping(){"interrupted".into()}else{"failed".into()};j.error=Some(e.to_string());}}
     let _=save(&a,&j).await;a.jobs.lock().await.insert(j.job_id.clone(),j);
 }
@@ -448,6 +449,7 @@ async fn verify(State(a): State<App>, Path(id): Path<String>) -> Result<Json<Job
         let f=p.full.as_ref().unwrap();let ready=execution::wait_checks(&p,&f.checks,None).await.map_err(err)?;let fresh=current.receipt["consumerEvidence"]["checkedAtEpoch"].as_i64().is_some_and(|t|time::OffsetDateTime::now_utc().unix_timestamp()-t<60)&&current.receipt["consumerEvidence"]["proofs"].as_array().is_some_and(|ps|ps.iter().any(|p|p["task"]=="hub-heartbeat"&&p["passed"]==true));
         if ready&&fresh&&current.receipt["verification"]=="consumer_passed"{return Ok(Json(current))}
         let mut j=current;if !ready{j.status="applied".into();j.receipt["verification"]=json!("pending");j.receipt["consumerTrafficVerified"]=json!(false);save(&a,&j).await.map_err(err)?;a.jobs.lock().await.insert(id,j.clone());return Ok(Json(j))}
+        if !f.has_consumer_check(){j.status="applied".into();j.receipt["verification"]=json!("workloads_ready");j.receipt["consumerTrafficVerified"]=json!(false);save(&a,&j).await.map_err(err)?;a.jobs.lock().await.insert(id,j.clone());return Ok(Json(j))}
         j.completed=j.total.saturating_sub(1);j.status="queued".into();j.receipt["verification"]=json!("pending");j.receipt["consumerTrafficVerified"]=json!(false);save(&a,&j).await.map_err(err)?;a.jobs.lock().await.insert(id,j.clone());tokio::spawn(run(a,j.clone(),p));return Ok(Json(j));
     }}
 

@@ -70,6 +70,47 @@
         "properties": {},
         "required": []
       }
+    },
+    {
+      "profileId": "outside-computers",
+      "name": "Outside computers: share from a computer, open as a visitor",
+      "componentIds": [
+        "cilium",
+        "edge-node"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outside.trustDomain",
+          "outside.machine",
+          "outside.address",
+          "outside.pagesDomain",
+          "outside.clusterIssuer"
+        ],
+        "properties": {
+          "outside.trustDomain": {
+            "type": "string",
+            "description": "Permanent name of this network. Changing it means inviting every computer again"
+          },
+          "outside.machine": {
+            "type": "string",
+            "description": "Name of the machine with a public address, from its kubernetes.io/hostname label"
+          },
+          "outside.address": {
+            "type": "string",
+            "description": "Public address of that machine, without a port. Port 8449 must be open for UDP and TCP"
+          },
+          "outside.pagesDomain": {
+            "type": "string",
+            "description": "A domain that holds nothing else, such as share.example.com. Point *.DOMAIN at the machine"
+          },
+          "outside.clusterIssuer": {
+            "type": "string",
+            "description": "cert-manager ClusterIssuer that can validate that domain by DNS"
+          }
+        }
+      }
     }
   ],
   "components": [
@@ -264,6 +305,23 @@
         "imageScope": "public pinned candidate"
       },
       "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/among-api.bundle.json"
+    },
+    {
+      "componentId": "edge-node",
+      "requires": [
+        "cilium"
+      ],
+      "bundleSha256": "sha256:0f6edaf69dd968699a875cbfec088f673381adf1116ee6ea066c55717da76d0e",
+      "source": {
+        "chartPath": "charts/edge-node",
+        "sourceCommit": "0a190ac26c67808f36177957b9fff8a3dd1ed63c",
+        "chartSHA256": "sha256:f7fd6408a9ce29d7307482cfbc948bc93641ff9b3f575c61d355f9eb786ae7df",
+        "renderer": {
+          "version": "v3.16"
+        },
+        "imageScope": "public pinned candidate"
+      },
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/installer-v0.1.0-candidate.1/edge-node.bundle.json"
     }
   ],
   "limitations": [

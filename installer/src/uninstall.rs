@@ -94,9 +94,9 @@ fn candidates(p: &crate::Plan) -> Result<(Vec<(String, Value)>, Vec<Value>)> {
     let f = p
         .full
         .as_ref()
-        .context("retained uninstall requires management or edge profile")?;
+        .context("retained uninstall requires a catalog profile")?;
     ensure!(
-        ["management", "edge"].contains(&f.profile.as_str())
+        ["management", "edge", "outside-computers"].contains(&f.profile.as_str())
             && crate::profiles::namespace_ok(&f.namespace),
         "invalid product profile or namespace"
     );

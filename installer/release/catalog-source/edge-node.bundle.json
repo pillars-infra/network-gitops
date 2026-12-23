@@ -1,0 +1,525 @@
+{
+  "schemaVersion": 1,
+  "componentId": "edge-node",
+  "resources": [
+    {
+      "resourceId": "v1/Namespace//pillars-system",
+      "ownership": "init-once",
+      "stage": "apply",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "name": "pillars-system"
+        }
+      }
+    },
+    {
+      "resourceId": "networking.k8s.io/v1/NetworkPolicy/pillars-system/outside-computers-relay",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {
+          "name": "outside-computers-relay",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "podSelector": {
+            "matchLabels": {
+              "app.kubernetes.io/instance": "outside-computers",
+              "app.kubernetes.io/name": "edge-node"
+            }
+          },
+          "policyTypes": [
+            "Ingress",
+            "Egress"
+          ],
+          "ingress": [
+            {
+              "ports": [
+                {
+                  "protocol": "UDP",
+                  "port": 8449
+                },
+                {
+                  "protocol": "TCP",
+                  "port": 8449
+                }
+              ]
+            },
+            {
+              "from": [
+                {
+                  "namespaceSelector": {
+                    "matchLabels": {
+                      "edge-node.pillars.io/access": "true"
+                    }
+                  }
+                }
+              ],
+              "ports": [
+                {
+                  "protocol": "TCP",
+                  "port": 20000,
+                  "endPort": 20099
+                }
+              ]
+            }
+          ],
+          "egress": []
+        }
+      }
+    },
+    {
+      "resourceId": "v1/ConfigMap/pillars-system/outside-computers-relay-proxy",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+          "name": "outside-computers-relay-proxy",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "namespace": "pillars-system"
+        },
+        "data": {
+          "nginx.conf": "pid /tmp/nginx.pid;\nerror_log stderr warn;\nevents {}\nhttp {\n  access_log off;\n  server_tokens off;\n  client_body_temp_path /tmp/body; proxy_temp_path /tmp/proxy;\n  fastcgi_temp_path /tmp/f; uwsgi_temp_path /tmp/u; scgi_temp_path /tmp/s;\n  map $http_upgrade $connection_upgrade { default upgrade; '' close; }\n  # Names outside pillars-pages-placeholder.invalid, and visits by address, get no certificate.\n  server {\n    listen 8449 ssl default_server;\n    ssl_reject_handshake on;\n  }\n  # Computers whose network blocks UDP. Page names always end in -RANDOM, so none is \"connect\".\n  server {\n    listen 8449 ssl;\n    server_name connect.pillars-pages-placeholder.invalid;\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    location = /tunnel {\n      proxy_pass http://127.0.0.1:8448;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n    location / { return 404; }\n  }\n  server {\n    listen 8449 ssl;\n    server_name *.pillars-pages-placeholder.invalid;\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    client_max_body_size 0;\n    location / {\n      proxy_pass http://127.0.0.1:8447;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_request_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n  }\n}\n"
+        }
+      }
+    },
+    {
+      "resourceId": "v1/PersistentVolumeClaim/pillars-system/outside-computers-relay",
+      "ownership": "init-once",
+      "stage": "apply",
+      "retainOnUninstall": true,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+          "name": "outside-computers-relay",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "annotations": {},
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "resources": {
+            "requests": {
+              "storage": "100Mi"
+            }
+          }
+        }
+      }
+    },
+    {
+      "resourceId": "v1/Service/pillars-system/outside-computers-relay",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {
+          "name": "outside-computers-relay",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "clusterIP": "None",
+          "selector": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/name": "edge-node"
+          },
+          "ports": [
+            {
+              "name": "first-approved",
+              "protocol": "TCP",
+              "port": 20000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "name": "outside-computers-relay",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "replicas": 1,
+          "strategy": {
+            "type": "Recreate"
+          },
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/instance": "outside-computers",
+              "app.kubernetes.io/name": "edge-node"
+            }
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/instance": "outside-computers",
+                "app.kubernetes.io/managed-by": "Helm",
+                "app.kubernetes.io/name": "edge-node",
+                "app.kubernetes.io/part-of": "among-clusters"
+              },
+              "annotations": {
+                "checksum/proxy": "2f72d3df7848fa3122883f19c0b3895ba342f9e51590449ae9367890fd26753c"
+              }
+            },
+            "spec": {
+              "nodeSelector": {
+                "kubernetes.io/hostname": "pillars-node-placeholder"
+              },
+              "automountServiceAccountToken": false,
+              "enableServiceLinks": false,
+              "securityContext": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "containers": [
+                {
+                  "name": "relay",
+                  "image": "ghcr.io/pillars-infra/among-clusters@sha256:79cb8ecfe590c7843abc07496706f549a665c10362eb3e463c8dc17861902191",
+                  "command": [
+                    "/node-relay"
+                  ],
+                  "args": [
+                    "serve",
+                    "--trust-domain=pillars-trust-placeholder.invalid",
+                    "--listen=:8449",
+                    "--public-endpoint=192.0.2.254:8449",
+                    "--publish-host=$(POD_IP)",
+                    "--public-endpoint=https://connect.pillars-pages-placeholder.invalid:8449/tunnel",
+                    "--fallback=127.0.0.1:8448",
+                    "--console=127.0.0.1:8445",
+                    "--visitors=127.0.0.1:8447",
+                    "--visitors-url=https://*.pillars-pages-placeholder.invalid:8449"
+                  ],
+                  "env": [
+                    {
+                      "name": "POD_IP",
+                      "valueFrom": {
+                        "fieldRef": {
+                          "fieldPath": "status.podIP"
+                        }
+                      }
+                    }
+                  ],
+                  "ports": [
+                    {
+                      "name": "edge",
+                      "containerPort": 8449,
+                      "hostPort": 8449,
+                      "protocol": "UDP"
+                    }
+                  ],
+                  "readinessProbe": {
+                    "exec": {
+                      "command": [
+                        "/node-relay",
+                        "nodes"
+                      ]
+                    },
+                    "periodSeconds": 30
+                  },
+                  "resources": {
+                    "requests": {
+                      "cpu": "20m",
+                      "memory": "32Mi"
+                    },
+                    "limits": {
+                      "cpu": "1",
+                      "memory": "256Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "state",
+                      "mountPath": "/var/lib/node-relay"
+                    }
+                  ]
+                },
+                {
+                  "name": "https",
+                  "image": "docker.io/library/nginx@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8",
+                  "command": [
+                    "/bin/sh",
+                    "-c",
+                    "while sleep 43200; do nginx -c /etc/pages/nginx.conf -s reload; done & exec nginx -c /etc/pages/nginx.conf -g 'daemon off;'"
+                  ],
+                  "ports": [
+                    {
+                      "name": "https",
+                      "containerPort": 8449,
+                      "hostPort": 8449,
+                      "protocol": "TCP"
+                    }
+                  ],
+                  "readinessProbe": {
+                    "tcpSocket": {
+                      "port": 8449
+                    },
+                    "periodSeconds": 30
+                  },
+                  "resources": {
+                    "requests": {
+                      "cpu": "10m",
+                      "memory": "16Mi"
+                    },
+                    "limits": {
+                      "cpu": "1",
+                      "memory": "128Mi"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "name": "proxy",
+                      "mountPath": "/etc/pages"
+                    },
+                    {
+                      "name": "tls",
+                      "mountPath": "/tls",
+                      "readOnly": true
+                    },
+                    {
+                      "name": "tmp",
+                      "mountPath": "/tmp"
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "state",
+                  "persistentVolumeClaim": {
+                    "claimName": "outside-computers-relay"
+                  }
+                },
+                {
+                  "name": "proxy",
+                  "configMap": {
+                    "name": "outside-computers-relay-proxy"
+                  }
+                },
+                {
+                  "name": "tls",
+                  "secret": {
+                    "secretName": "outside-computers-relay-tls",
+                    "defaultMode": 288
+                  }
+                },
+                {
+                  "name": "tmp",
+                  "emptyDir": {}
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "resourceId": "cert-manager.io/v1/Certificate/pillars-system/outside-computers-relay",
+      "ownership": "infra-managed",
+      "stage": "apply",
+      "retainOnUninstall": false,
+      "document": {
+        "apiVersion": "cert-manager.io/v1",
+        "kind": "Certificate",
+        "metadata": {
+          "name": "outside-computers-relay",
+          "labels": {
+            "app.kubernetes.io/instance": "outside-computers",
+            "app.kubernetes.io/managed-by": "pillars-infra",
+            "app.kubernetes.io/name": "edge-node",
+            "app.kubernetes.io/part-of": "among-clusters"
+          },
+          "namespace": "pillars-system"
+        },
+        "spec": {
+          "secretName": "outside-computers-relay-tls",
+          "dnsNames": [
+            "*.pillars-pages-placeholder.invalid"
+          ],
+          "issuerRef": {
+            "group": "cert-manager.io",
+            "kind": "ClusterIssuer",
+            "name": "pillars-issuer-placeholder"
+          }
+        }
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Namespace//pillars-system",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/name"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "networking.k8s.io/v1/NetworkPolicy/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/ConfigMap/pillars-system/outside-computers-relay-proxy",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "outside.pagesDomain",
+      "resourceId": "v1/ConfigMap/pillars-system/outside-computers-relay-proxy",
+      "expectedBase": "pid /tmp/nginx.pid;\nerror_log stderr warn;\nevents {}\nhttp {\n  access_log off;\n  server_tokens off;\n  client_body_temp_path /tmp/body; proxy_temp_path /tmp/proxy;\n  fastcgi_temp_path /tmp/f; uwsgi_temp_path /tmp/u; scgi_temp_path /tmp/s;\n  map $http_upgrade $connection_upgrade { default upgrade; '' close; }\n  # Names outside pillars-pages-placeholder.invalid, and visits by address, get no certificate.\n  server {\n    listen 8449 ssl default_server;\n    ssl_reject_handshake on;\n  }\n  # Computers whose network blocks UDP. Page names always end in -RANDOM, so none is \"connect\".\n  server {\n    listen 8449 ssl;\n    server_name connect.pillars-pages-placeholder.invalid;\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    location = /tunnel {\n      proxy_pass http://127.0.0.1:8448;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n    location / { return 404; }\n  }\n  server {\n    listen 8449 ssl;\n    server_name *.pillars-pages-placeholder.invalid;\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    client_max_body_size 0;\n    location / {\n      proxy_pass http://127.0.0.1:8447;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_request_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n  }\n}\n",
+      "jsonPointer": "/data/nginx.conf",
+      "template": "pid /tmp/nginx.pid;\nerror_log stderr warn;\nevents {}\nhttp {\n  access_log off;\n  server_tokens off;\n  client_body_temp_path /tmp/body; proxy_temp_path /tmp/proxy;\n  fastcgi_temp_path /tmp/f; uwsgi_temp_path /tmp/u; scgi_temp_path /tmp/s;\n  map $http_upgrade $connection_upgrade { default upgrade; '' close; }\n  # Names outside ${outside.pagesDomain}, and visits by address, get no certificate.\n  server {\n    listen 8449 ssl default_server;\n    ssl_reject_handshake on;\n  }\n  # Computers whose network blocks UDP. Page names always end in -RANDOM, so none is \"connect\".\n  server {\n    listen 8449 ssl;\n    server_name connect.${outside.pagesDomain};\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    location = /tunnel {\n      proxy_pass http://127.0.0.1:8448;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n    location / { return 404; }\n  }\n  server {\n    listen 8449 ssl;\n    server_name *.${outside.pagesDomain};\n    ssl_certificate /tls/tls.crt;\n    ssl_certificate_key /tls/tls.key;\n    ssl_protocols TLSv1.2 TLSv1.3;\n    client_max_body_size 0;\n    location / {\n      proxy_pass http://127.0.0.1:8447;\n      proxy_http_version 1.1;\n      proxy_set_header Host $http_host;\n      proxy_set_header Upgrade $http_upgrade;\n      proxy_set_header Connection $connection_upgrade;\n      proxy_buffering off;\n      proxy_request_buffering off;\n      proxy_read_timeout 24h;\n      proxy_send_timeout 24h;\n    }\n  }\n}\n"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/PersistentVolumeClaim/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "v1/Service/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "outside.machine",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-node-placeholder",
+      "jsonPointer": "/spec/template/spec/nodeSelector/kubernetes.io~1hostname"
+    },
+    {
+      "input": "outside.trustDomain",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "--trust-domain=pillars-trust-placeholder.invalid",
+      "jsonPointer": "/spec/template/spec/containers/0/args/1",
+      "template": "--trust-domain=${outside.trustDomain}"
+    },
+    {
+      "input": "outside.address",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "--public-endpoint=192.0.2.254:8449",
+      "jsonPointer": "/spec/template/spec/containers/0/args/3",
+      "template": "--public-endpoint=${outside.address}:8449"
+    },
+    {
+      "input": "outside.pagesDomain",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "--public-endpoint=https://connect.pillars-pages-placeholder.invalid:8449/tunnel",
+      "jsonPointer": "/spec/template/spec/containers/0/args/5",
+      "template": "--public-endpoint=https://connect.${outside.pagesDomain}:8449/tunnel"
+    },
+    {
+      "input": "outside.pagesDomain",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "expectedBase": "--visitors-url=https://*.pillars-pages-placeholder.invalid:8449",
+      "jsonPointer": "/spec/template/spec/containers/0/args/9",
+      "template": "--visitors-url=https://*.${outside.pagesDomain}:8449"
+    },
+    {
+      "input": "installation.namespace",
+      "resourceId": "cert-manager.io/v1/Certificate/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-system",
+      "jsonPointer": "/metadata/namespace"
+    },
+    {
+      "input": "outside.pagesDomain",
+      "resourceId": "cert-manager.io/v1/Certificate/pillars-system/outside-computers-relay",
+      "expectedBase": "*.pillars-pages-placeholder.invalid",
+      "jsonPointer": "/spec/dnsNames/0",
+      "template": "*.${outside.pagesDomain}"
+    },
+    {
+      "input": "outside.clusterIssuer",
+      "resourceId": "cert-manager.io/v1/Certificate/pillars-system/outside-computers-relay",
+      "expectedBase": "pillars-issuer-placeholder",
+      "jsonPointer": "/spec/issuerRef/name"
+    }
+  ],
+  "healthChecks": [
+    {
+      "kind": "deployment-ready",
+      "resourceId": "apps/v1/Deployment/pillars-system/outside-computers-relay",
+      "timeoutSeconds": 300
+    }
+  ],
+  "excludedHelmResources": []
+}

@@ -27,3 +27,7 @@ The offline installer build compares these reviewed manifests with
 advance separately. The AdvFab runtime uses external dataplane images, so its
 chart source revision and bundle digest are locked independently of the
 supplier API image. The installer does not rebuild supplier images or CLIs.
+
+The relay for outside computers has its own release line, `node-v*`. To move to a new
+one, run `python3 installer/build/add_edge_node.py node-vX.Y.Z` with Helm installed,
+then open a pull request. Its checks verify the provenance of every supplier release.
