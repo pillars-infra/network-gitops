@@ -26663,11 +26663,6 @@ spec:
           provider: cloudflare-dns01
           type: CNAME
           value: _acme-challenge.re8ch.com.
-        _acme-challenge.workload-inputs-reader.service.re8ch.com.:
-        - externalCDN: true
-          provider: cloudflare-dns01
-          type: CNAME
-          value: _acme-challenge.workload-inputs-reader.re8ch.com.
         _dnsauth.auth.re8ch.com.:
         - externalCDN: true
           provider: tencent-edgeone
