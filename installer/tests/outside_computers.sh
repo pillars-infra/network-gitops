@@ -11,9 +11,9 @@ finish() {
   status=$?
   if [ $status -ne 0 ]; then
     kubectl get pods -A -o wide || true
-    kubectl -n outside describe pods | tail -40 || true
+    kubectl -n outside describe pods | tail -n 40 || true
     kubectl -n outside logs deploy/outside-computers-relay --all-containers --tail=30 || true
-    tail -20 "$work"/*.log || true
+    tail -n 20 "$work"/*.log || true
   fi
   for child in "${children[@]}"; do kill "$child" 2>/dev/null || true; done
   kind delete cluster --name outside >/dev/null 2>&1 || true
@@ -62,11 +62,22 @@ kubectl -n cert-manager wait --for=condition=Available deployment --all --timeou
 issuer() { kubectl apply -f - <<'YAML'
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
-metadata: {name: test}
+metadata: {name: self-signed}
 spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: test-ca, namespace: cert-manager}
+spec: {isCA: true, commonName: test CA, secretName: test-ca, issuerRef: {kind: ClusterIssuer, name: self-signed}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: test}
+spec: {ca: {secretName: test-ca}}
 YAML
 }
 retry issuer
+kubectl wait --for=condition=Ready clusterissuer/test --timeout=60s
 
 step "install, and install again without a change"
 configure outside-computers outside "$(jq -n --arg machine outside-control-plane --arg address "$machine" --arg domain "$domain" '{
@@ -94,7 +105,7 @@ shared() { relay nodes | jq -e '.[0].shares | length == 1' >/dev/null; }
 retry shared
 
 step "a visitor sees it only after approval, and only until it is withdrawn"
-kubectl -n outside get secret outside-computers-relay-tls -o jsonpath='{.data.tls\.crt}' | base64 -d >"$work/ca.pem"
+kubectl -n cert-manager get secret test-ca -o jsonpath='{.data.tls\.crt}' | base64 -d >"$work/ca.pem"
 visit() { # HOST PATH [OPTIONS]
   curl -sS --noproxy '*' --max-time 10 --cacert "$work/ca.pem" --resolve "$1:8449:$machine" \
     -b "$work/cookies" -c "$work/cookies" -o "$work/body" -w '%{http_code}' "https://$1:8449$2" "${@:3}"
@@ -106,7 +117,9 @@ host=$(echo "$link" | cut -d/ -f3 | cut -d: -f1)
 test "$(visit "$host" /)" = 401
 test "$(visit "$host" /.pillars/open -H 'Content-Type: application/json' -H "Origin: https://$host:8449" \
   --data-binary @<(jq -n --arg secret "${link#*#}" '{secret: $secret}'))" = 200
-test "$(visit "$host" /)" = 200
+# The computer reports a moment later that its program runs; the page then opens by itself.
+opens() { test "$(visit "$host" /)" = 200; }
+retry opens
 grep -q "hello from my own computer" "$work/body"
 relay withdraw --node my-computer --share web >/dev/null
 test "$(visit "$host" /)" != 200
