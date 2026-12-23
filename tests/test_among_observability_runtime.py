@@ -1,6 +1,5 @@
 """The existing Among owners expose telemetry without moving public authority."""
 from pathlib import Path
-from urllib.parse import urlsplit
 import yaml
 
 ROOT = Path(__file__).parents[1]
@@ -21,9 +20,7 @@ def test_existing_hub_and_broker_private_telemetry_contract():
         assert env['POD_IP']['valueFrom']['fieldRef']['fieldPath'] == 'status.podIP'
         assert env['SENTRY_RELEASE']['value'] == RELEASE
         assert env['SENTRY_ENVIRONMENT']['value'] == 'production'
-        dsn = urlsplit(env['SENTRY_DSN']['value'])
-        assert dsn.scheme == 'https' and dsn.username and not dsn.password
-        assert dsn.path == '/4509349088985088' and not dsn.query and not dsn.fragment
+        assert 'SENTRY_DSN' not in env
         assert not any('AUTH_TOKEN' in e for e in env)
         if namespace == 'among-clusters':
             assert pod['hostNetwork'] is True

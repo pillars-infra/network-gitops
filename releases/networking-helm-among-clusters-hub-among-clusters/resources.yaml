@@ -30,8 +30,6 @@ spec:
           value: 'true'
         - name: RECONCILE_INTERVAL
           value: 60s
-        - name: SENTRY_DSN
-          value: https://2b6b17d602c68bbb6789de55c05afa1a@o4509349085577216.ingest.us.sentry.io/4509349088985088
         - name: SENTRY_RELEASE
           value: among-clusters@9f57051793c9f5218d1cd0827fa705d54d0bccfd
         - name: SENTRY_ENVIRONMENT
