@@ -138,3 +138,28 @@ only when both are absent. Stop for an explicit handoff if ownership differs.
 Do not replace the runtime reader, bootstrap a writer or resume a retired
 release. Verify with the dedicated customer-usage job. A passing authorization
 check alone does not prove the summary exists or is fresh.
+
+## Opt-in live packets (Hubble)
+
+A customer that also applies the `customers/access/live-packets` component runs
+one small Deployment that follows the cluster's own hubble-relay and sends a
+batch every second to the public site (`pilrs.org/api/public/live/publish`).
+Outbound HTTPS only; no port, hostname or stored secret is added to the cluster.
+The pod signs in with a one-hour service account token that only this feed
+accepts.
+
+| Public field | Example | Excluded |
+| --- | --- | --- |
+| packets per route and second | `cn-hunan` to `cn-shanghai`, 42 | pods, namespaces, nodes, services |
+| up to 60 packets a second with their time | `2026-12-25T00:00:00.123Z`, `https` | payload, full addresses, ports |
+| internet side | country and /24 prefix, who opened it | the full remote address |
+
+A packet passes several trace points; it is counted once, where it is handed to
+the receiving workload or host, or to the wire when it leaves for the internet.
+The counts are per packet only while Cilium's `monitor-aggregation` is `none`
+(`customers/packet-observation/check.py`). Otherwise Cilium itself folds packets
+together and the feed must not be labelled as packets.
+
+The component needs `customers/access/flows` for its collector module and
+read-only topology grant. To opt out, delete the `pillars-live-packets`
+Deployment; the site then shows the feed as disconnected.

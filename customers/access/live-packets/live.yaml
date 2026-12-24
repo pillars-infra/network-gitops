@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pillars-live-packets
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars}
+---
+# Same read as the sampler: list nodes and ciliumnodes, nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pillars-live-packets
+  labels: {app.kubernetes.io/part-of: pillars}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pillars-network-flows}
+subjects: [{kind: ServiceAccount, name: pillars-live-packets, namespace: kube-system}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pillars-live-packets
+  namespace: kube-system
+  labels: {app.kubernetes.io/part-of: pillars, app.kubernetes.io/name: pillars-live-packets}
+  annotations:
+    pillars-infra.github.io/usage-disclosure: https://github.com/pillars-infra/network-gitops/blob/main/customers/USAGE.md
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # two publishers would count every packet twice
+  selector: {matchLabels: {app.kubernetes.io/name: pillars-live-packets}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: pillars-live-packets}
+    spec:
+      serviceAccountName: pillars-live-packets
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      tolerations:
+        - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+      initContainers:
+        - name: hubble-cli
+          image: quay.io/cilium/cilium-ci:latest@sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26  # cilium agent image ships /usr/bin/hubble
+          command: [cp, /usr/bin/hubble, /tools/hubble]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+          volumeMounts: [{name: tools, mountPath: /tools}]
+      containers:
+        - name: publisher
+          image: python:3.12-slim
+          command: [sh, -c, 'pip install --quiet --target /tmp/py maxminddb==2.6.2 || true; PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/py:/collector PATH=/tools:$PATH exec python -u /script/live.py']
+          env:
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: '1', memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, readOnlyRootFilesystem: true}
+          volumeMounts:
+            - {name: tools, mountPath: /tools}
+            - {name: script, mountPath: /script}
+            - {name: collector, mountPath: /collector}
+            - {name: identity, mountPath: /identity, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tools, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - name: script
+          configMap: {name: pillars-live-packets}
+        - name: collector
+          configMap: {name: pillars-network-flows-collector}
+        # No stored secret: a short-lived token that only the public feed accepts.
+        - name: identity
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, audience: 'https://pilrs.org/api/public/live', expirationSeconds: 3600}
