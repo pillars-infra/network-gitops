@@ -70,7 +70,8 @@ def country_reader():
     month = dt.date.today().strftime('%Y-%m')
     path = '/tmp/dbip-country.mmdb'
     try:
-        with urllib.request.urlopen(f'https://download.db-ip.com/free/dbip-country-lite-{month}.mmdb.gz', timeout=60) as resp:
+        with urllib.request.urlopen(urllib.request.Request(
+                f'https://download.db-ip.com/free/dbip-country-lite-{month}.mmdb.gz', headers={'User-Agent': 'pillars-network-flows/1'}), timeout=60) as resp:
             open(path, 'wb').write(gzip.decompress(resp.read()))
         return maxminddb.open_database(path)
     except Exception as error:  # geo is best effort; events still publish without it

@@ -1,0 +1,10 @@
+# Continuous packet feed for the public site. Needs ../flows, whose collector
+# module and read-only topology grant it reuses. Remove to opt out.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources: [live.yaml]
+configMapGenerator:
+  - name: pillars-live-packets
+    namespace: kube-system
+    files: [live.py]
+    options: {disableNameSuffixHash: true, labels: {app.kubernetes.io/part-of: pillars}}
