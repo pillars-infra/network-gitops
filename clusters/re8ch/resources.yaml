@@ -26854,16 +26854,6 @@ spec:
           provider: he-ownership
           type: TXT
           value: hEoXQWWZ7vJQ0rqzfWB8E/Ifpsi+OzthgIJJJX9v9/E
-        tencent.anycam.functions.re8ch.com.:
-        - externalCDN: true
-          provider: tencent-scf
-          type: CNAME
-          value: 1301339749.ap-guangzhou.tencentscf.com.
-        tencent.ledger.functions.re8ch.com.:
-        - externalCDN: true
-          provider: tencent-scf
-          type: CNAME
-          value: 1301339749.ap-guangzhou.tencentscf.com.
       nameserversConfigMap: public-edge-nameservers
       soaRname: hostmaster.re8ch.com.
       transfer:
@@ -26944,10 +26934,10 @@ spec:
           cpu: 10m
           memory: 32Mi
     image:
-      digest: sha256:fd3f44e461b44b81a1f55d57baf2c2c7c8d4b5cb363bfcbb51f1db8eba2b4f7f
+      digest: sha256:f8503d9a01b657944f5be14eb71851af8916f4e136777302ad8f55bc1663c70f
       pullPolicy: IfNotPresent
       repository: ghcr.io/pillars-infra/public-edge-manager
-      tag: 0.8.22
+      tag: 0.8.23
     nameservers:
     - ns-bootstrap.re8ch.com.
     probe:
@@ -28260,7 +28250,7 @@ spec:
   interval: 1m
   provider: generic
   ref:
-    digest: sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca
+    digest: sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb
   url: oci://ghcr.io/pillars-infra/charts/public-edge-manager
 ---
 apiVersion: networking.k8s.io/v1

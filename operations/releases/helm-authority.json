@@ -714,12 +714,12 @@
       },
       "source": {
         "renderer": "kustomize",
-        "revision": "helm-oci@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca",
+        "revision": "helm-oci@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb",
         "repository": "pillars-infra/network-gitops",
         "path": "releases/networking-helm-public-edge-manager-regional-routing",
-        "chartOCI": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca"
+        "chartOCI": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb"
       },
-      "renderedSHA256": "b2b565ec72b447f43475b117dc6ca49a1d78e145c5341531c9fabcdb06db3a3f"
+      "renderedSHA256": "75f6134eb1f04517f289d3dafd55c65aee6e50bbc39a240c3738431b72ac6a6f"
     }
   ],
   "platformBootstrap": [
@@ -4248,8 +4248,8 @@
     {
       "name": "public-edge-manager",
       "chart": {
-        "oci": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca",
-        "sha256": "3dfa231fc57d1a21ad05823ce5f702e67bfc377685329dedbcadc92db9211aa3"
+        "oci": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb",
+        "sha256": "f568c48af429dee8c8feb746c5f7759e4eec41e81253c2b4eacba1717d1868db"
       },
       "objects": 30
     }
