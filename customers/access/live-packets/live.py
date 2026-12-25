@@ -33,7 +33,11 @@ TOPOLOGY_TTL = 300
 #   to a node        FROM_NETWORK on that node (not seen on nodes whose tunnel
 #                    device Cilium does not attach to, so this can undercount)
 #   from the world   FROM_NETWORK, to the world TO_NETWORK, on the node itself
-POINTS = {'TO_ENDPOINT': 0, 'FROM_NETWORK': 10, 'TO_NETWORK': 11}
+# Reading events from a node costs that node upload. Where that is metered, leave
+# the node out of WATCH: packets to it are then counted where they leave, TO_STACK
+# for a pod and TO_NETWORK for a node, and its own internet traffic is not seen.
+WATCH = set(os.environ.get('WATCH_NODES', '').split())  # empty: every node
+POINTS = {'TO_ENDPOINT': 0, 'TO_STACK': 3, 'FROM_NETWORK': 10, 'TO_NETWORK': 11}
 FIELDS = 'time,verdict,IP,l4,node_name,trace_observation_point,is_reply'
 HUBBLE = ['hubble', 'observe', '--server', os.environ.get('HUBBLE_SERVER', 'hubble-relay.kube-system.svc:80'),
           '--follow', '--field-mask', FIELDS, '-o', 'json']
@@ -51,6 +55,7 @@ class Sites:
         # what travels inside those is already counted.
         self.own = {net.network_address for net, _ in owners if net.is_global}
         self.owners = sorted(((n, o) for n, o in owners if n.is_private), key=lambda x: x[0].prefixlen)
+        self.hosts = {n.network_address for n, _ in self.owners if n.prefixlen == 32}
         self.at = time.monotonic()
         self.lookup = functools.lru_cache(maxsize=65536)(self._lookup)
 
@@ -68,24 +73,33 @@ class Sites:
     def world(self, addr):
         return addr.version == 4 and addr.is_global and addr not in self.own
 
+    def watched(self, node):
+        return not WATCH or node in WATCH
+
     def filters(self):
         """Hubble allowlist, applied on each node: a busy node sees 20,000 flows a
         second and nearly all of them never leave it."""
         def at(point, **rest):
-            return {'event_type': [{'type': 4, 'match_sub_type': True, 'sub_type': POINTS[point]}], **rest}
+            where = {'node_name': sorted(WATCH)} if WATCH else {}
+            return {'event_type': [{'type': 4, 'match_sub_type': True, 'sub_type': POINTS[point]}], **where, **rest}
 
-        nets = collections.defaultdict(list)
-        for net, node in self.owners:
-            if self.nodes.get(node):
-                nets[self.nodes[node]].append(net)
+        nets = [(net, self.nodes[node], self.watched(node)) for net, node in self.owners if self.nodes.get(node)]
+
+        def pick(test, pods):
+            return [str(net) for net, site, watched in nets if (net.prefixlen < 32) == pods and test(site, watched)]
+
         out = []
-        for site, own in nets.items():
-            others = [str(n) for s, ns in nets.items() if s != site for n in ns]
-            pods, hosts = [str(n) for n in own if n.prefixlen < 32], [str(n) for n in own if n.prefixlen == 32]
-            if others and pods:
-                out.append(at('TO_ENDPOINT', source_ip=others, destination_ip=pods))
-            if others and hosts:
-                out.append(at('FROM_NETWORK', source_ip=others, destination_ip=hosts))
+        for site in sorted({s for _, s, _ in nets}):
+            def add(point, source, destination):
+                if source and destination:
+                    out.append(at(point, source_ip=source, destination_ip=destination))
+
+            others = [str(net) for net, s, _ in nets if s != site]
+            for point, pods in (('TO_ENDPOINT', True), ('FROM_NETWORK', False)):
+                add(point, others, pick(lambda s, w: s == site and w, pods))
+            unwatched = [str(net) for net, s, w in nets if s == site and not w]
+            for point, pods in (('TO_STACK', True), ('TO_NETWORK', False)):
+                add(point, pick(lambda s, w: s != site and w, pods), unwatched)
         for point, side in (('FROM_NETWORK', 'source'), ('TO_NETWORK', 'destination')):
             label = {f'{side}_label': ['reserved:world']}
             out.append(at(point, protocol=['tcp'], **label))
@@ -126,7 +140,11 @@ def packet(flow, sites, country=lambda ip: None):
     base = {'t': flow['time'][:23].rstrip('Z') + 'Z', 'k': kind}
     if src_site and dst_site:
         # A node also forwards packets for others: only the owner counts them.
-        if src_site == dst_site or here != dst_node or point not in ('TO_ENDPOINT', 'FROM_NETWORK'):
+        if sites.watched(dst_node):
+            node, points = dst_node, ('TO_ENDPOINT', 'FROM_NETWORK')
+        else:
+            node, points = src_node, ('TO_NETWORK' if src in sites.hosts else 'TO_STACK',)
+        if src_site == dst_site or here != node or point not in points:
             return None
         return {**base, 'f': src_site, 'to': dst_site}
     incoming = sites.world(src)

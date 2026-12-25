@@ -166,6 +166,10 @@ queue overflows skips events; the feed passes on how many (`lost`), and the page
 then says the number is a minimum. Otherwise Cilium itself folds
 packets together and the feed must not be labelled as packets.
 
+Reading events costs the node upload (about 0.4 Mbps on a small cloud server).
+Set `WATCH_NODES` to the nodes that can afford it. Packets to the others are then
+counted where they leave, and the others' own internet traffic is not shown.
+
 The component needs `customers/access/flows` for its collector module and
 read-only topology grant. To opt out, delete the `pillars-live-packets`
 Deployment; the site then shows the feed as disconnected.

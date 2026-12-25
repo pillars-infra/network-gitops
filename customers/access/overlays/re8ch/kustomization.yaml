@@ -23,3 +23,9 @@ patches:
       - op: replace
         path: /subjects/0/name
         value: pillars-customer-report:re8ch
+  # Only machines on a home or office line: the cloud servers pay for upload.
+  - target: {kind: Deployment, name: pillars-live-packets}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: WATCH_NODES, value: 'a1-wsl-zt amdwsl-zt b1-wsl-zt r640'}

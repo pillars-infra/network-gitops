@@ -69,6 +69,23 @@ def test_filters_keep_traffic_inside_a_site_on_its_node(live):
     assert "9.9.9.9" not in json.dumps(filters)
 
 
+def test_metered_nodes_send_no_events(live, monkeypatch):
+    monkeypatch.setattr(live, "WATCH", {"a", "c"})
+    sites = live.Sites()
+    see = lambda *a: live.packet(flow(*a), sites)
+    # to the metered node: once, where the packet leaves
+    assert see("10.1.0.5", "10.2.0.6", "a", "TO_STACK")["to"] == "cn-shanghai"
+    assert see("10.250.0.1", "10.2.0.6", "a", "TO_NETWORK")["to"] == "cn-shanghai"
+    for src, node, point in (("10.1.0.5", "a", "TO_NETWORK"), ("10.250.0.1", "c", "TO_NETWORK"), ("10.1.0.5", "b", "TO_ENDPOINT"), ("10.1.0.5", "a", "FROM_ENDPOINT")):
+        assert see(src, "10.2.0.6", node, point) is None
+    # from it: at the receiver, as everywhere
+    assert see("10.2.0.6", "10.1.0.5", "a", "TO_ENDPOINT")["f"] == "cn-shanghai"
+    filters = sites.filters()
+    assert all(f["node_name"] == ["a", "c"] for f in filters)
+    left = [f for f in filters if "10.2.0.0/24" in f.get("destination_ip", [])]
+    assert [(f["event_type"][0]["sub_type"], f["source_ip"]) for f in left] == [(3, ["10.1.0.0/24", "10.3.0.0/24"]), (11, ["10.250.0.1/32", "10.250.0.3/32"])]
+
+
 def test_window_counts_all_but_samples_events(live):
     window = live.Window()
     for i in range(5000):
