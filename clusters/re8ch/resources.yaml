@@ -26596,6 +26596,18 @@ spec:
         id: tencent-zan
         nameserver: ns-zan.re8ch.com.
         region: cn-guangdong
+      # Atlantic PublicEdge authorities. Elected only after public UDP and TCP
+      # SOA answers for every child zone.
+      - address: 179.255.126.104
+        enabled: true
+        id: atlantic-la-1
+        nameserver: ns-atlantic-la-1.re8ch.com.
+        region: us-la-1
+      - address: 179.253.231.159
+        enabled: true
+        id: atlantic-la-2
+        nameserver: ns-atlantic-la-2.re8ch.com.
+        region: us-la-2
       # The public observer remains telemetry. Its quota, DNS and API writes
       # must not become a dependency for authoritative DNS admission/recovery.
       # The controller retains bounded public SOA checks on UDP and TCP.
