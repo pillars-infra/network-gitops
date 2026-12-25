@@ -34,3 +34,12 @@ Use the customer-owned baseline and the attested [release manifest](https://gith
 The helper checks the pinned manifest hash, prior image digest, namespace, ownership and the six workload identities. It only prepares input. A policy-only result must first be committed by a separately approved native installer operation. Repeat with the freshly accepted baseline. An image-only result still requires native plan validation and approval against the returned plan digest. The file checksum is not the plan digest. Never edit a mounted credential, overwrite a signed catalog or resume the retired Helm writer to deliver the update.
 
 Check the running digest, lease duration and both authority observation paths after rollout. Keep the previous immutable digest and private recipe for conditional rollback.
+
+## Relieving a node
+
+`python installer/release/prepare_node_relief.py BASELINE [NEW_FILE] --target-uid UID` prepares two changes that fit these rules. Without `NEW_FILE` it only prints them.
+
+- `--pinned-deployment NAMESPACE/NAME` stops a Deployment with `nodeName` from being evicted, and recreated every few minutes, while its node is unreachable. Arrays cannot grow, so it reuses an existing key-only `NoSchedule` toleration. It does not cover a node that reports `NotReady` itself; the chart does.
+- `--daemonset NAMESPACE/NAME --leave-node NODE` takes a DaemonSet off one node. The list cannot shrink, so the entry becomes a duplicate of another node in it.
+
+Commit the policy-only result with a full install first. Run the helper again on that baseline and install the values with the printed `writeIds`. Existing stuck Pods are not deleted.
