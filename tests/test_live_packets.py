@@ -23,37 +23,50 @@ def live(monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
         spec.loader.exec_module(module)
     label = module.collector.REGION_LABEL
-    nodes = [{"metadata": {"name": n, "labels": {label: s}}} for n, s in (("a", "cn-hunan"), ("b", "cn-shanghai"))]
-    cns = [{"metadata": {"name": n}, "spec": {"ipam": {"podCIDRs": [c]}}} for n, c in (("a", "10.1.0.0/24"), ("b", "10.2.0.0/24"))]
+    nodes = [{"metadata": {"name": n, "labels": {label: s}}} for n, s in (("a", "cn-hunan"), ("b", "cn-shanghai"), ("c", "cn-hunan"))]
+    cns = [{"metadata": {"name": n}, "spec": {"ipam": {"podCIDRs": [c]}, "addresses": [{"ip": i} for i in ips]}}
+           for n, c, ips in (("a", "10.1.0.0/24", ["10.250.0.1"]), ("b", "10.2.0.0/24", ["10.250.0.2", "9.9.9.9"]), ("c", "10.3.0.0/24", ["10.250.0.3"]))]
     monkeypatch.setattr(module.collector, "kube", lambda method, path: {"items": nodes if path.endswith("/nodes") else cns})
     return module
 
 
-def flow(src, dst, node, point, reply=False, **extra):
-    ports = {"source_port": 443, "destination_port": 5000} if reply else {"source_port": 5000, "destination_port": 443}
+def flow(src, dst, node, point, ports=(5000, 443), **extra):
     return {"time": T, "verdict": "FORWARDED", "IP": {"source": src, "destination": dst}, "node_name": node,
-            "trace_observation_point": point, "is_reply": reply, "l4": {"TCP": ports}, **extra}
+            "trace_observation_point": point, "l4": {"TCP": dict(zip(("source_port", "destination_port"), ports))}, **extra}
 
 
 def test_each_packet_counts_once_and_only_public_fields_leave(live):
     sites = live.Sites()
     see = lambda *a, **k: live.packet(flow(*a, **k), sites, lambda ip: "US")
     base = {"t": "2026-12-25T00:00:00.123Z", "k": "https"}
-    # the same packet at three trace points on two nodes
-    assert see("10.1.0.5", "10.2.0.6", "a", "TO_NETWORK") is None
-    assert see("10.1.0.5", "10.2.0.6", "a", "TO_STACK") is None
-    assert see("10.1.0.5", "10.2.0.6", "default/b", "TO_ENDPOINT", source={"pod_name": "secret"}) == {**base, "f": "cn-hunan", "to": "cn-shanghai"}
-    # inside one site
+    cross = {**base, "f": "cn-hunan", "to": "cn-shanghai"}
+    # one packet to a pod, as traced on the sender, a node in between, and the receiver
+    for node, point in (("a", "FROM_ENDPOINT"), ("a", "TO_STACK"), ("a", "TO_NETWORK"), ("c", "FROM_NETWORK"), ("c", "TO_NETWORK"), ("b", "FROM_HOST")):
+        assert see("10.1.0.5", "10.2.0.6", node, point) is None
+    assert see("10.1.0.5", "10.2.0.6", "default/b", "TO_ENDPOINT", source={"pod_name": "secret"}) == cross
+    assert see("10.1.0.5", "10.250.0.2", "b", "FROM_NETWORK") == cross  # to the node itself
     assert see("10.1.0.5", "10.1.0.6", "a", "TO_ENDPOINT") is None
-    # internet: a call out, its answer, and a call in
+    # internet: a call out before address translation, its answer, a visitor at the node's LAN address
     out = {**base, "to": "cn-hunan", "d": "out", "ext": "8.8.8.0/24", "cc": "US"}
     assert see("10.1.0.5", "8.8.8.8", "a", "TO_NETWORK") == out
     assert see("10.1.0.5", "8.8.8.8", "a", "TO_STACK") is None
-    assert see("8.8.8.8", "10.1.0.5", "a", "TO_ENDPOINT", reply=True) == out
-    assert see("8.8.8.8", "10.1.0.5", "a", "TO_ENDPOINT") == {**out, "d": "in"}
-    # dropped packets, private or unknown remotes
-    assert see("8.8.8.8", "10.1.0.5", "a", "TO_ENDPOINT", verdict="DROPPED") is None
-    assert see("192.168.1.9", "10.1.0.5", "a", "TO_ENDPOINT") is None
+    assert see("8.8.8.8", "10.1.0.5", "a", "FROM_NETWORK", (443, 5000)) == out
+    assert see("8.8.8.8", "10.1.0.5", "a", "TO_ENDPOINT", (443, 5000)) is None
+    assert see("8.8.8.8", "192.168.1.9", "a", "FROM_NETWORK", (50000, 10443)) == {**out, "d": "in"}
+    assert see("192.168.1.9", "8.8.8.8", "a", "TO_NETWORK", (10443, 50000)) == {**out, "d": "in"}
+    # the tunnel between our own nodes, dropped packets, private remotes
+    assert see("9.9.9.9", "192.168.1.9", "a", "FROM_NETWORK") is None
+    assert see("8.8.8.8", "10.1.0.5", "a", "FROM_NETWORK", verdict="DROPPED") is None
+    assert see("192.168.1.1", "10.1.0.5", "a", "FROM_NETWORK") is None
+
+
+def test_filters_keep_traffic_inside_a_site_on_its_node(live):
+    filters = live.Sites().filters()
+    pods = [f for f in filters if f.get("destination_ip") == ["10.2.0.0/24"]]
+    assert len(pods) == 1 and pods[0]["event_type"][0]["sub_type"] == 0
+    assert "10.1.0.0/24" in pods[0]["source_ip"] and "10.2.0.0/24" not in pods[0]["source_ip"]
+    assert all("protocol" in f for f in filters if "source_label" in f or "destination_label" in f)
+    assert "9.9.9.9" not in json.dumps(filters)
 
 
 def test_window_counts_all_but_samples_events(live):

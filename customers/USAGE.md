@@ -154,11 +154,15 @@ accepts.
 | up to 60 packets a second with their time | `2026-12-25T00:00:00.123Z`, `https` | payload, full addresses, ports |
 | internet side | country and /24 prefix, who opened it | the full remote address |
 
-A packet passes several trace points; it is counted once, where it is handed to
-the receiving workload or host, or to the wire when it leaves for the internet.
-The counts are per packet only while Cilium's `monitor-aggregation` is `none`
-(`customers/packet-observation/check.py`). Otherwise Cilium itself folds packets
-together and the feed must not be labelled as packets.
+A packet is traced many times on its way, so each is counted once, where it
+arrives: at the receiving pod, or at the receiving node's own interface. Internet
+traffic is counted at the node's interface. Tunnels between the cluster's own
+nodes are left out, because the packets inside them are already counted. Packets
+to a node whose tunnel device Cilium does not attach to are not seen, and neither
+is anything arriving at a node whose Cilium agent is down, so real numbers can be
+higher. The counts are per packet only while Cilium's `monitor-aggregation` is
+`none` (`customers/packet-observation/check.py`). Otherwise Cilium itself folds
+packets together and the feed must not be labelled as packets.
 
 The component needs `customers/access/flows` for its collector module and
 read-only topology grant. To opt out, delete the `pillars-live-packets`

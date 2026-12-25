@@ -27,12 +27,17 @@ INTERVAL = float(os.environ.get('INTERVAL', '1'))
 MAX_EVENTS = 60          # per second, evenly spaced, for the moving dots
 STALL = 30               # seconds without a line before Hubble is restarted
 TOPOLOGY_TTL = 300
-# One packet passes several trace points. Count it where it is handed over:
-# to the receiving endpoint or host, or to the wire when it leaves for the internet.
-DELIVERED = {'TO_ENDPOINT', 'TO_STACK'}
-SENT = {'TO_NETWORK'}
-HUBBLE = ['hubble', 'observe', '--server', os.environ.get('HUBBLE_SERVER', 'hubble-relay.kube-system.svc:80'), '--follow',
-          '--type', 'trace:to-endpoint', '--type', 'trace:to-stack', '--type', 'trace:to-network', '-o', 'json']
+# One packet is traced many times: on every node it crosses, at several points.
+# Each is counted once, where it arrives:
+#   to a pod         TO_ENDPOINT on the pod's node
+#   to a node        FROM_NETWORK on that node (not seen on nodes whose tunnel
+#                    device Cilium does not attach to, so this can undercount)
+#   from the world   FROM_NETWORK, to the world TO_NETWORK, on the node itself
+POINTS = {'TO_ENDPOINT': 0, 'FROM_NETWORK': 10, 'TO_NETWORK': 11}
+FIELDS = 'time,verdict,IP,l4,node_name,trace_observation_point,is_reply'
+HUBBLE = ['hubble', 'observe', '--server', os.environ.get('HUBBLE_SERVER', 'hubble-relay.kube-system.svc:80'),
+          '--follow', '--field-mask', FIELDS, '-o', 'json']
+PORTS = {**collector.PORTS, 10443: 'https', 4317: 'telemetry', 4318: 'telemetry', 8429: 'telemetry', 8480: 'telemetry', 9964: 'telemetry'}
 
 
 class Sites:
@@ -40,47 +45,99 @@ class Sites:
         self.refresh()
 
     def refresh(self):
-        self.nodes, self.owners = collector.topology()
+        self.nodes, owners = collector.topology()
+        owners = [(net, node) for net, node in owners if net.version == 4]
+        # Public addresses of our own nodes carry the tunnels between sites;
+        # what travels inside those is already counted.
+        self.own = {net.network_address for net, _ in owners if net.is_global}
+        self.owners = sorted(((n, o) for n, o in owners if n.is_private), key=lambda x: x[0].prefixlen)
         self.at = time.monotonic()
         self.lookup = functools.lru_cache(maxsize=65536)(self._lookup)
 
     def _lookup(self, ip):
+        """(address, owning node, site); the last two are None outside the cluster."""
         try:
             addr = ipaddress.ip_address(ip)
         except (TypeError, ValueError):
-            return None, None
+            return None, None, None
         for net, node in self.owners:
             if addr in net:
-                return self.nodes.get(node), addr
-        return None, addr
+                return addr, node, self.nodes.get(node)
+        return addr, None, None
 
-    def reporter(self, name):
-        return self.nodes.get((name or '').rsplit('/', 1)[-1])  # "cluster/node"
+    def world(self, addr):
+        return addr.version == 4 and addr.is_global and addr not in self.own
+
+    def filters(self):
+        """Hubble allowlist, applied on each node: a busy node sees 20,000 flows a
+        second and nearly all of them never leave it."""
+        def at(point, **rest):
+            return {'event_type': [{'type': 4, 'match_sub_type': True, 'sub_type': POINTS[point]}], **rest}
+
+        nets = collections.defaultdict(list)
+        for net, node in self.owners:
+            if self.nodes.get(node):
+                nets[self.nodes[node]].append(net)
+        out = []
+        for site, own in nets.items():
+            others = [str(n) for s, ns in nets.items() if s != site for n in ns]
+            pods, hosts = [str(n) for n in own if n.prefixlen < 32], [str(n) for n in own if n.prefixlen == 32]
+            if others and pods:
+                out.append(at('TO_ENDPOINT', source_ip=others, destination_ip=pods))
+            if others and hosts:
+                out.append(at('FROM_NETWORK', source_ip=others, destination_ip=hosts))
+        for point, side in (('FROM_NETWORK', 'source'), ('TO_NETWORK', 'destination')):
+            label = {f'{side}_label': ['reserved:world']}
+            out.append(at(point, protocol=['tcp'], **label))
+            # Other UDP to the internet is mostly the tunnels themselves.
+            out.append(at(point, protocol=['udp'], **{f'{side}_port': ['53', '443']}, **label))
+        return out
+
+
+def service(flow):
+    """(kind, True when the destination is the serving side)."""
+    l4 = flow.get('l4') or {}
+    proto = next(iter(l4), '')
+    ports = l4.get(proto) or {}
+    src, dst = ports.get('source_port'), ports.get('destination_port')
+    if not src or not dst:
+        return ('icmp' if proto.startswith('ICMP') else 'udp' if proto == 'UDP' else 'tcp'), True
+    if 'is_reply' in flow and flow['is_reply'] is not None:
+        to_server = not flow['is_reply']
+    elif (src in PORTS) != (dst in PORTS):
+        to_server = dst in PORTS
+    else:
+        to_server = dst < src
+    return PORTS.get(dst if to_server else src, 'udp' if proto == 'UDP' else 'tcp'), to_server
 
 
 def packet(flow, sites, country=lambda ip: None):
-    """The public view of one trace event, or None when it is not a cross-site packet."""
+    """The public view of one trace event, or None when it must not be counted."""
     point = flow.get('trace_observation_point')
     if not flow.get('time') or flow.get('verdict') not in ('FORWARDED', None):
         return None
     ip = flow.get('IP') or {}
-    src_site, src = sites.lookup(ip.get('source'))
-    dst_site, dst = sites.lookup(ip.get('destination'))
-    here = sites.reporter(flow.get('node_name'))
-    base = {'t': flow['time'][:23] + 'Z', 'k': collector.kind(flow)}
+    src, src_node, src_site = sites.lookup(ip.get('source'))
+    dst, dst_node, dst_site = sites.lookup(ip.get('destination'))
+    if src is None or dst is None:
+        return None
+    here = (flow.get('node_name') or '').rsplit('/', 1)[-1]  # "cluster/node"
+    kind, to_server = service(flow)
+    base = {'t': flow['time'][:23].rstrip('Z') + 'Z', 'k': kind}
     if src_site and dst_site:
-        if src_site == dst_site or here != dst_site or point not in DELIVERED:
+        # A node also forwards packets for others: only the owner counts them.
+        if src_site == dst_site or here != dst_node or point not in ('TO_ENDPOINT', 'FROM_NETWORK'):
             return None
         return {**base, 'f': src_site, 'to': dst_site}
-    local, world = (dst_site, src) if dst_site else (src_site, dst)
-    if not local or world is None or here != local or not world.is_global or world.version != 4:
+    incoming = sites.world(src)
+    if incoming == sites.world(dst):
         return None
-    incoming = world is src
-    if point not in (DELIVERED if incoming else SENT):
+    world, local, owner = (src, dst, dst_node) if incoming else (dst, src, src_node)
+    site = sites.nodes.get(here)
+    # The local end is a pod or the node, whose LAN address nobody else owns.
+    if not site or owner not in (here, None) or not local.is_private or point != ('FROM_NETWORK' if incoming else 'TO_NETWORK'):
         return None
-    # A reply travels against the direction in which the connection was opened.
-    opened_outside = incoming != bool(flow.get('is_reply'))
-    out = {**base, 'to': local, 'd': 'in' if opened_outside else 'out',
+    out = {**base, 'to': site, 'd': 'in' if incoming == to_server else 'out',
            'ext': str(ipaddress.ip_network(f'{world}/24', strict=False))}
     cc = country(str(world))
     if cc:
@@ -125,7 +182,8 @@ class Window:
 
 def follow(window, sites, country):
     """Read Hubble until it ends or goes silent; the caller starts it again."""
-    proc = subprocess.Popen(HUBBLE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    allow = [arg for f in sites.filters() for arg in ('--allowlist', json.dumps(f, separators=(',', ':')))]
+    proc = subprocess.Popen(HUBBLE + allow, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     beat = [time.monotonic()]
 
     def watchdog():
@@ -150,7 +208,10 @@ def follow(window, sites, country):
             if 'flow' not in message:
                 continue
             if time.monotonic() - sites.at > TOPOLOGY_TTL:
+                before = sites.owners, sites.nodes
                 sites.refresh()
+                if before != (sites.owners, sites.nodes):
+                    return  # the filters name addresses; start again with new ones
             p = packet(message['flow'], sites, country)
             if p:
                 window.add(p)
