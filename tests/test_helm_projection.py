@@ -60,7 +60,7 @@ def test_public_edge_runtime_outputs_are_not_static_ssa_authority():
     with pytest.raises(ValueError):runtime_result_configmaps('public-edge-manager',{'spec':{'targetNamespace':'regional-routing','values':{}}})
     ledger=json.loads((ROOT/'operations/releases/helm-authority.json').read_text())
     release=next(r for r in ledger['releases'] if r['releaseId']=='networking-helm-public-edge-manager-regional-routing')
-    assert len(release['inventory'])==12 and not expected.intersection(release['inventory'])
+    assert len(release['inventory'])==14 and not expected.intersection(release['inventory'])
     assert {r['identity'] for r in ledger['omitted'] if r['reason']=='controller-owned-runtime-result'}==expected
     assert 'core/ConfigMap/regional-routing/public-edge-manager-records' in release['inventory']
     contract=yaml.safe_load((ROOT/release['contract']).read_text())
@@ -69,12 +69,12 @@ def test_public_edge_runtime_outputs_are_not_static_ssa_authority():
     assert all(name not in contract['spec']['authorization']['objectNames'] for name in ['public-edge-nameservers','public-edge-runtime'])
 
 
-def test_old_fourteen_object_rollback_cannot_reenter_new_twelve_object_boundary(tmp_path):
+def test_old_rollback_with_runtime_outputs_cannot_reenter_static_boundary(tmp_path):
     from test_ssa_release_executor import executor,Runner
     ledger=json.loads((ROOT/'operations/releases/helm-authority.json').read_text())
     inventory=next(r['inventory'] for r in ledger['releases'] if r['releaseId']=='networking-helm-public-edge-manager-regional-routing')
     old=inventory+['core/ConfigMap/regional-routing/public-edge-nameservers','core/ConfigMap/regional-routing/public-edge-runtime']
-    assert len(old)==14 and len(inventory)==12
+    assert len(old)==16 and len(inventory)==14
     runner=Runner();engine=executor.Executor(runner=runner)
     with pytest.raises(executor.Rejected,match='rollback inventory exceeds current desired authority'):
         engine.rollback({'inventory':old,'appliedDigest':'sha256:'+'a'*64},{'inventory':inventory},[],{}, {},'test',executor.Store(tmp_path,'test'),'failure')
