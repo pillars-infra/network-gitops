@@ -41,8 +41,8 @@
     },
     "public-edge-manager": {
       "chart": {
-        "oci": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca",
-        "sha256": "3dfa231fc57d1a21ad05823ce5f702e67bfc377685329dedbcadc92db9211aa3"
+        "oci": "oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb",
+        "sha256": "f568c48af429dee8c8feb746c5f7759e4eec41e81253c2b4eacba1717d1868db"
       },
       "namespace": "regional-routing",
       "releaseName": "public-edge-manager",

@@ -9,10 +9,10 @@ spec:
     namespace: regional-routing
   source:
     renderer: kustomize
-    revision: helm-oci@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca
+    revision: helm-oci@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb
     repository: pillars-infra/network-gitops
     path: releases/networking-helm-public-edge-manager-regional-routing
-    chartOCI: oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca
+    chartOCI: oci://ghcr.io/pillars-infra/charts/public-edge-manager@sha256:2362d90c05394d46aa24276b4ad0fefdb307ace125dbc4ef2d100da4e1166acb
   provenance:
     repository: pillars-infra/network-gitops
     workflow: .github/workflows/static-release.yml

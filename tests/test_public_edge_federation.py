@@ -49,7 +49,7 @@ def test_all_atlantic_ingress_points_are_reviewed_api_candidates():
     assert all(item["serviceClasses"] == ["api", "db-rw", "web", "service-pilot"]
                for item in candidates.values())
     assert values["image"]["digest"] == (
-        "sha256:fd3f44e461b44b81a1f55d57baf2c2c7c8d4b5cb363bfcbb51f1db8eba2b4f7f"
+        "sha256:f8503d9a01b657944f5be14eb71851af8916f4e136777302ad8f55bc1663c70f"
     )
     assert values["fabricEvidence"]["apiGroup"] == "networking.advfab.org"
     assert values["fabricEvidence"]["mode"] == "Required"
