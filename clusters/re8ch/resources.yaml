@@ -22327,6 +22327,16 @@ spec:
       hostNetwork: true
       nodeName: vm-20-12-ubuntu
       terminationGracePeriodSeconds: 60
+      tolerations:
+      # The planet can only run on this node. Without these, an unreachable node
+      # makes Kubernetes evict and recreate the Pod every five minutes, and the
+      # evicted Pods cannot finish until the node returns.
+      - effect: NoExecute
+        key: node.kubernetes.io/not-ready
+        operator: Exists
+      - effect: NoExecute
+        key: node.kubernetes.io/unreachable
+        operator: Exists
       volumes:
       - hostPath:
           path: /home/ubuntu/docker-zerotier-planet-master/data/zerotier/dist
