@@ -161,7 +161,9 @@ nodes are left out, because the packets inside them are already counted. Packets
 to a node whose tunnel device Cilium does not attach to are not seen, and neither
 is anything arriving at a node whose Cilium agent is down, so real numbers can be
 higher. The counts are per packet only while Cilium's `monitor-aggregation` is
-`none` (`customers/packet-observation/check.py`). Otherwise Cilium itself folds
+`none` (`customers/packet-observation/check.py`). A node whose Hubble
+queue overflows skips events; the feed passes on how many (`lost`), and the page
+then says the number is a minimum. Otherwise Cilium itself folds
 packets together and the feed must not be labelled as packets.
 
 The component needs `customers/access/flows` for its collector module and
