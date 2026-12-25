@@ -26601,12 +26601,12 @@ spec:
       - address: 179.255.126.104
         enabled: true
         id: atlantic-la-1
-        nameserver: ns-atlantic-la-1.re8ch.com.
+        nameserver: ns-atlantic-la1.re8ch.com.
         region: us-la-1
       - address: 179.253.231.159
         enabled: true
         id: atlantic-la-2
-        nameserver: ns-atlantic-la-2.re8ch.com.
+        nameserver: ns-atlantic-la2.re8ch.com.
         region: us-la-2
       # The public observer remains telemetry. Its quota, DNS and API writes
       # must not become a dependency for authoritative DNS admission/recovery.
