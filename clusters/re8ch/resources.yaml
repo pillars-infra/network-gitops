@@ -26456,6 +26456,10 @@ spec:
       strategy: rollback
     timeout: 15m
   values:
+    recordsPublisher:
+      enabled: true
+      clusterRef: re8ch
+      signingKeySecretRef: public-edge-records-signing
     api:
       group: networking.re8ch.com
     bundlePublisher:
@@ -26569,14 +26573,9 @@ spec:
         address: 198.20.153.89
         capacityMbps: 1000
         serviceClasses: [api, db-rw, web, service-pilot]
+      # Public port 53 is closed here. Bandwidth rules out the other nodes.
       excludedAuthorityNodeNames:
-      - muaya-ecs
-      - vm-20-12-ubuntu
       - r640
-      - domain-ex
-      - muaya-lightweight
-      - suxunji
-      - zan
       excludedNodeNames:
       - overseas-kl
       - overseas-la
@@ -26586,28 +26585,8 @@ spec:
         id: routeros-r640
         nameserver: ns-routeros.re8ch.com.
         region: cn-hunan
-      - address: 124.220.77.50
-        enabled: true
-        id: tencent-domain-ex
-        nameserver: ns-domain-ex.re8ch.com.
-        region: cn-shanghai
-      - address: 47.103.114.218
-        enabled: true
-        id: aliyun-muaya-lightweight
-        nameserver: ns-muaya-lightweight.re8ch.com.
-        region: cn-shanghai
-      - address: 101.34.217.95
-        enabled: true
-        id: tencent-suxunji
-        nameserver: ns-suxunji.re8ch.com.
-        region: cn-shanghai
-      - address: 1.14.174.244
-        enabled: true
-        id: tencent-zan
-        nameserver: ns-zan.re8ch.com.
-        region: cn-guangdong
-      # Atlantic PublicEdge authorities. Elected only after public UDP and TCP
-      # SOA answers for every child zone.
+      # Kept only to preserve their published nameserver names. Every other
+      # Atlantic edge joins automatically by bandwidth and public SOA checks.
       - address: 179.255.126.104
         enabled: true
         id: atlantic-la-1
@@ -26965,10 +26944,10 @@ spec:
           cpu: 10m
           memory: 32Mi
     image:
-      digest: sha256:7681129722c6b11a8922b8ee6207e9232ba83bd2a1b4ab1ca6c7a2340356cfb2
+      digest: sha256:fd3f44e461b44b81a1f55d57baf2c2c7c8d4b5cb363bfcbb51f1db8eba2b4f7f
       pullPolicy: IfNotPresent
-      repository: ghcr.io/public-edge/public-edge-manager
-      tag: 0.8.15
+      repository: ghcr.io/pillars-infra/public-edge-manager
+      tag: 0.8.22
     nameservers:
     - ns-bootstrap.re8ch.com.
     probe:
@@ -28281,8 +28260,8 @@ spec:
   interval: 1m
   provider: generic
   ref:
-    digest: sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6
-  url: oci://ghcr.io/public-edge/charts/public-edge-manager
+    digest: sha256:09b06d3d6b98fd798adf49bd284e075cb571eaf38bada1217c331aedb06026ca
+  url: oci://ghcr.io/pillars-infra/charts/public-edge-manager
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
