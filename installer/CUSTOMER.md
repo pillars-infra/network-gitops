@@ -1,5 +1,7 @@
 # Customer steady-state mode
 
+Before preparing a change for RE8CH, read the [rollout log](RE8CH_ROLLOUTS.md): it names the active baseline.
+
 Customer planning and job execution require list access to Nodes and DaemonSets and an installation-owned kube-system/cilium DaemonSet. A missing or foreign CNI blocks the plan (cniVerified=false). This inventory check does not prove Hubble or forwarding health. Complete the [Atlantic migration](../docs/atlantic-cilium-migration.md) before enabling this check on existing flannel clusters. No automatic CNI migration occurs.
 
 After an explicit one-time promotion, ordinary `plan` / `install` use
