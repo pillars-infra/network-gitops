@@ -715,7 +715,7 @@
         "path": "releases/networking-helm-public-edge-manager-regional-routing",
         "chartOCI": "oci://ghcr.io/public-edge/charts/public-edge-manager@sha256:b8851656a0a2bfe80be53dfe4fc54d8d3ae799c052516b0ecb5b8286c8f0c1d6"
       },
-      "renderedSHA256": "62d9a9ce02a1e9b7846bbf290d7659e4370ebd4ef455f82d3d2666df5975e081"
+      "renderedSHA256": "b1f97c16560e5c32cc83a4a1a28ab6cc780e9acca457c1b11af294cc51297b1f"
     }
   ],
   "platformBootstrap": [

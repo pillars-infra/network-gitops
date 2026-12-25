@@ -14,8 +14,10 @@ def test_both_la_hosts_can_be_elected_as_nameservers():
     policy = next(json.loads(o['data']['ROUTING_POLICY_JSON']) for o in yaml.safe_load_all(path.read_text())
                   if o and 'ROUTING_POLICY_JSON' in o.get('data', {}))
     edges = {c['id']: c['ip'] for area in policy['regions'].values() for c in area}
-    for name in ('atlantic-la-1', 'atlantic-la-2'):
+    # Published names, served as NS by the Atlantic authorities themselves.
+    names = {'atlantic-la-1': 'ns-atlantic-la1.re8ch.com.', 'atlantic-la-2': 'ns-atlantic-la2.re8ch.com.'}
+    for name, nameserver in names.items():
         assert authorities[name]['enabled'] is True
         assert authorities[name]['address'] == edges[name]
-        assert authorities[name]['nameserver'] == f'ns-{name}.re8ch.com.'
+        assert authorities[name]['nameserver'] == nameserver
     assert int(env['MAX_NAMESERVERS']) >= 2
