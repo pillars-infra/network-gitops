@@ -37,4 +37,14 @@ jobs:
           path: .cache/charts
           key: network-charts-${{ runner.os }}-${{ hashFiles('operations/releases/helm-lock.json') }}
       - run: python3 operations/releases/compile_helm.py --check
-      - run: python3 -m pytest -q -n auto --dist worksteal --durations=15
+      - name: Check out the reviewed Strata CLI for the consumer contract
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: strata-silica/storage-gitops
+          ref: ceeb316acca96e47e156cb3b74d0b060bcc628d1
+          path: .strata-contract
+          persist-credentials: false
+          sparse-checkout: operations/interfaces
+      - run: python3 -m pytest -q -n auto --dist worksteal --durations=15 --ignore=.strata-contract
+        env:
+          STRATA_STORAGECTL: ${{ github.workspace }}/.strata-contract/operations/interfaces/storagectl.py
