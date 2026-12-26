@@ -1,0 +1,55 @@
+cluster:
+  name: pillars-customer
+image:
+  repository: quay.io/cilium/cilium-ci
+  tag: latest
+  digest: sha256:19ff540fa2927047d4935d5c1b173818225cc288c20a55d0bdb8748ea8adbb26
+  useDigest: true
+  pullPolicy: IfNotPresent
+operator:
+  replicas: 1
+  image:
+    repository: quay.io/cilium/operator
+    suffix: -ci
+    tag: b790b432054017f157d678d9f6f1619ae0dc046c
+    genericDigest: sha256:5a003fb797d490c2f9557cbd0ef4129a7d6ef20cb803f66e668a4cd8d2a894fb
+    useDigest: true
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4PodCIDRList:
+    - 10.42.0.0/16
+routingMode: tunnel
+tunnelProtocol: vxlan
+kubeProxyReplacement: false
+k8sServiceHost: 127.0.0.1
+k8sServicePort: 6443
+tls:
+  secretsNamespace:
+    create: false
+    name: kube-system
+  secretSync:
+    enabled: false
+hubble:
+  enabled: false
+envoy:
+  enabled: false
+gatewayAPI:
+  enabled: false
+ingressController:
+  enabled: false
+cni:
+  chainingMode: portmap
