@@ -46,6 +46,7 @@ spec:
           command: [sh, -c, 'pip install --quiet --target /tmp/py maxminddb==2.6.2 || true; PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/py:/collector PATH=/tools:$PATH exec python -u /script/live.py']
           env:
             - {name: HOME, value: /tmp}
+            - {name: PUBLISH_URL, value: "http://pillars-live-hub.re8ch-default.svc.cluster.local:8080/api/public/live/publish"}
           resources:
             requests: {cpu: 50m, memory: 96Mi}
             limits: {cpu: '1', memory: 512Mi}

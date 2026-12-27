@@ -143,8 +143,8 @@ check alone does not prove the summary exists or is fresh.
 
 A customer that also applies the `customers/access/live-packets` component runs
 one small Deployment that follows the cluster's own hubble-relay and sends a
-batch every second to the public site (`pilrs.org/api/public/live/publish`).
-Outbound HTTPS only; no port, hostname or stored secret is added to the cluster.
+batch every second to the in-cluster pillars-live-hub Service. Only the GET
+stream is exposed through pillars-live.apps.re8ch.com. No stored secret is added.
 The pod signs in with a one-hour service account token that only this feed
 accepts.
 

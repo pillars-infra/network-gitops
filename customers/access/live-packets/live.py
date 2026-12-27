@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 import collector
 
-PUBLISH_URL = os.environ.get('PUBLISH_URL', 'https://pilrs.org/api/public/live/publish')
+PUBLISH_URL = os.environ.get('PUBLISH_URL', 'http://pillars-live-hub.re8ch-default.svc.cluster.local:8080/api/public/live/publish')
 TOKEN = os.environ.get('TOKEN_FILE', '/identity/token')
 INTERVAL = float(os.environ.get('INTERVAL', '1'))
 MAX_EVENTS = 60          # per second, evenly spaced, for the moving dots
