@@ -1,0 +1,4 @@
+enabled: false
+image: "ghcr.io/biziops/bzops-product@sha256:a2ba6eb4cef8b53b3209a9292b4d5521f8f2b9430fae1ea5d4fbaa29ce0080ec"
+cookieSecret: ""
+imagePullSecret: biziops-ghcr-pull

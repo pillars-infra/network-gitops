@@ -1,0 +1,16 @@
+{
+  "sources": {
+    "biziops": {
+      "owner": "biziops",
+      "issuer": "https://bzops.net"
+    }
+  },
+  "sites": {
+    "pilrs.org": {
+      "defaultSource": "biziops",
+      "clients": {
+        "biziops": "pilrs-web"
+      }
+    }
+  }
+}
