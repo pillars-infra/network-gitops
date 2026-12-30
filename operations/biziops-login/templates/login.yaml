@@ -23,6 +23,10 @@ spec:
       annotations: {config-hash: {{ $site | sha256sum | quote }}}
     spec:
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecret }}
+      imagePullSecrets:
+        - name: {{ . | quote }}
+      {{- end }}
       securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: login
