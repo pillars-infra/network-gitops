@@ -9,10 +9,18 @@
 <p class="lead">在自己的集群中安装网络组件，使用产品 API 管理 DNS、服务连接与节点策略。</p>
 <a class="primary" href="#start">开始安装 →</a>　<a href="#components">查看 API</a></section>
 <section id="start"><p class="eyebrow">01 / 安装</p><h2>选择版本，在本机启动控制台</h2>
-<ol><li>从<a href="https://github.com/pillars-infra/network-gitops/releases">发行列表</a>选择匹配的 Linux 架构，核验发布证明和校验和。</li>
-<li>下载<a href="management.example.json">配置示例</a>，按实际集群填写。凭据只保留在客户环境。</li>
-<li>按<a href="./#start">安装中心</a>的版本说明启动后，<a href="http://127.0.0.1:17900/">打开本地控制台 ↗</a>。先查看变更计划，再按摘要执行。</li></ol></section>
+<p>这个页面不读取凭据，也不连接集群。安装在你下载的 Linux 程序里进行。</p>
+<div class="panel"><div class="panel-top"><h3>启动本地控制台</h3><label>Linux 架构 <select id="arch"><option value="amd64">amd64 / x86_64</option><option value="arm64">arm64 / aarch64</option></select></label></div>
+<p>在 Linux 的一个新目录里运行。命令会先核对固定的校验清单、程序包和组件目录，全部一致才启动。运行期间不要关闭终端。</p>
+<pre id="ui-command" aria-label="经核验的启动命令">正在读取固定的发行版本…</pre>
+<button id="copy-ui" disabled>复制启动命令</button><a class="secondary" href="http://127.0.0.1:17900/" target="_blank" rel="noopener">打开本地控制台 ↗</a>
+<p id="action-status" role="status" aria-live="polite"></p>
+<p class="small">控制台只在本机监听。如果 Linux 在另一台机器上，用你自己的 SSH 隧道连到它的 17900 端口。不要把 SSH 密钥或 kubeconfig 粘贴到这个公开页面。</p>
+<div id="downloads" class="downloads"></div><p id="release-note" class="small" role="status"></p></div>
+<ol><li>下载<a href="management.example.json">配置示例</a>，按你的集群填写。凭据只保留在你自己的环境里。</li>
+<li>在控制台里先看变更计划，确认后再按计划的摘要执行。</li></ol>
+<noscript><p>没有启用 JavaScript 时，请到<a href="https://github.com/pillars-infra/network-gitops/releases">发行列表</a>下载，并按其中的 INSTALL.txt 核验。</p></noscript></section>
 <section id="components"><p class="eyebrow">02 / 运维</p><h2>选择网络产品</h2><p>以下链接指向源码契约。实际可用操作以安装实例的 <code>/openapi.json</code> 为准。</p><div class="zh-grid"><article class="card"><span class="tool">edgectl</span><h3>PublicEdge</h3><p>配置边缘入口，检查域名解析与路由。</p><a href="https://github.com/pillars-infra/public-edge-manager/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/public-edge-manager/releases">版本与下载 ↗</a></article><article class="card"><span class="tool">among</span><h3>Among</h3><p>查看对端、服务发布和跨集群导入。</p><a href="https://github.com/pillars-infra/among-clusters/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/among-clusters/releases">版本与下载 ↗</a></article><article class="card"><span class="tool">fabricctl</span><h3>Advanced Fabric</h3><p>查询节点观测、策略与流量。</p><a href="https://github.com/pillars-infra/advanced-fabrics-core/blob/main/api/openapi.yaml">接口契约 ↗</a><a href="https://github.com/pillars-infra/advanced-fabrics-core/releases">版本与下载 ↗</a></article></div></section>
 <section><p class="eyebrow">03 / 验证</p><h2>查看部署和运行证据</h2><p>定时检查只收集状态。安装回执、工作负载就绪和真实请求成功分别验证。</p>
 <a href="./#customers">查看客户状态 →</a>　<a href="https://github.com/pillars-infra/network-gitops/blob/main/docs/delivery.zh.md">交付说明</a></section></main>
-<footer><a href="https://github.com/pillars-infra/network-gitops">GitHub</a> · <a href="https://github.com/pillars-infra/network-gitops/wiki">Wiki</a> · <a href="https://github.com/pillars-infra/network-gitops/discussions">公开讨论</a> · <a href="llms.txt">AI 索引</a></footer></body></html>
+<footer><a href="https://github.com/pillars-infra/network-gitops">GitHub</a> · <a href="https://github.com/pillars-infra/network-gitops/wiki">Wiki</a> · <a href="https://github.com/pillars-infra/network-gitops/discussions">公开讨论</a> · <a href="llms.txt">AI 索引</a></footer><script src="assets/launch.js" defer></script></body></html>
