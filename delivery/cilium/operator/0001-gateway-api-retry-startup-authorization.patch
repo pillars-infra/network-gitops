@@ -1,0 +1,145 @@
+diff --git a/operator/pkg/gateway-api/cell.go b/operator/pkg/gateway-api/cell.go
+index 6ea522c..0893877 100644
+--- a/operator/pkg/gateway-api/cell.go
++++ b/operator/pkg/gateway-api/cell.go
+@@ -382,6 +382,15 @@ func isTransientError(err error) bool {
+ 		return true
+ 	}
+ 
++	// A restarting API server serves requests before its authentication and
++	// RBAC caches have synced, and rejects valid ones with 401 or 403. Treating
++	// that as "CRDs not installed" would leave the operator healthy and leading
++	// without a Gateway controller. If access really is missing, discovery times
++	// out and the operator exits, which is visible.
++	if k8serrors.IsForbidden(err) || k8serrors.IsUnauthorized(err) {
++		return true
++	}
++
+ 	// Check for network-level errors (connection refused, reset, host unreachable)
+ 	if errno, ok := errors.AsType[syscall.Errno](err); ok {
+ 		switch errno {
+@@ -408,6 +417,11 @@ func checkCRDs(ctx context.Context, clientset k8sClient.Clientset, logger *slog.
+ 
+ 	for _, optionalGVK := range optionalGVKs {
+ 		if err := k8sClient.CheckCRD(ctx, clientset, optionalGVK); err != nil {
++			if isTransientError(err) {
++				// Unknown rather than absent: have the caller retry.
++				res = errors.Join(res, err)
++				continue
++			}
+ 			logger.DebugContext(ctx, "CRD is not present, will not handle it", logfields.OptionalGVK, optionalGVK)
+ 			continue
+ 		}
+diff --git a/operator/pkg/gateway-api/cell_test.go b/operator/pkg/gateway-api/cell_test.go
+index ccf0c2f..0478895 100644
+--- a/operator/pkg/gateway-api/cell_test.go
++++ b/operator/pkg/gateway-api/cell_test.go
+@@ -77,6 +77,16 @@ func TestIsTransientError(t *testing.T) {
+ 			err:      k8serrors.NewTimeoutError("request timed out", 30),
+ 			expected: true,
+ 		},
++		{
++			name:     "forbidden - RBAC not synced yet",
++			err:      errCRDForbidden,
++			expected: true,
++		},
++		{
++			name:     "unauthorized - authentication not ready yet",
++			err:      k8serrors.NewUnauthorized("Unauthorized"),
++			expected: true,
++		},
+ 		{
+ 			name:     "not found - permanent error",
+ 			err:      k8serrors.NewNotFound(schema.GroupResource{Group: "gateway.networking.k8s.io", Resource: "gatewayclasses"}, "cilium"),
+@@ -192,6 +202,91 @@ func TestDiscoverCRDsWithRetry_TransientErrorThenSuccess(t *testing.T) {
+ 	assert.Greater(t, int(callCount.Load()), len(helpers.RequiredGVKs))
+ }
+ 
++// errCRDForbidden is what a restarting API server answers until its RBAC
++// authorizer has synced, even though the operator holds the permission.
++var errCRDForbidden = k8serrors.NewForbidden(
++	schema.GroupResource{Group: "apiextensions.k8s.io", Resource: "customresourcedefinitions"},
++	"gatewayclasses.gateway.networking.k8s.io", errors.New("RBAC: clusterrole not found"))
++
++func TestDiscoverCRDsWithRetry_ForbiddenThenSuccess(t *testing.T) {
++	logger := hivetest.Logger(t)
++	fcs, cs := k8sClient.NewFakeClientset(logger)
++	health, simpleHealth := cell.NewSimpleHealth()
++
++	installRequiredCRDs(t, fcs)
++
++	var callCount atomic.Int32
++	fcs.APIExtFakeClientset.PrependReactor("get", "customresourcedefinitions",
++		func(action k8sTesting.Action) (bool, runtime.Object, error) {
++			if callCount.Add(1) <= int32(len(helpers.RequiredGVKs)) {
++				return true, nil, errCRDForbidden
++			}
++			return false, nil, nil
++		},
++	)
++
++	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
++	defer cancel()
++
++	result, err := discoverCRDsWithRetry(ctx, cs, logger, health)
++
++	require.NoError(t, err)
++	require.True(t, result.Enabled)
++	assert.Equal(t, cell.StatusOK, simpleHealth.Level)
++}
++
++func TestDiscoverCRDsWithRetry_ForbiddenUntilTimeout(t *testing.T) {
++	logger := hivetest.Logger(t)
++	fcs, cs := k8sClient.NewFakeClientset(logger)
++	health, simpleHealth := cell.NewSimpleHealth()
++
++	fcs.APIExtFakeClientset.PrependReactor("get", "customresourcedefinitions",
++		func(action k8sTesting.Action) (bool, runtime.Object, error) {
++			return true, nil, errCRDForbidden
++		},
++	)
++
++	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
++	defer cancel()
++
++	result, err := discoverCRDsWithRetry(ctx, cs, logger, health)
++
++	// Must exit so the operator restarts, not run on without Gateway API.
++	require.Error(t, err)
++	assert.Nil(t, result)
++	assert.Equal(t, cell.StatusStopped, simpleHealth.Level)
++}
++
++// A transient error on an optional CRD must be retried as well, otherwise its
++// route kind stays unhandled until the next restart.
++func TestDiscoverCRDsWithRetry_OptionalTransientErrorIsRetried(t *testing.T) {
++	logger := hivetest.Logger(t)
++	fcs, cs := k8sClient.NewFakeClientset(logger)
++	health, _ := cell.NewSimpleHealth()
++
++	installRequiredCRDs(t, fcs)
++
++	required := int32(len(helpers.RequiredGVKs))
++	var callCount atomic.Int32
++	fcs.APIExtFakeClientset.PrependReactor("get", "customresourcedefinitions",
++		func(action k8sTesting.Action) (bool, runtime.Object, error) {
++			if callCount.Add(1) == required+1 {
++				return true, nil, errCRDForbidden
++			}
++			return false, nil, nil
++		},
++	)
++
++	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
++	defer cancel()
++
++	result, err := discoverCRDsWithRetry(ctx, cs, logger, health)
++
++	require.NoError(t, err)
++	require.True(t, result.Enabled)
++	assert.Greater(t, callCount.Load(), required+int32(len(helpers.AllOptionalKinds)))
++}
++
+ func TestDiscoverCRDsWithRetry_TransientErrorUntilTimeout(t *testing.T) {
+ 	logger := hivetest.Logger(t)
+ 	fcs, cs := k8sClient.NewFakeClientset(logger)
