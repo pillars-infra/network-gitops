@@ -2,6 +2,23 @@
 
 Newest first. Add an entry whenever the active recipe changes. Always start from the recipe that the active `customer-config.json` points to, and compare its SHA with the latest entry. A script that pins an older baseline must be prepared again.
 
+## 2026-12-31 15:09Z: patched Cilium operator (#473)
+
+- Active recipe: `gateway-operator-20261231/1-image`, `sha256:fd3407082b6aa8998eb758e6decf569b8cc45afc12e4cee95084741beb9d67f5`
+- Replaces: `node-relief-20261225/2-values`, `sha256:6642f7e3fbebc615574dac6b1240a66714ad30ddf8cb171e84ec3ae51f04451e`
+
+| Workload | Value | Before | After |
+| --- | --- | --- | --- |
+| `cilium-operator` | `containers/0/image` | `quay.io/cilium/operator-generic-ci:b790b432054017f157d678d9f6f1619ae0dc046c@sha256:5a003fb797d490c2f9557cbd0ef4129a7d6ef20cb803f66e668a4cd8d2a894fb` | `ghcr.io/pillars-infra/cilium-operator-generic@sha256:93d62e61407108c9d4a47d49d70b54eae19833b76288f5392e69190c17227ec0` |
+
+**Why.** An operator that started while the API server was restarting could lose its Gateway controller and still look healthy. The [patched build](../delivery/cilium/operator/README.md) retries instead.
+
+**Checked.** All three replicas run the new digest, and the leader loaded its Gateway controller. A temporary HTTPRoute was accepted at generation 1 and again at generation 2 after an edit, and served traffic both times. It has been deleted. The operator has not yet been through a real API server restart in this cluster.
+
+**Keep in mind.** `ghcr.io` has no registry mirror here, and one node needed about 20 minutes to pull the 40 MB image. Pull a new digest on every operator node before installing it. The replicas roll one at a time, so the others keep working meanwhile.
+
+**Undo.** Run `drive.py rollback` in `gateway-operator-20261231`, then `drive.py resume` to restart the reconcile timer. It only works while this entry is the active recipe.
+
 ## 2026-12-25 23:11Z: relieve offline and metered nodes (#678, #679)
 
 - Active recipe: `node-relief-20261225/2-values`, `sha256:6642f7e3fbebc615574dac6b1240a66714ad30ddf8cb171e84ec3ae51f04451e`
