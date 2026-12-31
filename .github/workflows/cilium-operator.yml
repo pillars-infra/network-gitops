@@ -1,0 +1,103 @@
+name: Patched Cilium operator
+on:
+  pull_request:
+    paths: ['delivery/cilium/operator/**', '.github/workflows/cilium-operator.yml']
+  push:
+    branches: [main]
+    paths: ['delivery/cilium/operator/**', '.github/workflows/cilium-operator.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cilium-operator-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/pillars-infra/cilium-operator-generic
+  UPSTREAM_COMMIT: b790b432054017f157d678d9f6f1619ae0dc046c
+  UPSTREAM_IMAGE: quay.io/cilium/operator-generic-ci@sha256:5a003fb797d490c2f9557cbd0ef4129a7d6ef20cb803f66e668a4cd8d2a894fb
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: gitops, persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: cilium/cilium
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          path: cilium
+          persist-credentials: false
+      - run: git -C cilium apply --index ../gitops/delivery/cilium/operator/*.patch
+      - name: Gateway API tests
+        working-directory: cilium
+        run: |
+          export GOTOOLCHAIN=auto
+          go test ./operator/pkg/gateway-api/
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"workflow step failed; inspect this run before trusting older accepted state"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {path: gitops, persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: cilium/cilium
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          path: cilium
+          persist-credentials: false
+      - run: git -C cilium apply --index ../gitops/delivery/cilium/operator/*.patch
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Build with the upstream Dockerfile
+        working-directory: cilium
+        run: |
+          docker buildx build . -f images/operator/Dockerfile --target release --platform linux/amd64 \
+            --build-arg OPERATOR_VARIANT=operator-generic --load -t candidate
+      - name: Compare with the image it replaces
+        run: |
+          docker run --rm "$UPSTREAM_IMAGE" cilium-operator-generic --version | tee upstream.txt
+          docker run --rm candidate cilium-operator-generic --version | tee candidate.txt
+          grep -q "${UPSTREAM_COMMIT:0:10}" upstream.txt
+          test -s candidate.txt
+          docker image inspect --format '{{json .Config.Env}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{.Config.User}} {{.Config.WorkingDir}}' "$UPSTREAM_IMAGE" candidate | tee config.txt
+          test "$(sort -u config.txt | wc -l)" = 1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish from main
+        if: github.event_name == 'push'
+        working-directory: cilium
+        run: |
+          docker buildx build . -f images/operator/Dockerfile --target release --platform linux/amd64 \
+            --build-arg OPERATOR_VARIANT=operator-generic --provenance=mode=max --sbom=true --push \
+            --label org.opencontainers.image.source=https://github.com/pillars-infra/network-gitops \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            -t "$IMAGE:${UPSTREAM_COMMIT:0:12}-${GITHUB_SHA:0:12}" --metadata-file "$RUNNER_TEMP/image.json"
+          jq -r '"Image: \(."image.name")@\(."containerimage.digest")"' "$RUNNER_TEMP/image.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python -c 'import datetime as dt,json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","finishedAt":dt.datetime.now(dt.timezone.utc).isoformat(),"runId":os.environ.get("GITHUB_RUN_ID"),"job":os.environ.get("GITHUB_JOB"),"health":{"status":"unknown","reason":"workflow step failed; inspect this run before trusting older accepted state"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: 'workflow-failure-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: '${{ runner.temp }}/workflow-failure.json'
+          retention-days: 30
+          if-no-files-found: error
