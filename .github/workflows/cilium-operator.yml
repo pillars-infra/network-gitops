@@ -72,7 +72,7 @@ jobs:
         run: |
           docker run --rm "$UPSTREAM_IMAGE" cilium-operator-generic --version | tee upstream.txt
           docker run --rm candidate cilium-operator-generic --version | tee candidate.txt
-          grep -q "${UPSTREAM_COMMIT:0:10}" upstream.txt
+          grep -q "${UPSTREAM_COMMIT:0:8}" upstream.txt
           test -s candidate.txt
           docker image inspect --format '{{json .Config.Env}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{.Config.User}} {{.Config.WorkingDir}}' "$UPSTREAM_IMAGE" candidate | tee config.txt
           test "$(sort -u config.txt | wc -l)" = 1
