@@ -2,6 +2,22 @@
 
 Newest first. Add an entry whenever the active recipe changes. Always start from the recipe that the active `customer-config.json` points to, and compare its SHA with the latest entry. A script that pins an older baseline must be prepared again.
 
+## 2026-12-31 20:54Z: take live events off a second metered node (#695)
+
+- Active recipe: `node-relief-20261231/2-values`, `sha256:c62e7142dd9d4ca23f058846100981136d86c8c3ba91b795c7a394fcf5913721`
+- Replaces: `gateway-operator-20261231/1-image`, `sha256:fd3407082b6aa8998eb758e6decf569b8cc45afc12e4cee95084741beb9d67f5`
+- Policy step in between: `node-relief-20261231/1-policy`, `sha256:bbd8fcf880e82663c2e4dbbdbc078e5d00711aadb78d765ad5b6720a11ee0f96`
+
+| Workload | Value | Before | After |
+| --- | --- | --- | --- |
+| `advanced-fabric-live-events` | hostname list, entry 5 | a metered cloud node | a duplicate of entry 0 |
+
+**Why.** The node came back online and live events used most of its upload again. It now also runs the PublicEdge controller, so it should not run out of traffic.
+
+**Checked.** Live events no longer runs on the node, and its upload fell from about 3.1 to 0.7 Mbps in short samples. The first scheduled replay on this recipe had not finished when this was written.
+
+**Undo.** Run `drive.py rollback` from `node-relief-tools-20261231`. It only works while this entry is the active recipe. The value goes back, but the added `upgradePointers` entry stays.
+
 ## 2026-12-31 15:09Z: patched Cilium operator (#473)
 
 - Active recipe: `gateway-operator-20261231/1-image`, `sha256:fd3407082b6aa8998eb758e6decf569b8cc45afc12e4cee95084741beb9d67f5`
