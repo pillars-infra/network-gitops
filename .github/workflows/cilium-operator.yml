@@ -27,7 +27,8 @@ jobs:
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: cilium
           persist-credentials: false
-      - run: git -C cilium apply --index ../gitops/delivery/cilium/operator/*.patch
+      - run: |
+          git -C cilium apply --index "$GITHUB_WORKSPACE"/gitops/delivery/cilium/operator/*.patch
       - name: Gateway API tests
         working-directory: cilium
         run: |
@@ -59,7 +60,8 @@ jobs:
           ref: ${{ env.UPSTREAM_COMMIT }}
           path: cilium
           persist-credentials: false
-      - run: git -C cilium apply --index ../gitops/delivery/cilium/operator/*.patch
+      - run: |
+          git -C cilium apply --index "$GITHUB_WORKSPACE"/gitops/delivery/cilium/operator/*.patch
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Build with the upstream Dockerfile
         working-directory: cilium
