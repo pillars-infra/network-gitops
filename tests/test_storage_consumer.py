@@ -96,3 +96,52 @@ def test_publication_is_independent_of_resource_access(tmp_path, active, online,
         finally:
             server.shutdown()
             worker.join()
+
+
+@pytest.mark.parametrize("online,allow_read,rbac,rpc,verdict", [
+    (True, True, "allowed", "ok", "success"),
+    (True, False, "allowed", "denied", "denied"),
+    (False, False, "allowed", "transport_failed", "transport_failed"),
+    (False, False, "denied", "transport_failed", "denied"),
+])
+def test_consumer_receipt_keeps_rpc_separate_from_grant(online, allow_read, rbac, rpc, verdict):
+    """Reuse the loopback consumer and planner. RBAC remains a synthetic input."""
+    from operations.customers.consumer_path import reduce_path
+
+    with HTTPServer(("127.0.0.1", 0), Consumer, bind_and_activate=False) as server:
+        server.server_bind()
+        address = server.server_address
+        params = publication(address[1])
+        expected = dict(subject="demo/reader", targetUid="edge", targetRevision="1",
+                        domain=params["domain"], route="/fixture", session="fixture-session",
+                        method="GET", requestId="fixture-request")
+        if online:
+            server.allow_read = allow_read
+            server.server_activate()
+            worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+            worker.start()
+            try:
+                assert read(address, params["domain"], params["definition"]["probePath"])[0] == 200
+                status, content = read(address, params["domain"], expected["route"])
+                if status == 200:
+                    assert content == b"verified content"
+                    observed = "ok"
+                elif status == 403:
+                    assert content == b"denied"
+                    observed = "denied"
+                else:
+                    pytest.fail("unexpected loopback consumer response")
+            finally:
+                server.shutdown()
+                worker.join()
+        else:
+            with pytest.raises((ConnectionRefusedError, TimeoutError)):
+                read(address, params["domain"], expected["route"])
+            observed = "transport_failed"
+        assert observed == rpc
+        receipts = [
+            dict(path=expected.copy(), stage="rbac", receipt="auth-1", result=rbac),
+            dict(path=expected.copy(), stage="consumer_rpc", receipt="read-1", result=observed),
+        ]
+        assert reduce_path(expected, receipts, set()) == dict(
+            verdict=verdict, rbac=rbac, consumer_rpc=rpc)
