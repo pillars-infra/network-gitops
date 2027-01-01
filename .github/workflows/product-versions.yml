@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
       issues: write
       actions: write
     env:
@@ -28,32 +28,31 @@ jobs:
           if [ -z "$moved" ]; then echo "Every product is at its newest release."; exit 0; fi
           python3 installer/release/products.py attest
           { echo "moved<<END"; echo "$moved"; echo END; } >> "$GITHUB_OUTPUT"
-      - name: Propose them, and run the installation tests
+      # The Delivery App opens the pull request from this branch, hourly: product-version-pr.yml in re8ch/service-backend.
+      # If a day later there is still none, an Issue says so.
+      - name: Put them on a branch, and run the installation tests
         if: steps.update.outputs.moved
         env: {MOVED: "${{ steps.update.outputs.moved }}"}
         run: |
-          git fetch -q origin "$BRANCH" 2>/dev/null || true
-          if git diff --quiet FETCH_HEAD -- installer/release/products.json 2>/dev/null &&
-             [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:$BRANCH" --jq length)" != 0 ]; then
-            echo "Already proposed."; exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q -B "$BRANCH"
-          git commit -qam "Use newer product releases" -m "$MOVED"
-          # Only this workflow writes this branch.
-          git push -q --force origin "$BRANCH"
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:$BRANCH" --jq length)" = 0 ]; then
-            title="Use newer product releases"
-            printf 'Part of #701.\n\n```\n%s\n```\n\nOnly `installer/release/products.json` changes, on branch `%s`. The installation tests run on that branch.\n' "$MOVED" "$BRANCH" > "$RUNNER_TEMP/body"
-            # The organization may not let workflows open pull requests. The tested branch is then announced in an Issue.
-            if ! gh pr create --head "$BRANCH" --base main --title "$title" --body-file "$RUNNER_TEMP/body"; then
-              issue=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq "[.[] | select(.title == \"$title\") | .number][0] // empty")
-              if [ -n "$issue" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$issue" -F "body=@$RUNNER_TEMP/body" --jq .html_url
-              else gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F "body=@$RUNNER_TEMP/body" --jq .html_url; fi
+          set -euo pipefail
+          repo=repos/$GITHUB_REPOSITORY file=installer/release/products.json title="Use newer product releases"
+          if [ "$(gh api "$repo/contents/$file?ref=$BRANCH" --jq .sha 2>/dev/null)" = "$(git hash-object "$file")" ]; then
+            if [ "$(gh api "$repo/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:$BRANCH" --jq length)" = 0 ] &&
+               [ "$(gh api "$repo/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq "[.[] | select(.title == \"$title\")] | length")" = 0 ]; then
+              printf 'Part of #701.\n\n```\n%s\n```\n\nBranch `%s` is tested and waits for a pull request, which did not open by itself.\n' "$MOVED" "$BRANCH" > "$RUNNER_TEMP/body"
+              gh api "$repo/issues" -f title="$title" -F "body=@$RUNNER_TEMP/body" --jq .html_url
             fi
+            exit 0
           fi
-          # A pull request opened by a workflow starts no checks by itself.
+          # Written through the API, so GitHub signs the commit. Only this workflow writes this branch.
+          if gh api "$repo/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
+            gh api -X PATCH "$repo/git/refs/heads/$BRANCH" -f sha="$GITHUB_SHA" -F force=true --jq .ref
+          else
+            gh api "$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --jq .ref
+          fi
+          gh api -X PUT "$repo/contents/$file" -f branch="$BRANCH" -f message="$title"$'\n\n'"$MOVED" \
+            -f sha="$(git rev-parse "HEAD:$file")" -f content="$(base64 -w0 "$file")" --jq .commit.sha
+          # A commit made by a workflow starts no checks by itself.
           gh workflow run installer-candidate.yaml --ref "$BRANCH"
       - name: Preserve workflow failure evidence
         if: failure()
