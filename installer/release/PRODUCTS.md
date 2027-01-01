@@ -22,8 +22,9 @@ The customer's installer downloads each component file from the product's releas
 
 ## New product releases
 
-`product-versions.yml` looks once a day, or when started by hand. It changes `products.json`, opens a pull request and
-runs the tests, which install on an empty cluster. To do the same by hand, run `products.py update`.
+`product-versions.yml` looks once a day, or when started by hand. It changes `products.json`, runs the tests, which install on an empty
+cluster, and opens a pull request. Where the organization does not let workflows open one, it opens an Issue that
+names the tested branch. To do the same by hand, run `products.py update`.
 
 ## Changes to what the two sides agree on
 
