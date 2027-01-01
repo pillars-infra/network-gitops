@@ -15,7 +15,7 @@ def test_reuse_never_compiles_and_only_reads_same_contract_registry_digest():
         step=next(s for s in job['steps'] if 'REUSE_DIGEST' in s.get('env',{}))
         assert '^sha256:[0-9a-f]{64}$' in step['run']
         assert 'OCI_REFERENCE="oci://ghcr.io/pillars-infra/network-gitops-release/$RELEASE_ID"' in step['run']
-        assert step['run'].index('cosign verify')<step['run'].index('flux pull artifact')
+        assert step['run'].index('cosign verify')<step['run'].index('gitops artifact pull')
         assert job['environment']=='${{ needs.validate.outputs.environment }}'
 
 
