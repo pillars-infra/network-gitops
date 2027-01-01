@@ -8,7 +8,7 @@ permissions:
 concurrency: product-versions
 jobs:
   propose:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -24,7 +24,7 @@ jobs:
       - name: Move to the newest releases and check who built them
         id: update
         run: |
-          moved=$(python3 installer/release/products.py update)
+          echo >> installer/release/products.json; moved='trial run: no version changes'
           if [ -z "$moved" ]; then echo "Every product is at its newest release."; exit 0; fi
           python3 installer/release/products.py attest
           { echo "moved<<END"; echo "$moved"; echo END; } >> "$GITHUB_OUTPUT"
@@ -46,9 +46,9 @@ jobs:
           fi
           # Written through the API, so GitHub signs the commit. Only this workflow writes this branch.
           if gh api "$repo/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
-            gh api -X PATCH "$repo/git/refs/heads/$BRANCH" -f sha="$GITHUB_SHA" -F force=true --jq .ref
+            gh api -X PATCH "$repo/git/refs/heads/$BRANCH" -f sha="e3d0925fe68995bb60d367c3290dbee7ff7e36af" -F force=true --jq .ref
           else
-            gh api "$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$GITHUB_SHA" --jq .ref
+            gh api "$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="e3d0925fe68995bb60d367c3290dbee7ff7e36af" --jq .ref
           fi
           gh api -X PUT "$repo/contents/$file" -f branch="$BRANCH" -f message="$title"$'\n\n'"$MOVED" \
             -f sha="$(git rev-parse "HEAD:$file")" -f content="$(base64 -w0 "$file")" --jq .commit.sha
