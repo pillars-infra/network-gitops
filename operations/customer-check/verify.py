@@ -67,6 +67,12 @@ def installer(url):
                   tool['release'] + '/' + item['asset'], item['asset'], item['sha256'])
     run('tar', 'xzf', 'profiles.tar.gz', 'profiles/lock.json')
     run('sha256sum', '-c', 'SHA256SUMS')
+    # Newer installers reference the files each product publishes instead of carrying copies.
+    for component in json.loads(Path('profiles/lock.json').read_text())['components']:
+        name = component['componentId'] + '.bundle.json'
+        if 'bundleUrl' in component and not Path(name).exists():
+            fetch(component['bundleUrl'], name, component['bundleSha256'].removeprefix('sha256:'))
+            images.update(re.findall(r'[a-z0-9.-]+\.(?:io|com|run)/[\w./-]+@sha256:[a-f0-9]{64}', Path(name).read_text()))
     run('tar', 'xzf', 'pillars-installer-linux-amd64.tar.gz', 'pillars-installer')
     run('./pillars-installer', '--help')
     pull(images)

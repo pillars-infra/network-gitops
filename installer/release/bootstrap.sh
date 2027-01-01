@@ -89,18 +89,7 @@ if [ "$program" = installer ]; then
  [ ${#lock_sha} -eq 64 ] || fail 'catalog digest absent'
  printf '%s  %s\n' "$lock_sha" "$destination/profiles/lock.json" | sha256sum -c >/dev/null || fail 'catalog digest mismatch'
  export PILLARS_PROFILE_LOCK="$destination/profiles/lock.json" PILLARS_PROFILE_LOCK_SHA256="$lock_sha"
- mkdir -m 700 "$destination/bundle-cache"
- for bundle in "$destination"/profiles/*.bundle.json; do
-  [ -f "$bundle" ] || continue
-  name=${bundle##*/}
-  expected=$(awk -v n="$name" '$2==n {print $1}' "$destination/SHA256SUMS")
-  [ ${#expected} -eq 64 ] || fail 'component digest absent or duplicated'
-  printf '%s  %s\n' "$expected" "$bundle" | sha256sum -c >/dev/null || fail 'component digest mismatch'
-  cp "$bundle" "$destination/bundle-cache/$expected.bundle.json"
-  chmod 400 "$destination/bundle-cache/$expected.bundle.json"
- done
- chmod 500 "$destination/bundle-cache"
- export PILLARS_BUNDLE_CACHE_DIR="$destination/bundle-cache"
+ # The program downloads each product's files from that product's release and checks them against this catalog.
 fi
 chmod 600 "$destination/SHA256SUMS"
 exec "$destination/pillars-$program" "$@"

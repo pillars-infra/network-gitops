@@ -31,14 +31,10 @@ kind create cluster --name outside --config "$here/kind.yaml" \
 machine=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' outside-control-plane)
 domain=share.example.test
 
-step "the catalog of this commit, read from disk"
-python3 "$release/prepare_catalog.py" --source "$release/catalog-source" --release installer-v0.0.0-test \
-  --output "$work/catalog" --task-image "ghcr.io/pillars-infra/pillars-task@sha256:$(printf 'a%.0s' {1..64})"
-mkdir "$work/bundles"
-for bundle in "$work"/catalog/*.bundle.json; do
-  cp "$bundle" "$work/bundles/$(sha256sum "$bundle" | cut -d' ' -f1).bundle.json"
-done
-export PILLARS_PROFILE_LOCK=$work/catalog/lock.json PILLARS_BUNDLE_CACHE_DIR=$work/bundles
+step "the catalog of this commit; the installer downloads each product's own release"
+python3 "$release/products.py" resolve "$work/catalog" --release installer-v0.0.0-test \
+  --task-image "ghcr.io/pillars-infra/pillars-task@sha256:$(printf 'a%.0s' {1..64})"
+export PILLARS_PROFILE_LOCK=$work/catalog/profiles/lock.json
 PILLARS_PROFILE_LOCK_SHA256=$(sha256sum "$PILLARS_PROFILE_LOCK" | cut -d' ' -f1)
 export PILLARS_PROFILE_LOCK_SHA256
 configure() { # PROFILE NAMESPACE SETTINGS
@@ -89,9 +85,11 @@ for _ in 1 2; do
 done
 
 step "a computer joins and shares a page"
-manifest=$(jq -r '.componentSources[] | select(.release | startswith("node-v")) | .manifestURL' "$release/catalog-source/source-lock.json")
+IFS=$'\t' read -r manifest pin < <(jq -r '.componentSources[] | select(.release | startswith("node-v")) | [.manifestURL, .manifestSHA256] | @tsv' "$work/catalog/catalog-source.json")
+curl -fsSL -o "$work/manifest.json" "$manifest"
+echo "$pin  $work/manifest.json" | sha256sum --check
 curl -fsSL -o "$work/among-node" "${manifest%/*}/among-node-linux-amd64"
-expected=$(jq -r '.files["among-node-linux-amd64"]' "$release/catalog-source/manifests/among-clusters-$(basename "${manifest%/*}").json")
+expected=$(jq -r '.files["among-node-linux-amd64"]' "$work/manifest.json")
 echo "${expected#sha256:}  $work/among-node" | sha256sum --check
 chmod +x "$work/among-node"
 export AMONG_NODE_HOME=$work/node

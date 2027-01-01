@@ -6,7 +6,7 @@ archives and images. Python and Docker are release-builder tools, not native
 runtime dependencies. Download bootstrap needs curl, sha256sum, awk and tar.
 
 Only `installer-v*` tags publish prereleases. Assets include six native archives,
-digest-pinned multiarch images, the complete profile catalog, OpenAPI, checksums,
+digest-pinned multiarch images, the profile catalog, OpenAPI, checksums,
 provenance, release metadata and release-specific `INSTALL.txt`. Release metadata
 checks each archive's exact program/license members and ELF architecture and
 records every native archive hash. It binds the catalog release ID, bundle URLs,
@@ -18,9 +18,12 @@ verify their provenance before execution. Do not trust hashes copied alongside
 modified assets from an untrusted mirror. The manifest excludes itself and
 `INSTALL.txt` to avoid circular hashes; both are separately attested.
 
+The products are not part of this release: see [PRODUCTS.md](PRODUCTS.md).
+
 For a new management/edge installation, bootstrap checks the native archive and
-profile archive, verifies the catalog and each component against the trusted
-manifest, and creates the product's hash-named read-only bundle cache. Explicit
+profile archive and verifies the catalog against the trusted manifest. The
+program then downloads each component from its product's own release and checks
+it against the catalog. Explicit
 foundation remains foundation only. No missing/local-only full catalog falls
 back to foundation. Customer configuration, kubeconfig, state and approval stay
 explicit.
@@ -68,11 +71,7 @@ and API_IDENTITIES.md are published with the same checksums/provenance for
 explicit API identity initialization and connection export. Reconciliation of
 the original source alone is not this steady-state completion.
 
-The Fabric owner CLI/API2 lock is intentionally separate from the unchanged
-management catalog's earlier API component. `component-cli-lock.json` contains
-the exact owner API2 chart/image and `access.readOnly=true` selection for
-explicit customer-recipe additions on an existing guarded-apply installation.
-Keep the active AdvancedFabric mode/applyEnabled and business settings; a new
-observe-only default is not a production migration input. Source preparation
-may render the pinned owner chart, while actual delivery remains the ordinary
-native customer engine, not a second Helm/generic writer.
+`component-cli-lock.json` also names the owner's Fabric API chart and image with
+`access.readOnly=true`, for explicit customer-recipe additions on an existing
+guarded-apply installation. Keep the active AdvancedFabric mode/applyEnabled and
+business settings; a new observe-only default is not a production migration input.
