@@ -61,7 +61,7 @@ def test_observed_readiness_degradation_accepts_complete_apply_without_rollback(
     assert result['health']['status'] == 'degraded'
     assert state['acceptedDigest'] == state['appliedDigest'] == op['bundle']['digest']
     assert 'healthyDigest' not in state
-    assert not [call for call, _ in runner.calls if call[:3] == ['flux', 'pull', 'artifact']]
+    assert not [call for call, _ in runner.calls if call[:3] == ['gitops', 'artifact', 'pull']]
 
 
 def test_observed_readiness_transport_failure_is_degraded_not_apply_failure(tmp_path):

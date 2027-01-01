@@ -53,4 +53,4 @@ def test_matrix_and_workflow_have_no_publishing_inputs(monkeypatch):
     assert publisher['jobs']['execute']['concurrency']==workflow['jobs']['reconcile']['concurrency']=={'group':'networking-runtime-write','queue':'max','cancel-in-progress':False}
     assert '--observe-only' in text
     assert 'packages: write' not in text
-    assert 'flux push' not in text and 'cosign sign' not in text and 'compile_' not in text
+    assert 'gitops artifact push' not in text and 'cosign sign' not in text and 'compile_' not in text
