@@ -48,3 +48,13 @@ jobs:
           fi
           # A pull request opened by a workflow starts no checks by itself.
           gh workflow run installer-candidate.yaml --ref "$BRANCH"
+      - name: Preserve workflow failure evidence
+        if: failure()
+        run: |
+          python3 -c 'import json,os; print(json.dumps({"apiVersion":"delivery.re8ch.com/workflow-failure/v1alpha1","outcome":"failed","runId":os.environ["GITHUB_RUN_ID"],"job":os.environ["GITHUB_JOB"],"health":{"status":"unknown","reason":"product versions were not checked; the listed releases stay in use"}}))' > "$RUNNER_TEMP/workflow-failure.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: failure()
+        with:
+          name: workflow-failure-propose-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/workflow-failure.json
+          if-no-files-found: error
