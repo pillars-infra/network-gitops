@@ -16,8 +16,8 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def write_metadata(root, release, source, source_lock):
-    root, source_lock = Path(root), Path(source_lock)
+def write_metadata(root, release, source):
+    root = Path(root)
     if not re.fullmatch(r'installer-v[a-zA-Z0-9._-]+', release) or not re.fullmatch(r'[0-9a-f]{40}', source):
         raise ValueError('fixed release and source commit required')
     native = []
@@ -53,9 +53,8 @@ def write_metadata(root, release, source, source_lock):
             raise ValueError('profile archive differs from catalog files')
         if any(archive.extractfile(member).read() != profile_files[member.name] for member in files):
             raise ValueError('profile archive content differs from catalog files')
-    source_metadata = json.loads(source_lock.read_text())
-    source_metadata.update({'sourceTemplateCandidate': source_metadata.get('candidate'), 'sourceTemplateSHA256': sha(source_lock),
-                            'candidate': release, 'installerCoreCommit': source, 'releaseSourceCommit': source})
+    source_metadata = json.loads((root / 'catalog-source.json').read_text())
+    source_metadata.update({'candidate': release, 'installerCoreCommit': source, 'releaseSourceCommit': source})
     (root / 'catalog-source.json').write_text(json.dumps(source_metadata, indent=2) + '\n')
     cli_lock = checked_clis(json.loads((root / 'component-cli-lock.json').read_text()))
     if (root / 'cli-install.sh').read_text() != render_clis(cli_lock):
@@ -70,9 +69,6 @@ def write_metadata(root, release, source, source_lock):
     names = [x['asset'] for x in native] + ['profiles.tar.gz', 'bootstrap.sh', 'installer.openapi.json', 'LICENSE',
              'release.json', 'catalog-source.json', 'prepare-adoption-artifact.py', 'component-cli-lock.json', 'cli-install.sh', 'CUSTOMER.md', 'API_IDENTITIES.md', 'profiles/lock.json']
     sums = [(name, root / name) for name in names]
-    sums.extend((path.name, path) for path in sorted((root / 'profiles').glob('*.bundle.json')))
-    if len({name for name, _ in sums}) != len(sums):
-        raise ValueError('duplicate release asset name')
     (root / 'SHA256SUMS').write_text(''.join(sha(path) + '  ' + name + '\n' for name, path in sums))
     return metadata
 
@@ -82,9 +78,8 @@ def main():
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--release', required=True)
     parser.add_argument('--source', required=True)
-    parser.add_argument('--catalog-source', type=Path, required=True)
     args = parser.parse_args()
-    write_metadata(args.root, args.release, args.source, args.catalog_source)
+    write_metadata(args.root, args.release, args.source)
 
 
 if __name__ == '__main__':

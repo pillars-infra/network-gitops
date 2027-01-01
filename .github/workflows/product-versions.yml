@@ -1,0 +1,50 @@
+# Products release on their own. This looks for newer releases and proposes them as one pull request.
+name: Product versions
+on:
+  schedule: [{cron: '17 5 * * *'}]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: product-versions
+jobs:
+  propose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: automation/701-product-versions
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Move to the newest releases and check who built them
+        id: update
+        run: |
+          moved=$(python3 installer/release/products.py update)
+          if [ -z "$moved" ]; then echo "Every product is at its newest release."; exit 0; fi
+          python3 installer/release/products.py attest
+          { echo "moved<<END"; echo "$moved"; echo END; } >> "$GITHUB_OUTPUT"
+      - name: Propose them, and run the installation tests
+        if: steps.update.outputs.moved
+        env: {MOVED: "${{ steps.update.outputs.moved }}"}
+        run: |
+          git fetch -q origin "$BRANCH" 2>/dev/null || true
+          if git diff --quiet FETCH_HEAD -- installer/release/products.json 2>/dev/null &&
+             [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:$BRANCH" --jq length)" != 0 ]; then
+            echo "Already proposed."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B "$BRANCH"
+          git commit -qam "Use newer product releases" -m "$MOVED"
+          # Only this workflow writes this branch.
+          git push -q --force origin "$BRANCH"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY%/*}:$BRANCH" --jq length)" = 0 ]; then
+            printf 'Part of #701.\n\n```\n%s\n```\n\nOnly `installer/release/products.json` changes. The installation tests run on this branch.\n' "$MOVED" > "$RUNNER_TEMP/body"
+            gh pr create --head "$BRANCH" --base main --title "Use newer product releases" --body-file "$RUNNER_TEMP/body"
+          fi
+          # A pull request opened by a workflow starts no checks by itself.
+          gh workflow run installer-candidate.yaml --ref "$BRANCH"

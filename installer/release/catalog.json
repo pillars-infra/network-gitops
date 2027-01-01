@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "profileId": "management",
+      "name": "Management: all product components",
+      "componentIds": [
+        "cilium",
+        "identity",
+        "fabric-runtime",
+        "fabric-api",
+        "publicedge-runtime",
+        "publicedge-api",
+        "among-hub",
+        "among-enrollment",
+        "among-agent",
+        "among-local-trust",
+        "among-gateway",
+        "among-api"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "api.serviceType": {
+            "type": "string",
+            "enum": [
+              "ClusterIP",
+              "NodePort"
+            ],
+            "default": "ClusterIP",
+            "description": "Expose native product APIs on owner nodes; TLS and token remain mandatory"
+          },
+          "publicedge.nameserver": {
+            "type": "string",
+            "default": "ns.pillars.invalid.",
+            "description": "Owner authority identity; invalid reserved domain is isolated lab only"
+          },
+          "among.trustDomain": {
+            "type": "string",
+            "default": "customer.invalid",
+            "description": "Owner SPIFFE trust domain; no RE8CH account"
+          },
+          "among.advertisedHubURL": {
+            "type": "string",
+            "description": "Owner-reachable HTTPS Hub address; private node default is local-test only"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "profileId": "edge",
+      "name": "Edge: foundation and enrolled Among transport",
+      "componentIds": [
+        "cilium",
+        "identity",
+        "among-enrollment",
+        "among-agent",
+        "among-local-trust",
+        "among-gateway",
+        "among-api"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "profileId": "outside-computers",
+      "name": "Outside computers: share from a computer, open as a visitor",
+      "componentIds": [
+        "cilium",
+        "edge-node"
+      ],
+      "settingsSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "outside.trustDomain",
+          "outside.machine",
+          "outside.address",
+          "outside.pagesDomain",
+          "outside.clusterIssuer"
+        ],
+        "properties": {
+          "outside.trustDomain": {
+            "type": "string",
+            "description": "Permanent name of this network. Changing it means inviting every computer again"
+          },
+          "outside.machine": {
+            "type": "string",
+            "description": "Name of the machine with a public address, from its kubernetes.io/hostname label"
+          },
+          "outside.address": {
+            "type": "string",
+            "description": "Public address of that machine, without a port. Port 8449 must be open for UDP and TCP"
+          },
+          "outside.pagesDomain": {
+            "type": "string",
+            "description": "A domain that holds nothing else, such as share.example.com. Point *.DOMAIN at the machine"
+          },
+          "outside.clusterIssuer": {
+            "type": "string",
+            "description": "cert-manager ClusterIssuer that can validate that domain by DNS"
+          }
+        }
+      }
+    }
+  ],
+  "components": [
+    {
+      "componentId": "cilium",
+      "requires": [],
+      "bundleUrl": "https://github.com/pillars-infra/network-gitops/releases/download/infra-component-v0.1.0-candidate.1/cilium.bundle.json",
+      "bundleSha256": "sha256:ffd004f6405d1d9b63b8e488d86d7eb44769f92d47c3c8df8069d8918a3ee155",
+      "source": {
+        "kind": "immutable upstream development tuple; not GA"
+      }
+    },
+    {
+      "componentId": "identity",
+      "requires": [
+        "cilium"
+      ],
+      "builtin": "identity",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      }
+    },
+    {
+      "componentId": "fabric-runtime",
+      "product": "advanced-fabrics-core",
+      "requires": [
+        "identity"
+      ]
+    },
+    {
+      "componentId": "fabric-api",
+      "product": "advanced-fabrics-core",
+      "requires": [
+        "fabric-runtime"
+      ]
+    },
+    {
+      "componentId": "publicedge-runtime",
+      "product": "public-edge-manager",
+      "requires": [
+        "identity"
+      ]
+    },
+    {
+      "componentId": "publicedge-api",
+      "product": "public-edge-manager",
+      "requires": [
+        "publicedge-runtime"
+      ]
+    },
+    {
+      "componentId": "among-hub",
+      "product": "among-clusters",
+      "requires": [
+        "identity"
+      ]
+    },
+    {
+      "componentId": "among-enrollment",
+      "requires": [
+        "identity"
+      ],
+      "builtin": "among-enrollment",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      },
+      "requiresByProfile": {
+        "management": [
+          "among-hub"
+        ]
+      }
+    },
+    {
+      "componentId": "among-agent",
+      "product": "among-clusters",
+      "requires": [
+        "among-enrollment"
+      ]
+    },
+    {
+      "componentId": "among-local-trust",
+      "requires": [
+        "among-agent"
+      ],
+      "builtin": "among-local-trust",
+      "source": {
+        "implementation": "native Rust installer",
+        "ownership": "init-once; preserve identities and mutable runtime state"
+      }
+    },
+    {
+      "componentId": "among-gateway",
+      "product": "among-clusters",
+      "requires": [
+        "among-local-trust"
+      ]
+    },
+    {
+      "componentId": "among-api",
+      "product": "among-clusters",
+      "requires": [
+        "among-gateway"
+      ]
+    },
+    {
+      "componentId": "edge-node",
+      "product": "among-clusters/edge-node",
+      "requires": [
+        "cilium"
+      ]
+    }
+  ],
+  "limitations": [
+    "candidate release; consumer scope remains explicitly limited",
+    "Among networkPolicy false in isolated lab; no production isolation claim",
+    "observe-only Fabric; no route/BGP write claim",
+    "idle Among has no default business Peer/Policy/Service",
+    "Helm test hooks are replaced by explicit native verification, not ordinary SSA pretending Helm lifecycle",
+    "edge requires owner one-time enrollment bundle; no management CA private key is copied"
+  ]
+}

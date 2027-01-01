@@ -33,7 +33,8 @@ alone do not establish that public delivery passed.
 Build with `cargo build --locked`; see [CLI.md](CLI.md) and
 [release/README.md](release/README.md) for commands and checked downloads. The
 installer, native tasks and HTTP clients need no runtime kubectl, Helm or Python.
-Helm/Python render bundles at build time. Existing PublicEdge and Fabric runtime
+Each product renders and publishes its own component files; see
+[release/PRODUCTS.md](release/PRODUCTS.md). Existing PublicEdge and Fabric runtime
 controllers still use Python, and Among runtime uses Go: the whole network stack
 has not been rewritten in Rust.
 

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "products": {
+    "public-edge-manager": {
+      "release": "api-v0.1.0-candidate.3",
+      "sourceCommit": "66dadfad37f43c3f7824b17f4a8fdcb645cc46ed",
+      "manifestSHA256": "894a411433aec93f5056709e3ed6b322a2dd635b057d8d9b47abae542c796a3a"
+    },
+    "advanced-fabrics-core": {
+      "release": "api-v0.1.0-candidate.3",
+      "sourceCommit": "f337dbe587407e9cbab517dbb732a071809d22dd",
+      "manifestSHA256": "f84b00b0b4cedcac56d90533877dc693a4b2d10f5953aa203fee769fe6926d43"
+    },
+    "among-clusters": {
+      "release": "api-v0.1.0-candidate.4",
+      "sourceCommit": "4a656fbfa6975fe8754c824d0332842adf7caa3d",
+      "manifestSHA256": "8534b23b2d765b1e1a39d08d952889deeca68e91d58b062a5f482d0275a4abda"
+    },
+    "among-clusters/edge-node": {
+      "release": "node-v0.1.0-alpha.10",
+      "sourceCommit": "4a656fbfa6975fe8754c824d0332842adf7caa3d",
+      "manifestSHA256": "498ba0bed52b7cb85cf167693714bb402a7d2313fffb3fec827dae4a6734814d"
+    }
+  }
+}

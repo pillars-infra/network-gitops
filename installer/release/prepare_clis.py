@@ -19,7 +19,7 @@ def checked(lock):
             raise ValueError('reviewed owner and fixed release required')
         if not re.fullmatch(r'[0-9a-f]{40}', tool['sourceCommit']):
             raise ValueError('reviewed source commit required')
-        for key in ['manifestSHA256', 'checksumsSHA256', 'licenseSHA256']:
+        for key in ['manifestSHA256', 'licenseSHA256']:
             if not re.fullmatch(r'[0-9a-f]{64}', tool[key]):
                 raise ValueError('reviewed owner manifest/license commitments required')
         if set(tool['platforms']) != {'amd64', 'arm64'}:
