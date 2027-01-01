@@ -230,7 +230,8 @@ class Steps:
         if not flow.get('time'):
             return
         with self.lock:
-            if flow.get('l7'):
+            # The field mask leaves an empty l7 on flows that have none.
+            if (flow.get('l7') or {}).get('type') in ('REQUEST', 'RESPONSE'):
                 self.gateway(flow)
             elif 'TCP' in (flow.get('l4') or {}) and flow.get('verdict') in ('FORWARDED', None):
                 self.tcp(flow)

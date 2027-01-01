@@ -91,7 +91,7 @@ def test_metered_nodes_send_no_events(live, monkeypatch):
 def tcp(live, steps, second, src, dst, node, point, flags, ports=(5000, 443)):
     f = flow(src, dst, node, point, ports)
     f["l4"]["TCP"]["flags"] = {x: True for x in flags.split()}
-    steps.add({**f, "time": f"2026-12-25T00:00:{second:09.6f}Z"})
+    steps.add({**f, "l7": {"http": {}}, "time": f"2026-12-25T00:00:{second:09.6f}Z"})
 
 
 @pytest.fixture
