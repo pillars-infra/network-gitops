@@ -39,7 +39,7 @@ metadata:
   name: among-clusters-agent
   namespace: among-clusters
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: among-clusters-agent
