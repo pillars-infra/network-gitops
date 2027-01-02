@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pillars-network:bootstrap-plan:v1alpha1:proposed",
+  "title": "ProposedBootstrapPlan",
+  "description": "Design-only interface. No runtime or execute endpoint is supplied.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "implementationStatus",
+    "executionAllowed",
+    "profile",
+    "adapter",
+    "targets",
+    "artifactManifestDigest",
+    "phases",
+    "protectedIdentities"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "bootstrap.pillars.network/v1alpha1"
+    },
+    "implementationStatus": {
+      "const": "proposed"
+    },
+    "executionAllowed": {
+      "const": false
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "existing-cluster/full",
+            "ssh-bootstrap/full",
+            "outbound-enroll/full"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "adapter": {
+      "enum": [
+        "existing_kubernetes",
+        "ssh_bootstrap",
+        "outbound_enroll"
+      ]
+    },
+    "artifactManifestDigest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Target"
+      }
+    },
+    "protectedIdentities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetID",
+          "identityID",
+          "uid",
+          "ownership"
+        ],
+        "properties": {
+          "targetID": {
+            "type": "string"
+          },
+          "identityID": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ownership": {
+            "enum": [
+              "external",
+              "adopted",
+              "product-owned"
+            ]
+          }
+        }
+      }
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Phase"
+      }
+    }
+  },
+  "$defs": {
+    "Target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "accessRef",
+        "expectedClusterUID",
+        "foreignInstallPolicy"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accessRef": {
+          "type": "string",
+          "description": "Opaque credential reference only; no secret values",
+          "pattern": "^credential-ref:[A-Za-z0-9][A-Za-z0-9/_-]{0,127}$"
+        },
+        "expectedClusterUID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sshHostKeySHA256": {
+          "type": "string"
+        },
+        "enrollmentCAFingerprint": {
+          "type": "string"
+        },
+        "foreignInstallPolicy": {
+          "const": "refuse"
+        }
+      }
+    },
+    "Phase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "dependsOn",
+        "targetID",
+        "action",
+        "intentDigest",
+        "receiptPolicy"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dependsOn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "targetID": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "inventory",
+            "validate_target_identity",
+            "validate_artifacts_config",
+            "prepare_product_plans",
+            "apply_cni",
+            "verify_cni",
+            "bootstrap_product_api_identity",
+            "apply_product_service",
+            "confirm_peering",
+            "verify_product_consumers",
+            "export_receipts",
+            "host_preflight",
+            "prepare_os",
+            "install_runtime",
+            "enroll_node"
+          ]
+        },
+        "intentDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "receiptPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "retainIdentityUIDs",
+            "consumerVerificationRequired"
+          ],
+          "properties": {
+            "retainIdentityUIDs": {
+              "const": true
+            },
+            "consumerVerificationRequired": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "properties": {
+              "name": {
+                "const": "existing-cluster/full"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "adapter": {
+            "const": "existing_kubernetes"
+          },
+          "targets": {
+            "items": {
+              "properties": {
+                "expectedClusterUID": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "properties": {
+              "name": {
+                "const": "ssh-bootstrap/full"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "adapter": {
+            "const": "ssh_bootstrap"
+          },
+          "targets": {
+            "items": {
+              "required": [
+                "sshHostKeySHA256"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "properties": {
+              "name": {
+                "const": "outbound-enroll/full"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "adapter": {
+            "const": "outbound_enroll"
+          },
+          "targets": {
+            "items": {
+              "required": [
+                "enrollmentCAFingerprint"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
